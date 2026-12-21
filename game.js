@@ -207,8 +207,8 @@ const BADGES = [
 function newBadges(c, have) { return BADGES.filter(b => !have[b.id] && b.ok(c)).map(b => b.id); }
 // 진급 배지를 지난 측정 기록으로 채움: 처음 그 개수를 넘긴 날짜로
 function backfillRanks(hist, have) {
-  // 병 박자 판정과 같은 기준: 측정이고 도전이 아니며 1.5/1.5초 이상
-  const tests = hist.filter(h => isTest(h) && !h.challenge && h.up >= 1.5 && h.down >= 1.5).slice().sort((a, b) => a.at - b.at), added = [];
+  // 실시간 판정(isEnl)과 같은 기준: scoreHistory가 시간순으로 다시 매긴 기록 중 병 박자(si === 0)로 잰, 도전이 아닌 측정 세트
+  const tests = scoreHistory(hist).rows.filter(r => r.si === 0 && !r.h.challenge).map(r => r.h), added = [];
   if (!have.first && hist.length) { have.first = hist.reduce((a, h) => Math.min(a, h.at), Infinity); added.push('first'); }
   const ranks = { r3: 3, r6: 6, r9: 9, r10: 10, r12: 12, r15: 15, r18: 18 };
   for (const [id, min] of Object.entries(ranks)) {

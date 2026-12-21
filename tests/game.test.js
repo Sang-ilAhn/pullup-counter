@@ -281,3 +281,12 @@ test('nearMiss: 한도를 채운 측정 세트는 한도 문구 대신 계급 �
   assert.equal(sc.rows[3].capped, true);
   assert.equal(PU.nearMiss(sc, sc.rows[3]), '다음 계급(상병)까지 2개');
 });
+
+test('backfillRanks: 병장 뒤 부사관 박자 세트는 병 진급 배지로 채우지 않음(실시간 판정과 같음)', () => {
+  const have = {};
+  const hist = [T(21, 9, { n: 15 }), T(22, 9, { n: 18, down: 3 })];
+  const added = PU.backfillRanks(hist, have);
+  assert.ok(added.includes('r15'));
+  assert.ok(!added.includes('r18'));
+  assert.equal(have.r15, hist[0].at);
+});

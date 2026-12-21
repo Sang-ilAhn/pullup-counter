@@ -170,6 +170,7 @@ ol.ladder.lock{opacity:.4}
   <p class="note" id="shNote">이미지를 길게 눌러 저장하거나 화면을 캡처해서 카카오톡이나 SNS에 올려 주세요.</p>
 </section>
 
+<p class="note hidden" id="chalHint">도전 중에는 신분 박자(+0.5초)로 돌아요</p>
 <details id="setBox">
   <summary>박자 설정</summary>
   <div class="presets" id="presets"></div>
@@ -373,6 +374,8 @@ function show(v) {
   view = v;
   for (const [id, name] of [['vIdle', 'idle'], ['vRun', 'run'], ['vStopped', 'stopped'], ['vDone', 'done']]) $(id).classList.toggle('hidden', v !== name);
   $('setBox').classList.toggle('hidden', v === 'run' || v === 'stopped');
+  $('brag').classList.toggle('hidden', !last); // hot 복원으로 last가 없으면 뽐낼 기록이 없다
+  drawHint();
   $('howto').classList.toggle('hidden', v === 'run');
   $('road').classList.toggle('hidden', v === 'run');
   if (v !== 'done') $('share').classList.add('hidden');
@@ -394,6 +397,7 @@ function drawHist() {
   $('clear').classList.toggle('hidden', !hist.length);
   $('exp').classList.toggle('hidden', !hist.length);
 }
+function drawHint() { $('chalHint').classList.toggle('hidden', !(cfg.chal && cfg.mode === 'test') || view === 'run' || view === 'stopped'); }
 function drawCfg() {
   const sc = PU.scoreHistory(hist);
   $('o_up').textContent = cfg.up.toFixed(1) + '초';
@@ -402,11 +406,12 @@ function drawCfg() {
   $('awake').setAttribute('aria-pressed', cfg.awake);
   $('chal').setAttribute('aria-pressed', !!cfg.chal);
   const ct = challengeTempo(sc);
-  $('chalNote').textContent = `내려오기 ${ct.down}초(${ct.name} 박자 +0.5초), 목표 ${PU.challengeGoal(sc)}개`;
+  $('chalNote').textContent = `내려오기 ${ct.down.toFixed(1)}초(${ct.name} 박자 +0.5초), 목표 ${PU.challengeGoal(sc)}개`;
   const list = PRESETS.filter(x => !x.need || sc.unlocked >= x.need);
   const pr = list.find(x => x.up === cfg.up && x.down === cfg.down);
-  $('tempo').textContent = cfg.mode === 'train' ? '훈련 모드' : cfg.chal ? `${ct.up}초 / ${ct.down}초 (${ct.name} 박자 +0.5초) · 도전` : `${cfg.up}초 / ${cfg.down}초` + (pr ? ` (${pr.note})` : '');
+  $('tempo').textContent = cfg.mode === 'train' ? '훈련 모드' : cfg.chal ? `${ct.up.toFixed(1)}초 / ${ct.down.toFixed(1)}초 (${ct.name} 박자 +0.5초) · 도전` : `${cfg.up}초 / ${cfg.down}초` + (pr ? ` (${pr.note})` : '');
   $('presets').innerHTML = list.map(x => `<button class="ghost${pr === x ? ' on' : ''}" data-p="${PRESETS.indexOf(x)}">${x.up}/${x.down}초 (${x.note})</button>`).join('');
+  drawHint();
 }
 
 /* 버튼 */

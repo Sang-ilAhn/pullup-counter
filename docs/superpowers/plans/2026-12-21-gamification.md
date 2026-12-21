@@ -800,12 +800,20 @@ if (PU.ensureIds(hist)) store.set('pu.hist', hist);
 
 (c) `loop()`와 `anim()` 안의 `eventAt(k, cfg)`·`eventAt(k + 1, cfg)` 3곳을 `runCfg`로 바꾼다.
 
-(d) `begin()`의 `k = 0; cur = null;` 앞에 넣는다.
+(d) `begin()`을 `begin(keep)`로 바꾸고 `k = 0; cur = null;` 앞에 넣는다. 박자 도전은 설계 3.4대로 「현재 신분 박자 +0.5초」이고, 이어서 하기(`$('resume').onclick`은 `begin(true)`)는 박자를 다시 정하지 않는다. `begin` 위에 `challengeTempo`를 둔다.
 
 ```js
-  const chal = cfg.mode === 'test' && cfg.chal;
-  runCfg = { up: cfg.up, down: cfg.down + (chal ? 0.5 : 0), chal };
+function challengeTempo(sc) { const S = PU.STATUSES[Math.max(0, PU.statusOf(sc).si)]; return { up: S.up, down: S.down + 0.5, name: S.name }; }
+function begin(keep) {
+  // …(기존 audio·keepAwake 줄)…
+  if (!keep) {
+    if (cfg.mode === 'test' && cfg.chal) { const T = challengeTempo(PU.scoreHistory(hist)); runCfg = { up: T.up, down: T.down, chal: true }; }
+    else runCfg = { up: cfg.up, down: cfg.down, chal: false };
+  }
+  // k = 0; cur = null; …
 ```
+
+중단 화면에서는 박자 설정을 숨긴다: `show()`의 `$('setBox').classList.toggle('hidden', v === 'run' || v === 'stopped');`. 도전이 켜져 있으면 박자 설정 위에 한 줄(`<p class="note hidden" id="chalHint">도전 중에는 신분 박자(+0.5초)로 돌아요</p>`, `<details id="setBox">` 바로 위)을 보이고, `drawHint()`가 켜고 끈다(`show()`·`drawCfg()`에서 호출). `show()`는 `last`가 없으면 `#brag`도 숨긴다.
 
 (e) `drawCfg()` 전체를 바꾼다.
 
@@ -817,12 +825,15 @@ function drawCfg() {
   $('voice').setAttribute('aria-pressed', cfg.voice);
   $('awake').setAttribute('aria-pressed', cfg.awake);
   $('chal').setAttribute('aria-pressed', !!cfg.chal);
-  $('chalNote').textContent = `내려오기 +0.5초(${(cfg.down + 0.5).toFixed(1)}초), 목표 ${PU.challengeGoal(sc)}개`;
+  const ct = challengeTempo(sc);
+  $('chalNote').textContent = `내려오기 ${ct.down.toFixed(1)}초(${ct.name} 박자 +0.5초), 목표 ${PU.challengeGoal(sc)}개`;
   const list = PRESETS.filter(x => !x.need || sc.unlocked >= x.need);
   const pr = list.find(x => x.up === cfg.up && x.down === cfg.down);
-  $('tempo').textContent = cfg.mode === 'train' ? '훈련 모드' : `${cfg.up}초 / ${cfg.down}초` + (pr ? ` (${pr.note})` : '') + (cfg.chal ? ' · 도전' : '');
+  $('tempo').textContent = cfg.mode === 'train' ? '훈련 모드' : cfg.chal ? `${ct.up.toFixed(1)}초 / ${ct.down.toFixed(1)}초 (${ct.name} 박자 +0.5초) · 도전` : `${cfg.up}초 / ${cfg.down}초` + (pr ? ` (${pr.note})` : '');
   $('presets').innerHTML = list.map(x => `<button class="ghost${pr === x ? ' on' : ''}" data-p="${PRESETS.indexOf(x)}">${x.up}/${x.down}초 (${x.note})</button>`).join('');
+  drawHint();
 }
+function drawHint() { $('chalHint').classList.toggle('hidden', !(cfg.chal && cfg.mode === 'test') || view === 'run' || view === 'stopped'); }
 ```
 
 (f) `$('presets').onclick` 안의 `cfg.up = x.s; cfg.down = x.s;`를 `cfg.up = x.up; cfg.down = x.down;`로 바꾸고, 그 아래에 넣는다.
