@@ -147,3 +147,34 @@ test('leavesLeft: 한 달 2장, 다음 달로 안 넘어감', () => {
   assert.equal(PU.leavesLeft(['2026-12-28'], noon(2026, 12, 29)), 1);
   assert.equal(PU.leavesLeft(['2026-12-28'], noon(2027, 1, 4)), 2);
 });
+
+const last = hist => { const sc = PU.scoreHistory(hist); return PU.nearMiss(sc, sc.rows[sc.rows.length - 1]); };
+
+test('nearMiss: 목표 미달', () => {
+  assert.equal(last([T(21, 9, { n: 10 }), T(22, 9, { n: 9 })]), '목표(최고 +1 = 11개)에 2개 모자람');
+});
+test('nearMiss: 목표 달성 → 다음 계급까지', () => {
+  assert.equal(last([T(21, 9, { n: 10 })]), '다음 계급(상병)까지 2개');
+});
+test('nearMiss: 병장 달성 → 부사관 박자 열림', () => {
+  assert.equal(last([T(21, 9, { n: 15 })]), '부사관 박자(1.5/3초)가 열렸어요');
+});
+test('nearMiss: 도전 실패', () => {
+  assert.equal(last([T(21, 9, { n: 7, down: 2, challenge: true, target: 9, challengeOk: false })]), '7개째에서 놓침, 2개 차이');
+});
+test('nearMiss: 하루 한도', () => {
+  assert.equal(last([1, 2, 3, 4].map(h => T(21, h, { n: 5, mode: 'train' }))), '오늘 경험치는 3세트까지예요. 내일 다시');
+});
+
+test('boardGap: 바로 위 사람과의 차이', () => {
+  const rows = [{ nickname: '가', xp: 40, is_me: false }, { nickname: '나', xp: 37, is_me: true }];
+  assert.equal(PU.boardGap(rows), '바로 위 가님과 3XP 차이');
+  assert.equal(PU.boardGap([{ nickname: '나', xp: 40, is_me: true }, { nickname: '가', xp: 30, is_me: false }]), '1등 · 2등과 10XP 차이');
+  assert.equal(PU.boardGap([]), '');
+});
+
+test('부사관 진급 배지: 부사관 박자 측정만', () => {
+  const ids = c => PU.newBadges(Object.assign({ st: { sets: 1, streak: 1, days: 1, total: 5 }, at: new Date(2026, 11, 21, 9).getTime(), test: true, challenge: false }, c), {});
+  assert.ok(ids({ n: 5, si: 1 }).includes('k5'));
+  assert.ok(!ids({ n: 5, si: 0 }).includes('k5'));
+});

@@ -108,6 +108,27 @@ function hobongOf(sc, leaves, now) {
 }
 function leavesLeft(leaves, now) { const m = dayKey(now).slice(0, 7); return LEAVES_PER_MONTH - leaves.filter(k => k.startsWith(m)).length; }
 
+/* 아까운 숫자 — 설계 3.3절 */
+function nearMiss(sc, row) {
+  const h = row.h;
+  if (row.capped) return '오늘 경험치는 3세트까지예요. 내일 다시';
+  if (!isTest(h)) return '훈련 세트는 개수의 절반만큼 경험치가 쌓여요';
+  if (h.challenge) return h.challengeOk ? `박자 도전 성공 (목표 ${h.target}개)` : `${h.n}개째에서 놓침, ${h.target - h.n}개 차이`;
+  if (row.si < 0) return '박자가 1.5초보다 빨라 계급에는 넣지 않았어요';
+  if (!row.targetHit) return `목표(최고 +1 = ${row.prevBest + 1}개)에 ${row.prevBest + 1 - h.n}개 모자람`;
+  const s = STATUSES[row.si], nx = s.ranks.find(([m]) => m > h.n);
+  if (nx) return `다음 계급(${nx[1]})까지 ${nx[0] - h.n}개`;
+  const ns = STATUSES[row.si + 1];
+  if (ns && ns.open && sc.unlocked > row.si + 1) return `${ns.name} 박자(${ns.up}/${ns.down}초)가 열렸어요`;
+  return `${s.name} 최고 계급이에요`;
+}
+function boardGap(rows) {
+  const i = rows.findIndex(r => r.is_me);
+  if (i < 0) return '';
+  if (i === 0) return rows.length > 1 ? `1등 · 2등과 ${rows[0].xp - rows[1].xp}XP 차이` : '1등';
+  return `바로 위 ${rows[i - 1].nickname}님과 ${rows[i - 1].xp - rows[i].xp}XP 차이`;
+}
+
 /* 기존 등급·통계·배지 (Task 2에서 신분 체계로 바꾼다) */
 // 등급: 한 세트 개수 기준. 18개 = UDT 만점(사용자 참고 기준)
 const TIERS = [
@@ -135,6 +156,10 @@ const BADGES = [
   { id: 'r12', mark: '12', name: '상병 진급', desc: '한 세트 12개', ok: c => c.test && c.n >= 12 },
   { id: 'r15', mark: '15', name: '병장 진급', desc: '한 세트 15개', ok: c => c.test && c.n >= 15 },
   { id: 'r18', mark: '18', name: 'UDT 만점', desc: '한 세트 18개', ok: c => c.test && c.n >= 18 },
+  { id: 'k5', mark: '하사', name: '하사 진급', desc: '부사관 박자 5개', ok: c => c.test && c.si === 1 && !c.challenge && c.n >= 5 },
+  { id: 'k8', mark: '중사', name: '중사 진급', desc: '부사관 박자 8개', ok: c => c.test && c.si === 1 && !c.challenge && c.n >= 8 },
+  { id: 'k11', mark: '상사', name: '상사 진급', desc: '부사관 박자 11개', ok: c => c.test && c.si === 1 && !c.challenge && c.n >= 11 },
+  { id: 'k14', mark: '원사', name: '원사 진급', desc: '부사관 박자 14개', ok: c => c.test && c.si === 1 && !c.challenge && c.n >= 14 },
   { id: 'tempo', mark: '1.5', name: 'UDT 박자', desc: '1.5초 박자로 12개', ok: c => c.test && c.up === 1.5 && c.down === 1.5 && c.n >= 12 },
   { id: 's3', mark: '3일', name: '3일 연속', desc: '3일 연속 훈련', ok: c => c.st.streak >= 3 },
   { id: 's7', mark: '7일', name: '7일 연속', desc: '7일 연속 훈련', ok: c => c.st.streak >= 7 },
@@ -161,6 +186,7 @@ function backfillRanks(hist, have) {
 const api = { PREP, eventAt, koNum, dayKey, TIERS, tierOf, statsOf, BADGES, newBadges, backfillRanks,
   addDays, isWeekend, weekStart, STATUSES, isTest, rankIdx, unlockedCount, beatStatus,
   DAILY_CAP, XP_CAP, scoreHistory, statusOf, challengeGoal,
-  LEAVE_DAYS, PENALTY_DAYS, WARN_DAYS, LEAVES_PER_MONTH, hobongOf, leavesLeft };
+  LEAVE_DAYS, PENALTY_DAYS, WARN_DAYS, LEAVES_PER_MONTH, hobongOf, leavesLeft,
+  nearMiss, boardGap };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.PU = api;
 })(this);
