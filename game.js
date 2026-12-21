@@ -21,6 +21,38 @@ function koNum(n) {
 
 /* 날짜 */
 function dayKey(ts) { const d = new Date(ts); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+function parseDay(key) { const [y, m, d] = key.split('-').map(Number); return new Date(y, m - 1, d).getTime(); }
+function addDays(key, n) { const d = new Date(parseDay(key)); d.setDate(d.getDate() + n); return dayKey(d.getTime()); }
+function isWeekend(key) { const w = new Date(parseDay(key)).getDay(); return w === 0 || w === 6; }
+function weekStart(ts) { const d = new Date(ts); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return dayKey(d.getTime()); }
+
+/* 신분과 계급 — 설계 2절. open:false는 보여 주기만 한다 */
+const STATUSES = [
+  { id: 'enl', name: '병', up: 1.5, down: 1.5, hold: 0, coef: 1, open: true,
+    ranks: [[3, '훈련병'], [6, '이병'], [9, '일병'], [12, '상병'], [15, '병장']] },
+  { id: 'nco', name: '부사관', up: 1.5, down: 3, hold: 0, coef: 1.5, open: true,
+    ranks: [[5, '하사'], [8, '중사'], [11, '상사'], [14, '원사']] },
+  { id: 'off', name: '장교', up: 1.5, down: 3, hold: 1, coef: 2, open: false,
+    ranks: [[4, '소위'], [6, '중위'], [8, '대위'], [10, '소령'], [12, '중령'], [14, '대령']] },
+  { id: 'gen', name: '장성', up: 1.5, down: 3, hold: 1, coef: 2, open: false,
+    ranks: [[16, '준장'], [18, '소장'], [20, '중장'], [22, '대장']] }
+];
+const isTest = h => (h.mode || 'test') === 'test';
+function rankIdx(si, n) { let r = -1; STATUSES[si].ranks.forEach(([m], i) => { if (n >= m) r = i; }); return r; }
+// 앞 신분의 마지막 계급을 달면 다음 신분이 열린다
+function unlockedCount(best) {
+  let u = 1;
+  while (u < STATUSES.length) { const pr = STATUSES[u - 1].ranks; if (best[u - 1] >= pr[pr.length - 1][0]) u++; else break; }
+  return u;
+}
+// 세트 박자가 충족하는 가장 높은 열린 신분. 없으면 -1
+function beatStatus(h, unlocked) {
+  for (let i = Math.min(unlocked, STATUSES.length) - 1; i >= 0; i--) {
+    const s = STATUSES[i];
+    if (s.open && h.up >= s.up && h.down >= s.down && (h.hold || 0) >= s.hold) return i;
+  }
+  return -1;
+}
 
 /* 기존 등급·통계·배지 (Task 2에서 신분 체계로 바꾼다) */
 // 등급: 한 세트 개수 기준. 18개 = UDT 만점(사용자 참고 기준)
@@ -72,6 +104,7 @@ function backfillRanks(hist, have) {
   return added;
 }
 
-const api = { PREP, eventAt, koNum, dayKey, TIERS, tierOf, statsOf, BADGES, newBadges, backfillRanks };
+const api = { PREP, eventAt, koNum, dayKey, TIERS, tierOf, statsOf, BADGES, newBadges, backfillRanks,
+  addDays, isWeekend, weekStart, STATUSES, isTest, rankIdx, unlockedCount, beatStatus };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.PU = api;
 })(this);

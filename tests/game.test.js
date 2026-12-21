@@ -25,3 +25,38 @@ test('statsOf: 최고 기록은 측정 모드만', () => {
   assert.equal(st.total, 32);
   assert.equal(st.streak, 1);
 });
+
+test('weekStart: 월요일 시작', () => {
+  const ts = (y, m, d) => new Date(y, m - 1, d, 12).getTime();
+  assert.equal(PU.weekStart(ts(2026, 12, 24)), '2026-12-21'); // 목
+  assert.equal(PU.weekStart(ts(2026, 12, 27)), '2026-12-21'); // 일
+  assert.equal(PU.weekStart(ts(2026, 12, 28)), '2026-12-28'); // 월
+});
+
+test('addDays·isWeekend', () => {
+  assert.equal(PU.addDays('2026-12-31', 1), '2027-01-01');
+  assert.equal(PU.isWeekend('2026-12-26'), true);  // 토
+  assert.equal(PU.isWeekend('2026-12-28'), false); // 월
+});
+
+test('rankIdx: 신분별 계급', () => {
+  assert.equal(PU.rankIdx(0, 2), -1);
+  assert.equal(PU.rankIdx(0, 12), 3);  // 상병
+  assert.equal(PU.rankIdx(1, 8), 1);   // 중사
+});
+
+test('unlockedCount: 병장 15 → 부사관, 원사 14 → 장교', () => {
+  assert.equal(PU.unlockedCount([14, 0, 0, 0]), 1);
+  assert.equal(PU.unlockedCount([15, 0, 0, 0]), 2);
+  assert.equal(PU.unlockedCount([15, 14, 0, 0]), 3);
+});
+
+test('beatStatus: 박자로 신분 판정, 잠긴 신분과 장교는 제외', () => {
+  const s = (up, down, hold) => ({ up, down, hold, mode: 'test' });
+  assert.equal(PU.beatStatus(s(1.5, 1.5), 1), 0);
+  assert.equal(PU.beatStatus(s(1.5, 3), 1), 0);    // 부사관 잠김 → 병
+  assert.equal(PU.beatStatus(s(1.5, 3), 2), 1);    // 부사관
+  assert.equal(PU.beatStatus(s(2, 2), 2), 0);      // 영국 해병대 박자 → 병
+  assert.equal(PU.beatStatus(s(1, 1), 2), -1);     // 병보다 빠름
+  assert.equal(PU.beatStatus(s(1.5, 3, 1), 3), 1); // 장교는 열려 있지 않음 → 부사관
+});
