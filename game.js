@@ -185,6 +185,8 @@ function markOwned(hist, ids, uid) {
 }
 // 로그아웃: 그 계정으로 서버에 올라간 기록은 휴대폰에서 지운다(다시 로그인하면 내려받음)
 const forget = (hist, uid) => hist.filter(h => h.owner !== uid);
+// 로그인: 다른 계정으로 올라간 기록은 이 휴대폰에서 지운다(그 계정으로 로그인하면 내려받음)
+const dropOthers = (hist, uid) => hist.filter(h => !h.owner || h.owner === uid);
 function syncErrorKind(e) {
   if (!e) return 'other';
   if (e instanceof TypeError || /Fetch/.test(e.name || '')) return 'network';
@@ -259,6 +261,6 @@ const api = { PREP, eventAt, koNum, dayKey, TIERS, tierOf, statsOf, BADGES, newB
   DAILY_CAP, XP_CAP, scoreHistory, statusOf, challengeGoal,
   LEAVE_DAYS, PENALTY_DAYS, WARN_DAYS, LEAVES_PER_MONTH, leaveDays, hobongOf, leavesLeft,
   nearMiss, boardGap, uuid, ensureIds, parseExport, mergeHist,
-  validSet, mine, planPush, invalidSets, markOwned, forget, syncErrorKind, cut12, loginStep };
+  validSet, mine, planPush, invalidSets, markOwned, forget, dropOthers, syncErrorKind, cut12, loginStep };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.PU = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

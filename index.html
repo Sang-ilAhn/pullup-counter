@@ -655,7 +655,9 @@ function drawAuth() {
 // 이 휴대폰에서 계정을 정리한다: 서버에 올라간 기록(owner)은 지우고 연결 표시도 지운다. 안 올린 기록(owner 없음)은 남긴다.
 function dropAccount() {
   if (!curUid) return;
+  const synced = store.get('pu.linked', null) === curUid; // 연결돼 있었으면 휴가권도 서버에 있다(안 올린 채 나가는 경우엔 남긴다)
   hist = PU.forget(hist, curUid); store.set('pu.hist', hist); store.set('pu.linked', null);
+  if (synced) { leaves = []; store.set('pu.leaves', leaves); } // 다시 로그인하면 pullLeaves로 돌아온다
   curUid = null; loginDone = false; profile = null;
   drawHist(); drawGame(); drawCfg();
 }
@@ -666,6 +668,7 @@ async function afterLogin() {
   catch (e) { loginDone = false; setSyncNote('프로필을 불러오지 못했어요 · 연결되면 다시 해요'); return; } // 없는 것과 못 불러온 것을 구분: 못 불렀으면 별명을 묻지 않는다
   const uid = PUSync.user && PUSync.user.id; if (!uid || uid !== first) return; // 기다리는 사이 로그아웃·계정 바뀜
   if (profile) $('boardNick').value = profile.nickname;
+  if (hist.some(h => h.owner && h.owner !== uid)) { hist = PU.dropOthers(hist, uid); store.set('pu.hist', hist); drawGame(); drawCfg(); } // 다른 계정 기록이 남아 있으면 정리
   drawAuth(); proceed(uid);
 }
 // 별명 → (올릴 기록이 있으면) 올릴지 묻기 → 동기화. 별명을 정하기 전에는 프로필도 기록 올리기도 하지 않는다.

@@ -1233,6 +1233,8 @@ git -c user.name=Sang-ilAhn -c user.email=24732517+Sang-ilAhn@users.noreply.gith
 
 ### Task 11: 화면에 로그인·동기화·순위표 연결
 
+> 실제 구현은 검토 반영으로 달라짐 — sync.js·index.html이 기준.
+
 **Files:**
 - Modify: `index.html`
 

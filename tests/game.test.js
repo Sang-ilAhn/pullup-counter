@@ -376,3 +376,9 @@ test('loginStep: 별명 → 올릴지 묻기 → 바로 동기화 순서', () =>
   assert.equal(PU.loginStep({ hasProfile: true, localCount: 0, linked: null, uid: U1 }), 'sync'); // 기록이 없으면 묻지 않고 연결
   assert.equal(PU.loginStep({ hasProfile: true, localCount: 5, linked: U1, uid: U1 }), 'sync');
 });
+
+test('dropOthers: 다른 계정 소유 기록만 지운다(내 것·owner 없는 것은 남김)', () => {
+  const hist = [S(21, 9), S(22, 9, { owner: U1 }), S(23, 9, { owner: U2 })];
+  assert.deepEqual(PU.dropOthers(hist, U1).map(h => h.id), ['id-21-9', 'id-22-9']);
+  assert.equal(hist.length, 3);
+});
