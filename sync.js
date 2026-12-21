@@ -39,16 +39,16 @@ async function signOut() { // 이 기기에서만 나간다(다른 기기 로그
   const c = client(); if (c) { const r = await c.auth.signOut({ scope: 'local' }); if (r && r.error) throw r.error; }
   user = null;
 }
-function kakaoName(u) { const m = (u && u.user_metadata) || {}; return Array.from(String(m.full_name || m.name || m.preferred_username || m.user_name || '동료')).slice(0, 12).join(''); }
 function check(r) { if (r.error) throw r.error; return r.data; }
 
+// 프로필 조회만 한다(없으면 null). 만들기는 사용자가 별명을 정한 뒤 createProfile로만 한다 — 카카오 이름은 쓰지 않는다.
 async function ensureProfile() {
+  return check(await client().from('profiles').select('nickname, rank_label').eq('id', user.id).maybeSingle());
+}
+async function createProfile(nickname) {
   const c = client();
-  const got = check(await c.from('profiles').select('nickname, rank_label').eq('id', user.id).maybeSingle());
-  if (got) return got;
-  const p = { id: user.id, nickname: kakaoName(user) };
-  check(await c.from('profiles').upsert(p, { onConflict: 'id', ignoreDuplicates: true })); // 두 기기가 동시에 처음 로그인해도 오류 없이
-  return check(await c.from('profiles').select('nickname, rank_label').eq('id', user.id).maybeSingle()) || { nickname: p.nickname, rank_label: null };
+  check(await c.from('profiles').upsert({ id: user.id, nickname }, { onConflict: 'id', ignoreDuplicates: true })); // 두 기기가 동시에 만들어도 오류 없이
+  return check(await c.from('profiles').select('nickname, rank_label').eq('id', user.id).maybeSingle());
 }
 async function saveProfile(fields) { check(await client().from('profiles').update(fields).eq('id', user.id)); }
 
@@ -79,6 +79,6 @@ async function pullLeaves() { return check(await client().from('leaves').select(
 async function pushLeave(day) { check(await client().from('leaves').upsert({ user_id: user.id, start_day: day })); }
 async function leaderboard(week) { return check(await client().rpc('leaderboard', { week_start: week })); }
 
-root.PUSync = { init, signIn, signOut, kakaoName, ensureProfile, saveProfile, fromRow, pullSets, pushSets, pullLeaves, pushLeave, leaderboard,
+root.PUSync = { init, signIn, signOut, ensureProfile, createProfile, saveProfile, fromRow, pullSets, pushSets, pullLeaves, pushLeave, leaderboard,
   get user() { return user; } };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

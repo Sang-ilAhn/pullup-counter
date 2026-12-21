@@ -367,3 +367,12 @@ test('cut12: 12자는 글자(코드 포인트) 단위로 자른다', () => {
   assert.equal(PU.cut12('😀'.repeat(13)), '😀'.repeat(12));
   assert.equal(PU.cut12('짧음'), '짧음');
 });
+
+test('loginStep: 별명 → 올릴지 묻기 → 바로 동기화 순서', () => {
+  assert.equal(PU.loginStep({ hasProfile: false, localCount: 5, linked: null, uid: U1 }), 'nick'); // 별명을 정하기 전에는 아무것도 안 올린다
+  assert.equal(PU.loginStep({ hasProfile: false, localCount: 0, linked: U1, uid: U1 }), 'nick');
+  assert.equal(PU.loginStep({ hasProfile: true, localCount: 5, linked: null, uid: U1 }), 'link');
+  assert.equal(PU.loginStep({ hasProfile: true, localCount: 5, linked: U2, uid: U1 }), 'link'); // 다른 계정으로 연결돼 있었음
+  assert.equal(PU.loginStep({ hasProfile: true, localCount: 0, linked: null, uid: U1 }), 'sync'); // 기록이 없으면 묻지 않고 연결
+  assert.equal(PU.loginStep({ hasProfile: true, localCount: 5, linked: U1, uid: U1 }), 'sync');
+});

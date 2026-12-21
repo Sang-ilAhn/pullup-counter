@@ -190,6 +190,11 @@ function syncErrorKind(e) {
   if (e instanceof TypeError || /Fetch/.test(e.name || '')) return 'network';
   return e.code ? 'server' : 'other';
 }
+// 로그인 직후 다음 단계: 별명이 없으면 먼저 정하고(그 전엔 프로필도 기록 올리기도 없음), 올릴 기록이 있고 아직 연결 전이면 묻고, 아니면 바로 동기화
+function loginStep({ hasProfile, localCount, linked, uid }) {
+  if (!hasProfile) return 'nick';
+  return linked !== uid && localCount > 0 ? 'link' : 'sync';
+}
 const cut12 = s => Array.from(String(s)).slice(0, 12).join('');
 
 /* 기존 배지·통계. 계급 표시는 STATUSES를 쓴다 */
@@ -254,6 +259,6 @@ const api = { PREP, eventAt, koNum, dayKey, TIERS, tierOf, statsOf, BADGES, newB
   DAILY_CAP, XP_CAP, scoreHistory, statusOf, challengeGoal,
   LEAVE_DAYS, PENALTY_DAYS, WARN_DAYS, LEAVES_PER_MONTH, leaveDays, hobongOf, leavesLeft,
   nearMiss, boardGap, uuid, ensureIds, parseExport, mergeHist,
-  validSet, mine, planPush, invalidSets, markOwned, forget, syncErrorKind, cut12 };
+  validSet, mine, planPush, invalidSets, markOwned, forget, syncErrorKind, cut12, loginStep };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.PU = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

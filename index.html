@@ -211,8 +211,9 @@ ol.ladder.lock{opacity:.4}
 <div id="auth"><button class="ghost" id="login" style="width:100%">카카오로 로그인하고 순위표 보기</button></div>
 <div id="me" class="hidden">
   <div class="set"><div><span id="meName"></span><small id="syncNote">로그인됨</small></div><button class="link" id="logout">로그아웃</button></div>
-  <label class="nick">순위표 별명(12자 이내)<input id="boardNick" maxlength="12" autocomplete="off"></label>
+  <label class="nick" id="nickLabel">순위표 별명(12자 이내)<input id="boardNick" maxlength="12" autocomplete="off"></label>
 </div>
+<div id="nickBox" class="result hidden"><p>순위표에 쓸 별명을 정해 주세요(12자 이내, 실명 대신 별명 권장)</p><div class="row"><input id="nickNew" maxlength="12" autocomplete="off" placeholder="예: 철봉대장" aria-label="순위표 별명" style="font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:12px;min-height:44px;padding:0 12px"><button class="ghost" id="nickOk">정하기</button></div></div>
 <div id="linkBox" class="result hidden"><p>이 휴대폰 기록 <b id="linkN"></b>세트를 내 계정으로 올릴까요?</p><div class="row"><button class="ghost" id="linkYes">올리기</button><button class="ghost" id="linkNo">로그아웃</button></div></div>
 <ol id="board"></ol>
 <p class="note" id="boardGap"></p>
@@ -646,8 +647,9 @@ function setSyncNote(t) { $('syncNote').textContent = t || '로그인됨 · 기�
 function drawAuth() {
   const u = PUSync.user;
   $('auth').classList.toggle('hidden', !!u); $('me').classList.toggle('hidden', !u);
-  if (u) $('meName').textContent = (profile ? profile.nickname : PUSync.kakaoName(u)) + '님';
-  else $('linkBox').classList.add('hidden');
+  if (u) $('meName').textContent = profile ? profile.nickname + '님' : '별명을 정해 주세요'; // 카카오 이름은 쓰지 않는다
+  else { $('linkBox').classList.add('hidden'); $('nickBox').classList.add('hidden'); }
+  $('nickLabel').classList.toggle('hidden', !profile);
   drawHist(); drawBoard();
 }
 // 이 휴대폰에서 계정을 정리한다: 서버에 올라간 기록(owner)은 지우고 연결 표시도 지운다. 안 올린 기록(owner 없음)은 남긴다.
@@ -660,16 +662,23 @@ function dropAccount() {
 async function afterLogin() {
   if (loginDone || !PUSync.user) return; loginDone = true;
   const first = PUSync.user.id; curUid = first;
-  try { profile = await PUSync.ensureProfile(); $('boardNick').value = profile.nickname; } catch (e) { setSyncNote('프로필을 불러오지 못했어요'); }
+  try { profile = await PUSync.ensureProfile(); }
+  catch (e) { loginDone = false; setSyncNote('프로필을 불러오지 못했어요 · 연결되면 다시 해요'); return; } // 없는 것과 못 불러온 것을 구분: 못 불렀으면 별명을 묻지 않는다
   const uid = PUSync.user && PUSync.user.id; if (!uid || uid !== first) return; // 기다리는 사이 로그아웃·계정 바뀜
-  drawAuth();
-  const own = PU.mine(hist, uid);
-  if (store.get('pu.linked', null) !== uid && own.length) { $('linkN').textContent = own.length; $('linkBox').classList.remove('hidden'); return; }
+  if (profile) $('boardNick').value = profile.nickname;
+  drawAuth(); proceed(uid);
+}
+// 별명 → (올릴 기록이 있으면) 올릴지 묻기 → 동기화. 별명을 정하기 전에는 프로필도 기록 올리기도 하지 않는다.
+function proceed(uid) {
+  const own = PU.mine(hist, uid).length, step = PU.loginStep({ hasProfile: !!profile, localCount: own, linked: store.get('pu.linked', null), uid });
+  $('nickBox').classList.toggle('hidden', step !== 'nick');
+  if (step === 'nick') return;
+  if (step === 'link') { $('linkN').textContent = own; $('linkBox').classList.remove('hidden'); return; }
   store.set('pu.linked', uid); syncAll();
 }
 async function syncAll() {
   const uid = PUSync.user && PUSync.user.id;
-  if (!uid || store.get('pu.linked', null) !== uid) return;
+  if (!uid || !profile || store.get('pu.linked', null) !== uid) return;
   if (syncing) { pending = true; return; } // 돌고 있는 동안 들어온 요청은 끝난 뒤 한 번 더
   syncing = true; pending = false; setSyncNote('동기화 중…');
   let plan = null;
@@ -695,7 +704,7 @@ async function syncAll() {
   }
   finally { syncing = false; if (pending) { pending = false; syncSoon(); } }
 }
-function syncSoon() { clearTimeout(syncTimer); syncTimer = setTimeout(syncAll, 500); }
+function syncSoon() { clearTimeout(syncTimer); syncTimer = setTimeout(() => { if (PUSync.user && !loginDone) afterLogin(); else syncAll(); }, 500); } // 프로필을 못 불러온 상태면 그것부터 다시
 async function drawBoard() {
   const my = ++boardSeq, wk = PU.weekStart(Date.now()); $('wk').textContent = wk.slice(5).replace('-', '.') + '. 주';
   if (!PUSync.user) { $('board').innerHTML = '<li class="empty">로그인하면 이번 주 동료 순위가 보여요.</li>'; $('boardGap').textContent = ''; return; }
@@ -711,6 +720,17 @@ async function drawBoard() {
 $('login').onclick = () => PUSync.signIn().catch(() => toast('로그인을 시작하지 못했어요. 인터넷 연결을 확인해 주세요'));
 $('logout').onclick = () => PUSync.signOut().then(() => { dropAccount(); drawAuth(); toast('로그아웃했어요. 계정 기록은 다시 로그인하면 돌아와요'); }).catch(() => toast('로그아웃하지 못했어요'));
 $('linkYes').onclick = () => { const uid = PUSync.user.id; store.set('pu.linked', uid); $('linkBox').classList.add('hidden'); toast(`기록 ${PU.mine(hist, uid).length}세트를 올려요`); syncAll(); };
+$('nickOk').onclick = async () => {
+  const v = PU.cut12($('nickNew').value.trim()), uid = PUSync.user && PUSync.user.id;
+  if (!v) { toast('별명을 입력해 주세요'); return; }
+  if (!uid) return;
+  $('nickOk').disabled = true;
+  try { profile = await PUSync.createProfile(v); }
+  catch (e) { toast('별명을 정하지 못했어요. 연결을 확인해 주세요'); return; }
+  finally { $('nickOk').disabled = false; }
+  if (!PUSync.user || PUSync.user.id !== uid || !profile) return;
+  $('boardNick').value = profile.nickname; drawAuth(); proceed(uid);
+};
 $('linkNo').onclick = () => $('logout').onclick();
 $('boardNick').onchange = async () => {
   const v = PU.cut12($('boardNick').value.trim());

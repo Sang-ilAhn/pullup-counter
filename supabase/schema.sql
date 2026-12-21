@@ -41,7 +41,7 @@ create policy own_sets on public.sets for all to authenticated using (auth.uid()
 drop policy if exists own_leaves on public.leaves;
 create policy own_leaves on public.leaves for all to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);
 
--- 주간 순위: 별명·계급 문자열·주간 경험치만 내보낸다. 하루 3세트 한도를 서버에서도 적용한다.
+-- 주간 순위: 이번 주 기록이 있는 사람의 별명·계급 문자열·주간 경험치만 내보낸다. 하루 3세트 한도를 서버에서도 적용한다.
 create or replace function public.leaderboard(week_start date)
 returns table (nickname text, rank_label text, xp bigint, is_me boolean)
 language sql stable security definer set search_path = '' as $$
@@ -61,6 +61,7 @@ language sql stable security definer set search_path = '' as $$
          p.id = auth.uid() as is_me
   from public.profiles p left join s on s.user_id = p.id
   group by p.id, p.nickname, p.rank_label
+  having count(s.user_id) > 0 or p.id = auth.uid() -- 이번 주 기록이 있는 사람만(나는 기록이 없어도 보임)
   order by xp desc, p.nickname;
 $$;
 revoke all on function public.leaderboard(date) from public, anon;
