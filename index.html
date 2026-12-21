@@ -763,7 +763,7 @@ PUSync.init(u => { // 로그인한 사용자가 바뀔 때만 불린다
   if (!u) { dropAccount(); drawAuth(); return; } // 다른 기기·만료로 로그아웃된 경우도 같은 정리
   if (curUid && curUid !== u.id) dropAccount(); // 로그아웃 없이 다른 계정으로 바뀐 경우
   loginDone = false; profile = null; profLoaded = false; drawAuth(); afterLogin();
-}).then(r => { if (r === 'cancel') toast('로그인을 취소했어요'); if (!PUSync.user) dropStale(null); drawAuth(); afterLogin(); })
+}).then(r => { if (r === 'cancel') toast('로그인을 취소했어요'); if (!PUSync.user && navigator.onLine) dropStale(null); drawAuth(); afterLogin(); }) // 오프라인에서 켜면 세션 확인이 안 될 뿐이므로 지우지 않는다
   .catch(() => drawAuth());
 
 drawCfg(); drawHist(); setMode(cfg.mode === 'train' ? 'train' : 'test'); drawGame(); show('idle');
