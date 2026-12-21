@@ -25,6 +25,11 @@ create table if not exists public.leaves (
   primary key (user_id, start_day)
 );
 
+-- 새 프로젝트는 표 권한을 자동으로 주지 않는다. 로그인 사용자에게만 주고, 행 범위는 아래 접근 규칙이 제한한다.
+revoke all on public.profiles, public.sets, public.leaves from anon;
+revoke truncate, references, trigger on public.profiles, public.sets, public.leaves from authenticated;
+grant select, insert, update, delete on public.profiles, public.sets, public.leaves to authenticated;
+
 alter table public.profiles enable row level security;
 alter table public.sets enable row level security;
 alter table public.leaves enable row level security;
