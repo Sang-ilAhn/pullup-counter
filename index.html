@@ -642,12 +642,12 @@ if (hot) {
   });
 }
 /* 로그인·동기화·순위표 */
-let profile = null, loginDone = false, syncing = false, pending = false, syncTimer = 0, boardSeq = 0, curUid = null;
+let profile = null, profLoaded = false, loginDone = false, syncing = false, pending = false, syncTimer = 0, boardSeq = 0, curUid = null;
 function setSyncNote(t) { $('syncNote').textContent = t || '로그인됨 · 기록이 계정에 저장돼요'; }
 function drawAuth() {
   const u = PUSync.user;
   $('auth').classList.toggle('hidden', !!u); $('me').classList.toggle('hidden', !u);
-  if (u) $('meName').textContent = profile ? profile.nickname + '님' : '별명을 정해 주세요'; // 카카오 이름은 쓰지 않는다
+  if (u) $('meName').innerHTML = profile ? `<bdi>${esc(profile.nickname)}</bdi>님` : profLoaded ? '별명을 정해 주세요' : '불러오는 중…'; // 카카오 이름은 쓰지 않는다
   else { $('linkBox').classList.add('hidden'); $('nickBox').classList.add('hidden'); }
   $('nickLabel').classList.toggle('hidden', !profile);
   drawHist(); drawBoard();
@@ -658,15 +658,23 @@ function dropAccount() {
   const synced = store.get('pu.linked', null) === curUid; // 연결돼 있었으면 휴가권도 서버에 있다(안 올린 채 나가는 경우엔 남긴다)
   hist = PU.forget(hist, curUid); store.set('pu.hist', hist); store.set('pu.linked', null);
   if (synced) { leaves = []; store.set('pu.leaves', leaves); } // 다시 로그인하면 pullLeaves로 돌아온다
-  curUid = null; loginDone = false; profile = null;
+  curUid = null; loginDone = false; profile = null; profLoaded = false;
   drawHist(); drawGame(); drawCfg();
 }
+// 저장된 연결 표시가 지금 계정과 다르면(세션이 복구 안 돼 로그아웃 이벤트를 못 받았거나 다른 계정으로 바뀜) 그 계정의 흔적을 정리한다
+function dropStale(uid) {
+  const linked = store.get('pu.linked', null);
+  if (PU.staleLink(linked, uid) === 'drop') { curUid = linked; dropAccount(); }
+}
 async function afterLogin() {
-  if (loginDone || !PUSync.user) return; loginDone = true;
-  const first = PUSync.user.id; curUid = first;
-  try { profile = await PUSync.ensureProfile(); }
+  if (loginDone || !PUSync.user) return;
+  const first = PUSync.user.id; dropStale(first); // 이전 계정 연결이 남아 있으면 정리(휴가권 포함)한 뒤 진행
+  loginDone = true; curUid = first;
+  let prof;
+  try { prof = await PUSync.ensureProfile(); }
   catch (e) { loginDone = false; setSyncNote('프로필을 불러오지 못했어요 · 연결되면 다시 해요'); return; } // 없는 것과 못 불러온 것을 구분: 못 불렀으면 별명을 묻지 않는다
   const uid = PUSync.user && PUSync.user.id; if (!uid || uid !== first) return; // 기다리는 사이 로그아웃·계정 바뀜
+  profile = prof; profLoaded = true; // 계정 확인을 통과한 뒤에만 전역에 넣는다
   if (profile) $('boardNick').value = profile.nickname;
   if (hist.some(h => h.owner && h.owner !== uid)) { hist = PU.dropOthers(hist, uid); store.set('pu.hist', hist); drawGame(); drawCfg(); } // 다른 계정 기록이 남아 있으면 정리
   drawAuth(); proceed(uid);
@@ -686,17 +694,22 @@ async function syncAll() {
   syncing = true; pending = false; setSyncNote('동기화 중…');
   let plan = null;
   try {
+    const same = () => PUSync.user && PUSync.user.id === uid; // 기다리는 사이 로그아웃·계정 바뀜이면 그만둔다
     const rows = await PUSync.pullSets();
-    if (!PUSync.user || PUSync.user.id !== uid) return;
+    if (!same()) return;
     hist = PU.mergeHist(hist, rows.map(PUSync.fromRow)); PU.markOwned(hist, rows.map(r => r.id), uid); store.set('pu.hist', hist);
     plan = PU.planPush(hist, rows, uid);
     await PUSync.pushSets(plan);
+    if (!same()) return;
     PU.markOwned(hist, plan.map(x => x.h.id), uid); store.set('pu.hist', hist); // 서버에 올라간 것이 확인된 뒤에만 표시
     const lv = await PUSync.pullLeaves();
+    if (!same()) return;
     for (const d of leaves) if (!lv.includes(d)) await PUSync.pushLeave(d);
+    if (!same()) return;
     leaves = Array.from(new Set(leaves.concat(lv))).sort(); store.set('pu.leaves', leaves);
     const sc = PU.scoreHistory(PU.mine(hist, uid)), label = myLabel(sc, PU.hobongOf(sc, leaves, Date.now()));
-    if (!profile || profile.rank_label !== label) { await PUSync.saveProfile({ rank_label: label }); if (profile) profile.rank_label = label; }
+    if (!profile || profile.rank_label !== label) { await PUSync.saveProfile({ rank_label: label }); if (same() && profile) profile.rank_label = label; }
+    if (!same()) return;
     backfillRanks(hist, have); store.set('pu.badges', have);
     const bad = PU.invalidSets(hist, uid).length;
     setSyncNote(bad ? `올릴 수 없는 기록 ${bad}세트(개수 100 초과 등)` : '');
@@ -715,23 +728,26 @@ async function drawBoard() {
     const rows = await PUSync.leaderboard(wk);
     if (my !== boardSeq) return; // 더 나중에 요청한 그림이 있으면 이 응답은 버린다
     $('board').innerHTML = rows.length
-      ? rows.map((r, i) => `<li class="${r.is_me ? 'me' : ''}"><span>${i + 1}. ${esc(r.nickname)} <small class="note">${esc(r.rank_label || '')}</small></span><b>${r.xp}</b></li>`).join('')
+      ? rows.map((r, i) => `<li class="${r.is_me ? 'me' : ''}"><span>${i + 1}. <bdi>${esc(r.nickname)}</bdi> <small class="note"><bdi>${esc(r.rank_label || '')}</bdi></small></span><b>${r.xp}</b></li>`).join('')
       : '<li class="empty">이번 주 기록이 아직 없어요.</li>';
     $('boardGap').textContent = PU.boardGap(rows);
   } catch (e) { if (my !== boardSeq) return; $('board').innerHTML = '<li class="empty">연결되면 보여 드려요.</li>'; $('boardGap').textContent = ''; }
 }
 $('login').onclick = () => PUSync.signIn().catch(() => toast('로그인을 시작하지 못했어요. 인터넷 연결을 확인해 주세요'));
-$('logout').onclick = () => PUSync.signOut().then(() => { dropAccount(); drawAuth(); toast('로그아웃했어요. 계정 기록은 다시 로그인하면 돌아와요'); }).catch(() => toast('로그아웃하지 못했어요'));
+$('logout').onclick = () => PUSync.signOut().catch(e => { if (PUSync.user) throw e; }).then( // 오류가 나도 이미 로그아웃 상태면 성공으로 본다
+  () => { dropAccount(); drawAuth(); toast('로그아웃했어요. 계정 기록은 다시 로그인하면 돌아와요'); }).catch(() => toast('로그아웃하지 못했어요'));
 $('linkYes').onclick = () => { const uid = PUSync.user.id; store.set('pu.linked', uid); $('linkBox').classList.add('hidden'); toast(`기록 ${PU.mine(hist, uid).length}세트를 올려요`); syncAll(); };
 $('nickOk').onclick = async () => {
   const v = PU.cut12($('nickNew').value.trim()), uid = PUSync.user && PUSync.user.id;
   if (!v) { toast('별명을 입력해 주세요'); return; }
   if (!uid) return;
   $('nickOk').disabled = true;
-  try { profile = await PUSync.createProfile(v); }
+  let prof;
+  try { prof = await PUSync.createProfile(v); }
   catch (e) { toast('별명을 정하지 못했어요. 연결을 확인해 주세요'); return; }
   finally { $('nickOk').disabled = false; }
-  if (!PUSync.user || PUSync.user.id !== uid || !profile) return;
+  if (!PUSync.user || PUSync.user.id !== uid || !prof) return;
+  profile = prof; profLoaded = true;
   $('boardNick').value = profile.nickname; drawAuth(); proceed(uid);
 };
 $('linkNo').onclick = () => $('logout').onclick();
@@ -746,8 +762,8 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 PUSync.init(u => { // 로그인한 사용자가 바뀔 때만 불린다
   if (!u) { dropAccount(); drawAuth(); return; } // 다른 기기·만료로 로그아웃된 경우도 같은 정리
   if (curUid && curUid !== u.id) dropAccount(); // 로그아웃 없이 다른 계정으로 바뀐 경우
-  loginDone = false; profile = null; drawAuth(); afterLogin();
-}).then(r => { if (r === 'cancel') toast('로그인을 취소했어요'); drawAuth(); afterLogin(); })
+  loginDone = false; profile = null; profLoaded = false; drawAuth(); afterLogin();
+}).then(r => { if (r === 'cancel') toast('로그인을 취소했어요'); if (!PUSync.user) dropStale(null); drawAuth(); afterLogin(); })
   .catch(() => drawAuth());
 
 drawCfg(); drawHist(); setMode(cfg.mode === 'train' ? 'train' : 'test'); drawGame(); show('idle');

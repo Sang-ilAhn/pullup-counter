@@ -382,3 +382,11 @@ test('dropOthers: 다른 계정 소유 기록만 지운다(내 것·owner 없는
   assert.deepEqual(PU.dropOthers(hist, U1).map(h => h.id), ['id-21-9', 'id-22-9']);
   assert.equal(hist.length, 3);
 });
+
+test('staleLink: 연결 표시가 지금 로그인한 계정(또는 로그아웃 상태)과 다르면 정리 대상', () => {
+  assert.equal(PU.staleLink(null, U1), 'keep');
+  assert.equal(PU.staleLink(null, null), 'keep');
+  assert.equal(PU.staleLink(U1, U1), 'keep');
+  assert.equal(PU.staleLink(U1, U2), 'drop');
+  assert.equal(PU.staleLink(U1, null), 'drop'); // 세션이 복구되지 않은 채 연결 표시만 남음
+});
