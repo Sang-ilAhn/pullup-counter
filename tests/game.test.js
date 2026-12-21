@@ -246,3 +246,38 @@ test('leaveDays: 토요일에 시작하면 다음 월요일부터 평일 5일', 
   const off = PU.leaveDays(['2026-12-26']);
   assert.deepEqual(Array.from(off).sort(), ['2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01']);
 });
+
+test('병 진급·박자 배지: 도전 세트와 병 박자 아닌 세트(si≠0)는 건너뜀', () => {
+  const ids = c => PU.newBadges(Object.assign({ st: { sets: 1, streak: 1, days: 1, total: 5 }, at: new Date(2026, 11, 21, 9).getTime(), test: true, challenge: false, up: 1.5, down: 1.5 }, c), {});
+  assert.ok(ids({ n: 12, si: 0 }).includes('r12'));
+  assert.ok(ids({ n: 12, si: 0 }).includes('tempo'));
+  const ch = ids({ n: 12, si: 0, challenge: true });
+  assert.ok(!ch.includes('r12') && !ch.includes('r10') && !ch.includes('tempo'));
+  assert.ok(!ids({ n: 15, si: -1, up: 1, down: 1 }).includes('r15')); // 1/1초는 계급 없음
+  assert.ok(!ids({ n: 9, si: 1 }).includes('r9')); // 부사관 박자 세트는 병 진급 배지가 아님
+});
+
+test('backfillRanks: 도전 기록·빠른 박자 기록은 건너뜀', () => {
+  const have = {};
+  const hist = [T(21, 9, { n: 15, challenge: true, target: 12 }), T(22, 9, { n: 15, up: 1, down: 1 }), T(23, 9, { n: 6 })];
+  const added = PU.backfillRanks(hist, have);
+  assert.ok(added.includes('r6') && added.includes('r3'));
+  assert.ok(!added.includes('r9') && !added.includes('r15'));
+  assert.equal(have.r6, hist[2].at);
+});
+
+test('parseExport: 「도전」 표시 줄은 challenge로 읽고 최고 기록에 안 넣는다', () => {
+  const r = PU.parseExport('2026-12-21 09:00\t측정 1.5/2초 도전\t12개\n2026-12-22 09:00\t측정 1.5/1.5초\t8개');
+  assert.equal(r.length, 2);
+  assert.deepEqual(r[0], { at: new Date(2026, 11, 21, 9).getTime(), n: 12, up: 1.5, down: 2, mode: 'test', challenge: true });
+  assert.equal(r[1].challenge, undefined);
+  const sc = PU.scoreHistory(r);
+  assert.equal(sc.best[0], 8);
+});
+
+test('nearMiss: 한도를 채운 측정 세트는 한도 문구 대신 계급 정보', () => {
+  const hist = [1, 2, 3].map(h => T(21, h, { n: 5, mode: 'train' })).concat([T(21, 4, { n: 10 })]);
+  const sc = PU.scoreHistory(hist);
+  assert.equal(sc.rows[3].capped, true);
+  assert.equal(PU.nearMiss(sc, sc.rows[3]), '다음 계급(상병)까지 2개');
+});

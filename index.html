@@ -227,7 +227,7 @@ ol.ladder.lock{opacity:.4}
 <script src="game.js"></script>
 <script>
 {
-const { PREP, eventAt, koNum, dayKey, TIERS, tierOf, statsOf, BADGES, newBadges, backfillRanks } = PU;
+const { PREP, eventAt, koNum, dayKey, statsOf, BADGES, newBadges, backfillRanks } = PU;
 
 
 
@@ -342,12 +342,16 @@ function anim() {
   $('prog').style.width = (p * 100).toFixed(1) + '%';
   raf = requestAnimationFrame(anim);
 }
-function begin() {
+// 박자 도전은 현재 신분 박자 +0.5초(설계 3.4). keep이면 이어서 하기이므로 박자를 다시 정하지 않는다
+function challengeTempo(sc) { const S = PU.STATUSES[Math.max(0, PU.statusOf(sc).si)]; return { up: S.up, down: S.down + 0.5, name: S.name }; }
+function begin(keep) {
   audio(); BEEP_SILENT();
   try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
   keepAwake(true);
-  const chal = cfg.mode === 'test' && cfg.chal;
-  runCfg = { up: cfg.up, down: cfg.down + (chal ? 0.5 : 0), chal };
+  if (!keep) {
+    if (cfg.mode === 'test' && cfg.chal) { const T = challengeTempo(PU.scoreHistory(hist)); runCfg = { up: T.up, down: T.down, chal: true }; }
+    else runCfg = { up: cfg.up, down: cfg.down, chal: false };
+  }
   k = 0; cur = null;
   show('run'); render();
   runId++; ch = null;
@@ -368,7 +372,7 @@ function render() { $('num').textContent = count; }
 function show(v) {
   view = v;
   for (const [id, name] of [['vIdle', 'idle'], ['vRun', 'run'], ['vStopped', 'stopped'], ['vDone', 'done']]) $(id).classList.toggle('hidden', v !== name);
-  $('setBox').classList.toggle('hidden', v === 'run');
+  $('setBox').classList.toggle('hidden', v === 'run' || v === 'stopped');
   $('howto').classList.toggle('hidden', v === 'run');
   $('road').classList.toggle('hidden', v === 'run');
   if (v !== 'done') $('share').classList.add('hidden');
@@ -397,10 +401,11 @@ function drawCfg() {
   $('voice').setAttribute('aria-pressed', cfg.voice);
   $('awake').setAttribute('aria-pressed', cfg.awake);
   $('chal').setAttribute('aria-pressed', !!cfg.chal);
-  $('chalNote').textContent = `내려오기 +0.5초(${(cfg.down + 0.5).toFixed(1)}초), 목표 ${PU.challengeGoal(sc)}개`;
+  const ct = challengeTempo(sc);
+  $('chalNote').textContent = `내려오기 ${ct.down}초(${ct.name} 박자 +0.5초), 목표 ${PU.challengeGoal(sc)}개`;
   const list = PRESETS.filter(x => !x.need || sc.unlocked >= x.need);
   const pr = list.find(x => x.up === cfg.up && x.down === cfg.down);
-  $('tempo').textContent = cfg.mode === 'train' ? '훈련 모드' : `${cfg.up}초 / ${cfg.down}초` + (pr ? ` (${pr.note})` : '') + (cfg.chal ? ' · 도전' : '');
+  $('tempo').textContent = cfg.mode === 'train' ? '훈련 모드' : cfg.chal ? `${ct.up}초 / ${ct.down}초 (${ct.name} 박자 +0.5초) · 도전` : `${cfg.up}초 / ${cfg.down}초` + (pr ? ` (${pr.note})` : '');
   $('presets').innerHTML = list.map(x => `<button class="ghost${pr === x ? ' on' : ''}" data-p="${PRESETS.indexOf(x)}">${x.up}/${x.down}초 (${x.note})</button>`).join('');
 }
 
@@ -410,7 +415,7 @@ $('again').onclick = () => { count = 0; offset = 0; begin(); };
 $('stop').onclick = () => { halt(); show('stopped'); };
 $('minus').onclick = () => { if (count > 0) { count--; render(); } };
 $('plus').onclick = () => { count++; render(); };
-$('resume').onclick = () => { offset = count; begin(); };
+$('resume').onclick = () => { offset = count; begin(true); };
 $('discard').onclick = () => { count = 0; show('idle'); };
 let have = store.get('pu.badges', {}), last = null;
 if (backfillRanks(hist, have).length) store.set('pu.badges', have);
@@ -429,7 +434,7 @@ function finish(mode) {
   const c = { n: count, up: rec.up, down: rec.down, at, prevBest: row.prevBest, test, mode, si: row.si, challenge: !!rec.challenge, st: statsOf(hist, at) };
   const got = newBadges(c, have); got.forEach(id => have[id] = at); store.set('pu.badges', have);
   last = Object.assign({ got, row, near: PU.nearMiss(sc, row), label: PU.statusOf(sc).label, opened: sc.unlocked > before.unlocked && PU.STATUSES[sc.unlocked - 1].open ? PU.STATUSES[sc.unlocked - 1].name : '' }, c);
-  drawHist(); drawGame(); showResult(); show('done'); setCue(`오늘 ${count}개 기록했어요`, 'up');
+  drawHist(); drawGame(); drawCfg(); showResult(); show('done'); setCue(`오늘 ${count}개 기록했어요`, 'up');
   // 입대는 무조건 먼저 축하하고, 진급은 가장 높은 계급으로 이어서 축하
   const rank = ['k14', 'k11', 'k8', 'k5', 'r18', 'r15', 'r12', 'r9', 'r6', 'r3'].find(id => got.includes(id));
   queue = [got.includes('first') && 'first', rank].filter(Boolean);
@@ -477,11 +482,11 @@ function showResult() {
 function myLabel(sc, hb) { const st = PU.statusOf(sc); return st.si < 0 ? st.label : `${st.label} ${hb.hobong}호봉`; }
 function drawGame() {
   const now = Date.now(), st = statsOf(hist, now), sc = PU.scoreHistory(hist), hb = PU.hobongOf(sc, leaves, now);
-  $('sBest').textContent = st.best; $('sTier').textContent = myLabel(sc, hb);
+  $('sBest').textContent = sc.best[Math.max(0, PU.statusOf(sc).si)]; $('sTier').textContent = myLabel(sc, hb);
   $('sXp').textContent = sc.xpTotal; $('sStreak').textContent = st.streak + '일';
   $('ladders').innerHTML = PU.STATUSES.map((s, i) => {
     const lock = !(s.open && i < sc.unlocked), ri = PU.rankIdx(i, sc.best[i]);
-    const why = !lock ? '' : i < sc.unlocked ? ' · 준비 중' : ` · ${PU.STATUSES[i - 1].name} ${PU.STATUSES[i - 1].ranks.at(-1)[1]} 달성 시 열림`;
+    const pr = i > 0 ? PU.STATUSES[i - 1].ranks : [], why = !lock ? '' : i < sc.unlocked ? ' · 준비 중' : ` · ${PU.STATUSES[i - 1].name} ${pr[pr.length - 1][1]} 달성 시 열림`;
     return `<h3>${s.name} <small class="note">${s.up}/${s.down}초${s.hold ? ` · 위에서 ${s.hold}초` : ''}${why}</small></h3>` +
       `<ol class="ladder${lock ? ' lock' : ''}">` + s.ranks.map(([m, name], j) => `<li class="${j < ri ? 'on' : j === ri ? 'cur' : ''}"><b>${m}</b>${name}</li>`).join('') + '</ol>';
   }).join('');
@@ -507,10 +512,11 @@ function toast(msg) { const el = $('toast'); el.textContent = msg; el.classList.
 
 /* 뽐내기 카드 */
 function cardText() {
+  if (!last) return '';
   if (!last.test) return `오늘 턱걸이 훈련 ${last.n}개 · 누적 ${last.st.total}개 · ${last.st.streak}일 연속`;
   const t = last.label, pr = PRESETS.find(x => x.up === last.up && x.down === last.down);
   const extra = last.got.length ? ' · 새 배지 ' + last.got.map(id => BADGES.find(b => b.id === id).name).join(', ') : '';
-  return `턱걸이 ${last.n}개 (${t}) · ${last.up}초 박자${pr ? ' ' + pr.note : ''}${extra}`;
+  return `턱걸이 ${last.n}개 (${t}) · ${last.up}/${last.down}초 박자${pr ? ' ' + pr.note : ''}${extra}`;
 }
 async function drawCard() {
   const W = 1080, H = 1350, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
@@ -528,7 +534,7 @@ async function drawCard() {
   g.fillStyle = '#e03a2c'; g.font = `800 64px ${kr}`; g.fillText(last.test ? last.label : '훈련 기록', 110, 880);
   const pr = PRESETS.find(x => x.up === last.up && x.down === last.down);
   g.fillStyle = '#a4a9b0'; g.font = `500 38px ${kr}`;
-  g.fillText(last.test ? `측정 · ${last.up}초 박자${pr ? ' (' + pr.note + ')' : ''} · 누적 ${last.st.total}개` : `훈련 모드 · 누적 ${last.st.total}개 · ${last.st.streak}일 연속`, 110, 950);
+  g.fillText(last.test ? `측정 · ${last.up}/${last.down}초 박자${pr ? ' (' + pr.note + ')' : ''} · 누적 ${last.st.total}개` : `훈련 모드 · 누적 ${last.st.total}개 · ${last.st.streak}일 연속`, 110, 950);
   let y = 1040;
   last.got.slice(0, 4).forEach((id, i) => {
     const b = BADGES.find(x => x.id === id), x = 110 + i * 230;
@@ -548,10 +554,11 @@ async function renderCard() {
   cardBlob = await new Promise(r => cv.toBlob(r, 'image/png'));
 }
 let dl = null;
-$('brag').onclick = () => { $('share').classList.remove('hidden'); renderCard(); $('share').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+$('brag').onclick = () => { if (!last) return; $('share').classList.remove('hidden'); renderCard(); $('share').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
 $('shClose').onclick = () => $('share').classList.add('hidden');
 $('nick').oninput = () => { store.set('pu.nick', $('nick').value); renderCard(); };
 $('shCopy').onclick = async () => {
+  if (!last) return;
   try { await navigator.clipboard.writeText(cardText()); toast('문구를 복사했어요'); }
   catch (e) { toast('복사가 막혀 있어요. 문구를 길게 눌러 복사해 주세요'); $('shNote').textContent = cardText(); }
 };
@@ -565,7 +572,7 @@ $('nick').value = store.get('pu.nick', '');
 function exportText() {
   const p = n => String(n).padStart(2, '0');
   const lines = hist.slice().reverse().map(h => {
-    const d = new Date(h.at), m = (h.mode || 'test') === 'train' ? '훈련' : `측정 ${h.up}/${h.down}초`;
+    const d = new Date(h.at), m = (h.mode || 'test') === 'train' ? '훈련' : `측정 ${h.up}/${h.down}초${h.challenge ? ' 도전' : ''}`;
     return `${dayKey(h.at)} ${p(d.getHours())}:${p(d.getMinutes())}\t${m}\t${h.n}개`;
   });
   return `턱걸이 기록 ${hist.length}세트 (복사한 날 ${dayKey(Date.now())})\n` + lines.join('\n');
@@ -578,7 +585,7 @@ $('exp').onclick = async () => {
 $('leave').onclick = () => {
   const now = Date.now(), today = dayKey(now);
   if (leaves.includes(today)) { toast('오늘은 이미 휴가권을 썼어요'); return; }
-  if (PU.leaveDays(leaves).has(today)) { toast('이미 휴가 중이에요'); return; }
+  if ([...PU.leaveDays(leaves)].some(d => d >= today)) { toast('이미 휴가 중이에요'); return; }
   if (PU.leavesLeft(leaves, now) <= 0) { toast('이번 달 휴가권을 다 썼어요'); return; }
   leaves.push(today); store.set('pu.leaves', leaves); drawGame(); toast(`휴가권을 썼어요. 평일 ${PU.LEAVE_DAYS}일은 쉰 날로 세지 않아요`);
 };
@@ -591,7 +598,7 @@ $('imp').onclick = () => {
   $('impBox').value = ''; drawHist(); drawGame(); drawCfg();
   toast(`${hist.length - before}세트를 가져왔어요${got.length > hist.length - before ? ` (겹친 ${got.length - (hist.length - before)}세트 제외)` : ''}`);
 };
-$('clear').onclick = () => { hist = []; store.set('pu.hist', hist); drawHist(); drawGame(); };
+$('clear').onclick = () => { hist = []; store.set('pu.hist', hist); drawHist(); drawGame(); drawCfg(); };
 document.querySelectorAll('.step button').forEach(b => b.onclick = () => {
   const key = b.dataset.k; cfg[key] = Math.min(6, Math.max(1, cfg[key] + Number(b.dataset.d)));
   store.set('pu.cfg2', cfg); drawCfg();
@@ -608,10 +615,10 @@ $('reset').onclick = () => { cfg = Object.assign({}, DEF); store.set('pu.cfg2', 
 /* 새 버전으로 다시 열려도 중단 화면의 개수 유지 */
 const hot = window.claude && window.claude.hot;
 if (hot) {
-  hot.snapshot(() => ({ view: view === 'run' ? 'stopped' : view, count, cut: view === 'run' }));
+  hot.snapshot(() => ({ view: view === 'run' ? 'stopped' : view, count, cut: view === 'run', runCfg }));
   hot.ready(d => {
     if (d && (d.view === 'stopped' || d.view === 'done')) {
-      count = d.count | 0; show(d.view);
+      count = d.count | 0; if (d.runCfg) runCfg = d.runCfg; show(d.view);
       if (d.cut) setCue('페이지가 새 버전으로 다시 열려서 멈췄어요. 이어서 하기를 누르면 계속해요', '');
     } else if (d && d.view === 'idle' && cfg.mode === 'train' && d.count) { count = d.count | 0; render(); }
   });

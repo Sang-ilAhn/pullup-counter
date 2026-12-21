@@ -114,7 +114,7 @@ function leavesLeft(leaves, now) { const m = dayKey(now).slice(0, 7); return Mat
 /* 아까운 숫자 — 설계 3.3절 */
 function nearMiss(sc, row) {
   const h = row.h;
-  if (row.capped) return '오늘 경험치는 3세트까지예요. 내일 다시';
+  if (row.capped && !isTest(h)) return '오늘 경험치는 3세트까지예요. 내일 다시'; // 측정 세트는 계급 정보를 보여 준다(한도는 rXp가 말함)
   if (!isTest(h)) return '훈련 세트는 개수의 절반만큼 경험치가 쌓여요';
   if (h.challenge) {
     if (h.target == null) return `박자 도전 ${h.n}개`;
@@ -142,13 +142,14 @@ function uuid() {
   return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); });
 }
 function ensureIds(hist) { let n = 0; hist.forEach(h => { if (!h.id) { h.id = uuid(); n++; } }); return n; }
-// 「기록 복사」 글: YYYY-MM-DD HH:MM  (측정 a/b초 | 훈련)  N개
+// 「기록 복사」 글: YYYY-MM-DD HH:MM  (측정 a/b초[ 도전] | 훈련)  N개
 function parseExport(text) {
-  const out = [], re = /^(\d{4})-(\d{2})-(\d{2})\s+(\d{1,2}):(\d{2})\s+(?:측정\s+([\d.]+)\/([\d.]+)초|(훈련))\s+(\d+)개\s*$/;
+  const out = [], re = /^(\d{4})-(\d{2})-(\d{2})\s+(\d{1,2}):(\d{2})\s+(?:측정\s+([\d.]+)\/([\d.]+)초(\s+도전)?|(훈련))\s+(\d+)개\s*$/;
   text.split(/\r?\n/).forEach(line => {
     const m = line.trim().match(re); if (!m) return;
     const at = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]).getTime();
-    out.push(m[8] ? { at, n: +m[9], up: 1.5, down: 1.5, mode: 'train' } : { at, n: +m[9], up: +m[6], down: +m[7], mode: 'test' });
+    if (m[9]) out.push({ at, n: +m[10], up: 1.5, down: 1.5, mode: 'train' });
+    else { const h = { at, n: +m[10], up: +m[6], down: +m[7], mode: 'test' }; if (m[8]) h.challenge = true; out.push(h); } // 도전은 목표(target)를 몰라 보너스 없이 읽는다
   });
   return out;
 }
@@ -178,21 +179,23 @@ function statsOf(hist, now) {
   return { total: hist.reduce((a, h) => a + h.n, 0), best: tests.reduce((a, h) => Math.max(a, h.n), 0), days: days.size, streak, sets: hist.length,
     tests: tests.length, lastTest: tests.reduce((a, h) => Math.max(a, h.at), 0) };
 }
+// 병 박자(계급이 매겨지는 가장 느린 박자 이상)로 잰, 도전이 아닌 측정 세트
+const isEnl = c => c.test && !c.challenge && c.si === 0;
 const BADGES = [
   { id: 'first', mark: '입대', name: '입대', desc: '첫 세트를 마치면 무조건', ok: c => c.st.sets >= 1 },
   { id: 'pb', mark: 'PB', name: '최고 기록 경신', desc: '이전 최고보다 많이', ok: c => c.test && !c.challenge && c.prevBest > 0 && c.n > c.prevBest },
-  { id: 'r3', mark: '3', name: '훈련병 진급', desc: '한 세트 3개', ok: c => c.test && c.n >= 3 },
-  { id: 'r6', mark: '6', name: '이병 진급', desc: '한 세트 6개', ok: c => c.test && c.n >= 6 },
-  { id: 'r9', mark: '9', name: '일병 진급', desc: '한 세트 9개', ok: c => c.test && c.n >= 9 },
-  { id: 'r10', mark: '10', name: '두 자릿수', desc: '한 세트 10개', ok: c => c.test && c.n >= 10 },
-  { id: 'r12', mark: '12', name: '상병 진급', desc: '한 세트 12개', ok: c => c.test && c.n >= 12 },
-  { id: 'r15', mark: '15', name: '병장 진급', desc: '한 세트 15개', ok: c => c.test && c.n >= 15 },
-  { id: 'r18', mark: '18', name: 'UDT 만점', desc: '한 세트 18개', ok: c => c.test && c.n >= 18 },
+  { id: 'r3', mark: '3', name: '훈련병 진급', desc: '한 세트 3개', ok: c => isEnl(c) && c.n >= 3 },
+  { id: 'r6', mark: '6', name: '이병 진급', desc: '한 세트 6개', ok: c => isEnl(c) && c.n >= 6 },
+  { id: 'r9', mark: '9', name: '일병 진급', desc: '한 세트 9개', ok: c => isEnl(c) && c.n >= 9 },
+  { id: 'r10', mark: '10', name: '두 자릿수', desc: '한 세트 10개', ok: c => isEnl(c) && c.n >= 10 },
+  { id: 'r12', mark: '12', name: '상병 진급', desc: '한 세트 12개', ok: c => isEnl(c) && c.n >= 12 },
+  { id: 'r15', mark: '15', name: '병장 진급', desc: '한 세트 15개', ok: c => isEnl(c) && c.n >= 15 },
+  { id: 'r18', mark: '18', name: 'UDT 만점', desc: '한 세트 18개', ok: c => isEnl(c) && c.n >= 18 },
   { id: 'k5', mark: '하사', name: '하사 진급', desc: '부사관 박자 5개', ok: c => c.test && c.si === 1 && !c.challenge && c.n >= 5 },
   { id: 'k8', mark: '중사', name: '중사 진급', desc: '부사관 박자 8개', ok: c => c.test && c.si === 1 && !c.challenge && c.n >= 8 },
   { id: 'k11', mark: '상사', name: '상사 진급', desc: '부사관 박자 11개', ok: c => c.test && c.si === 1 && !c.challenge && c.n >= 11 },
   { id: 'k14', mark: '원사', name: '원사 진급', desc: '부사관 박자 14개', ok: c => c.test && c.si === 1 && !c.challenge && c.n >= 14 },
-  { id: 'tempo', mark: '1.5', name: 'UDT 박자', desc: '1.5초 박자로 12개', ok: c => c.test && c.up === 1.5 && c.down === 1.5 && c.n >= 12 },
+  { id: 'tempo', mark: '1.5', name: 'UDT 박자', desc: '1.5초 박자로 12개', ok: c => isEnl(c) && c.up === 1.5 && c.down === 1.5 && c.n >= 12 },
   { id: 's3', mark: '3일', name: '3일 연속', desc: '3일 연속 훈련', ok: c => c.st.streak >= 3 },
   { id: 's7', mark: '7일', name: '7일 연속', desc: '7일 연속 훈련', ok: c => c.st.streak >= 7 },
   { id: 'd10', mark: '10일', name: '열흘 출석', desc: '훈련한 날 10일', ok: c => c.st.days >= 10 },
@@ -204,7 +207,8 @@ const BADGES = [
 function newBadges(c, have) { return BADGES.filter(b => !have[b.id] && b.ok(c)).map(b => b.id); }
 // 진급 배지를 지난 측정 기록으로 채움: 처음 그 개수를 넘긴 날짜로
 function backfillRanks(hist, have) {
-  const tests = hist.filter(h => (h.mode || 'test') === 'test').slice().sort((a, b) => a.at - b.at), added = [];
+  // 병 박자 판정과 같은 기준: 측정이고 도전이 아니며 1.5/1.5초 이상
+  const tests = hist.filter(h => isTest(h) && !h.challenge && h.up >= 1.5 && h.down >= 1.5).slice().sort((a, b) => a.at - b.at), added = [];
   if (!have.first && hist.length) { have.first = hist.reduce((a, h) => Math.min(a, h.at), Infinity); added.push('first'); }
   const ranks = { r3: 3, r6: 6, r9: 9, r10: 10, r12: 12, r15: 15, r18: 18 };
   for (const [id, min] of Object.entries(ranks)) {

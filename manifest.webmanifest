@@ -1,6 +1,7 @@
 {
   "name": "턱걸이 박자 카운터",
   "short_name": "턱걸이",
+  "lang": "ko",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

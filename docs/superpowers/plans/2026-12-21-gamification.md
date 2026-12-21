@@ -926,8 +926,8 @@ $('leave').onclick = () => {
 $('imp').onclick = () => {
   const got = PU.parseExport($('impBox').value);
   if (!got.length) { toast('읽을 수 있는 기록이 없어요. 「기록 복사」 글을 그대로 붙여 넣어 주세요'); return; }
-  const before = hist.length; PU.ensureIds(got);
-  hist = PU.mergeHist(hist, got); store.set('pu.hist', hist);
+  const before = hist.length;
+  hist = PU.mergeHist(hist, got); PU.ensureIds(hist); store.set('pu.hist', hist); // id는 합친 뒤에 붙인다(id가 있으면 분 단위 중복 판정을 건너뜀)
   backfillRanks(hist, have); store.set('pu.badges', have);
   $('impBox').value = ''; drawHist(); drawGame(); drawCfg();
   toast(`${hist.length - before}세트를 가져왔어요${got.length > hist.length - before ? ` (겹친 ${got.length - (hist.length - before)}세트 제외)` : ''}`);
