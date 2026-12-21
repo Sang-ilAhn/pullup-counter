@@ -60,3 +60,59 @@ test('beatStatus: 박자로 신분 판정, 잠긴 신분과 장교는 제외', (
   assert.equal(PU.beatStatus(s(1, 1), 2), -1);     // 병보다 빠름
   assert.equal(PU.beatStatus(s(1.5, 3, 1), 3), 1); // 장교는 열려 있지 않음 → 부사관
 });
+
+const T = (d, h, extra) => Object.assign({ at: new Date(2026, 11, d, h).getTime(), up: 1.5, down: 1.5, mode: 'test' }, extra);
+
+test('scoreHistory: 측정은 개수×계수, 최고+1이면 +10', () => {
+  const sc = PU.scoreHistory([T(21, 9, { n: 10 }), T(22, 9, { n: 10 }), T(23, 9, { n: 11 })]);
+  assert.deepEqual(sc.rows.map(r => r.xp), [20, 10, 21]);
+  assert.equal(sc.xpTotal, 51);
+  assert.equal(sc.best[0], 11);
+});
+
+test('scoreHistory: 하루 3세트까지만 경험치, 훈련은 절반', () => {
+  const sc = PU.scoreHistory([1, 2, 3, 4].map(h => T(21, h, { n: 10, mode: 'train' })));
+  assert.deepEqual(sc.rows.map(r => r.xp), [5, 5, 5, 0]);
+  assert.equal(sc.rows[3].capped, true);
+});
+
+test('scoreHistory: 병장 뒤 부사관 박자는 계수 1.5', () => {
+  const sc = PU.scoreHistory([T(21, 9, { n: 15 }), T(22, 9, { n: 5, down: 3 })]);
+  assert.equal(sc.rows[1].si, 1);
+  assert.equal(sc.rows[1].xp, 7 + 10);
+  assert.equal(sc.unlocked, 2);
+});
+
+test('scoreHistory: 해금 전 부사관 박자는 병으로', () => {
+  const sc = PU.scoreHistory([T(21, 9, { n: 9, down: 3 })]);
+  assert.equal(sc.rows[0].si, 0);
+  assert.equal(sc.rows[0].xp, 9 + 10);
+});
+
+test('scoreHistory: 빠른 박자는 계급 없음·목표 없음', () => {
+  const sc = PU.scoreHistory([T(21, 9, { n: 8, up: 1, down: 1 })]);
+  assert.equal(sc.rows[0].si, -1);
+  assert.equal(sc.rows[0].xp, 8);
+});
+
+test('scoreHistory: 박자 도전 성공 +5, 최고 기록에는 안 들어감', () => {
+  const sc = PU.scoreHistory([T(21, 9, { n: 9, down: 2, challenge: true, target: 9, challengeOk: true })]);
+  assert.equal(sc.rows[0].xp, 9 + 5);
+  assert.equal(sc.best[0], 0);
+});
+
+test('scoreHistory: 한 세트 50XP 상한', () => {
+  const sc = PU.scoreHistory([T(21, 9, { n: 15 }), T(22, 9, { n: 30, down: 3 })]);
+  assert.equal(sc.rows[1].xp, 50);
+});
+
+test('statusOf: 가장 높은 계급을 단 신분', () => {
+  assert.equal(PU.statusOf({ best: [0, 0, 0, 0], unlocked: 1 }).label, '입소 대기');
+  assert.equal(PU.statusOf({ best: [12, 0, 0, 0], unlocked: 1 }).label, '상병');
+  assert.equal(PU.statusOf({ best: [15, 8, 0, 0], unlocked: 2 }).label, '중사');
+});
+
+test('challengeGoal: 현재 계급 기준 개수, 없으면 3', () => {
+  assert.equal(PU.challengeGoal({ best: [12, 0, 0, 0], unlocked: 1 }), 12);
+  assert.equal(PU.challengeGoal({ best: [0, 0, 0, 0], unlocked: 1 }), 3);
+});

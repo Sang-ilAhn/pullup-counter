@@ -54,6 +54,38 @@ function beatStatus(h, unlocked) {
   return -1;
 }
 
+/* 경험치 — 설계 3.1절. 기록 전체를 시간순으로 다시 매긴다 */
+const DAILY_CAP = 3, XP_CAP = 50;
+function scoreHistory(hist) {
+  const list = hist.slice().sort((a, b) => a.at - b.at);
+  const best = STATUSES.map(() => 0), perDay = {};
+  let xpTotal = 0;
+  const rows = list.map(h => {
+    const day = dayKey(h.at), dayIdx = perDay[day] || 0; perDay[day] = dayIdx + 1;
+    const test = isTest(h), si = test ? beatStatus(h, unlockedCount(best)) : -1;
+    const prevBest = si >= 0 ? best[si] : 0;
+    const targetHit = test && si >= 0 && !h.challenge && h.n >= prevBest + 1;
+    const capped = dayIdx >= DAILY_CAP;
+    let xp = 0;
+    if (!capped) {
+      xp = Math.floor(h.n * (test ? (si >= 0 ? STATUSES[si].coef : 1) : 0.5));
+      if (targetHit) xp += 10;
+      if (h.challenge && h.challengeOk) xp += 5;
+      xp = Math.min(XP_CAP, xp);
+    }
+    if (test && si >= 0 && !h.challenge && h.n > best[si]) best[si] = h.n;
+    xpTotal += xp;
+    return { h, si, prevBest, targetHit, capped, xp };
+  });
+  return { rows, best, unlocked: unlockedCount(best), xpTotal };
+}
+function statusOf(sc) {
+  let si = -1, ri = -1;
+  sc.best.forEach((b, i) => { const r = rankIdx(i, b); if (r >= 0) { si = i; ri = r; } });
+  return { si, ri, label: si < 0 ? '입소 대기' : STATUSES[si].ranks[ri][1], unlocked: sc.unlocked };
+}
+function challengeGoal(sc) { const st = statusOf(sc); return st.si < 0 ? 3 : STATUSES[st.si].ranks[st.ri][0]; }
+
 /* 기존 등급·통계·배지 (Task 2에서 신분 체계로 바꾼다) */
 // 등급: 한 세트 개수 기준. 18개 = UDT 만점(사용자 참고 기준)
 const TIERS = [
@@ -105,6 +137,7 @@ function backfillRanks(hist, have) {
 }
 
 const api = { PREP, eventAt, koNum, dayKey, TIERS, tierOf, statsOf, BADGES, newBadges, backfillRanks,
-  addDays, isWeekend, weekStart, STATUSES, isTest, rankIdx, unlockedCount, beatStatus };
+  addDays, isWeekend, weekStart, STATUSES, isTest, rankIdx, unlockedCount, beatStatus,
+  DAILY_CAP, XP_CAP, scoreHistory, statusOf, challengeGoal };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.PU = api;
 })(this);
