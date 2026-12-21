@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# 비로그인(publishable) 키로 남의 기록을 읽거나 쓰지 못하는지 확인한다.
+B=https://eyvpvinacwetyfoynxrd.supabase.co
+K=sb_publishable_xtzIFNF91NDRfjuf20f-Gw_RmBiNz52
+H=(-H "apikey: $K" -H "Content-Type: application/json")
+echo "1) sets 읽기(빈 목록이어야 함):"; curl -s "${H[@]}" "$B/rest/v1/sets?select=id&limit=1"; echo
+echo "2) sets 쓰기(거부되어야 함):"; curl -s -o /dev/null -w "%{http_code}\n" "${H[@]}" -X POST "$B/rest/v1/sets" \
+  -d '{"id":"00000000-0000-4000-8000-000000000000","user_id":"00000000-0000-4000-8000-000000000000","at":"2026-12-21T00:00:00Z","mode":"test","n":1,"xp":1}'
+echo "3) profiles 읽기(빈 목록이어야 함):"; curl -s "${H[@]}" "$B/rest/v1/profiles?select=nickname"; echo
+echo "4) leaderboard 비로그인 호출(거부되어야 함):"; curl -s -o /dev/null -w "%{http_code}\n" "${H[@]}" -X POST "$B/rest/v1/rpc/leaderboard" -d '{"week_start":"2026-12-21"}'

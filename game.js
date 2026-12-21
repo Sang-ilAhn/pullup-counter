@@ -180,7 +180,7 @@ function statsOf(hist, now) {
 }
 const BADGES = [
   { id: 'first', mark: '입대', name: '입대', desc: '첫 세트를 마치면 무조건', ok: c => c.st.sets >= 1 },
-  { id: 'pb', mark: 'PB', name: '최고 기록 경신', desc: '이전 최고보다 많이', ok: c => c.test && c.prevBest > 0 && c.n > c.prevBest },
+  { id: 'pb', mark: 'PB', name: '최고 기록 경신', desc: '이전 최고보다 많이', ok: c => c.test && !c.challenge && c.prevBest > 0 && c.n > c.prevBest },
   { id: 'r3', mark: '3', name: '훈련병 진급', desc: '한 세트 3개', ok: c => c.test && c.n >= 3 },
   { id: 'r6', mark: '6', name: '이병 진급', desc: '한 세트 6개', ok: c => c.test && c.n >= 6 },
   { id: 'r9', mark: '9', name: '일병 진급', desc: '한 세트 9개', ok: c => c.test && c.n >= 9 },

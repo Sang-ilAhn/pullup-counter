@@ -1,0 +1,59 @@
+-- 턱걸이 박자 카운터 — 표·접근 규칙·순위표. Supabase SQL Editor에서 한 번 실행한다(다시 실행해도 안전).
+create table if not exists public.profiles (
+  id uuid primary key references auth.users on delete cascade,
+  nickname text not null check (char_length(nickname) between 1 and 12),
+  rank_label text,
+  created_at timestamptz not null default now()
+);
+create table if not exists public.sets (
+  id uuid primary key,
+  user_id uuid not null references auth.users on delete cascade,
+  at timestamptz not null,
+  mode text not null check (mode in ('test', 'train')),
+  n int not null check (n between 0 and 100),
+  up numeric, down numeric,
+  challenge boolean not null default false,
+  challenge_ok boolean not null default false,
+  target int,
+  xp int not null check (xp between 0 and 50),
+  created_at timestamptz not null default now()
+);
+create index if not exists sets_user_at on public.sets (user_id, at);
+create table if not exists public.leaves (
+  user_id uuid not null references auth.users on delete cascade,
+  start_day date not null,
+  primary key (user_id, start_day)
+);
+
+alter table public.profiles enable row level security;
+alter table public.sets enable row level security;
+alter table public.leaves enable row level security;
+
+drop policy if exists own_profile on public.profiles;
+create policy own_profile on public.profiles for all to authenticated using (auth.uid() = id) with check (auth.uid() = id);
+drop policy if exists own_sets on public.sets;
+create policy own_sets on public.sets for all to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);
+drop policy if exists own_leaves on public.leaves;
+create policy own_leaves on public.leaves for all to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+-- 주간 순위: 별명·계급 문자열·주간 경험치만 내보낸다. 하루 3세트 한도를 서버에서도 적용한다.
+create or replace function public.leaderboard(week_start date)
+returns table (nickname text, rank_label text, xp bigint, is_me boolean)
+language sql stable security definer set search_path = public as $$
+  with s as (
+    select user_id, xp,
+           row_number() over (partition by user_id, (at at time zone 'Asia/Seoul')::date order by at, id) as rn
+    from sets
+    where at >= (week_start::timestamp at time zone 'Asia/Seoul')
+      and at <  ((week_start + 7)::timestamp at time zone 'Asia/Seoul')
+      and n > 0
+  )
+  select p.nickname, p.rank_label,
+         coalesce(sum(s.xp) filter (where s.rn <= 3), 0)::bigint as xp,
+         p.id = auth.uid() as is_me
+  from profiles p left join s on s.user_id = p.id
+  group by p.id, p.nickname, p.rank_label
+  order by xp desc, p.nickname;
+$$;
+revoke all on function public.leaderboard(date) from public, anon;
+grant execute on function public.leaderboard(date) to authenticated;
