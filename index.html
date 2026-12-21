@@ -6,6 +6,10 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="턱걸이">
 <title>턱걸이 박자 카운터</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-128.png">
+<meta name="theme-color" content="#121417">
 <meta name="claude:search" content="턱걸이 박자 카운터. 시작을 누르면 10초 준비 시간의 마지막 3초에 셋, 둘, 하나를 세고 삐 소리에 맞춰 올라가고 내려오며, 내려올 때마다 개수를 소리로 세어 준다. 중단 뒤 개수를 더하거나 빼서 고친 다음 완료하면 기록이 남는다. 박자 없이 개수만 넣는 훈련 모드도 있고, 군 계급 이름의 등급과 미션 배지, SNS에 올릴 기록 카드가 생긴다. 모든 기록을 글로 복사해 옮길 수 있다. 앞으로 추가될 박자 모드와 운동도 안내한다. 큰 숫자와 철봉 그림이 있는 메트로놈 같은 운동 타이머이며, 아이폰과 안드로이드 홈 화면에 추가하는 방법도 안내한다.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -98,7 +102,11 @@ ol.ladder li b{display:block;font:800 16px/1 "Barlow Condensed",system-ui,sans-s
 .toast.show{transform:translate(-50%,0)}
 @media(prefers-reduced-motion:reduce){.fig,.toast{transition:none}}
 #exp{width:100%;margin-top:12px}
-#expBox{display:block;width:100%;min-height:180px;margin-top:10px;font:15px/1.5 -apple-system,"Apple SD Gothic Neo",system-ui,sans-serif;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+#expBox,#impBox{display:block;width:100%;min-height:180px;margin-top:10px;font:15px/1.5 -apple-system,"Apple SD Gothic Neo",system-ui,sans-serif;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.xp{font:800 24px/1.2 "Barlow Condensed",system-ui,sans-serif;color:var(--red);margin:8px 0 0}
+.warn{margin:6px 2px 0;font-weight:700;color:var(--red)}
+ol.ladder.lock{opacity:.4}
+#board li.me{color:var(--red);font-weight:800}
 </style>
 </head>
 <body>
@@ -123,7 +131,10 @@ ol.ladder li b{display:block;font:800 16px/1 "Barlow Condensed",system-ui,sans-s
 </section>
 
 <div id="vIdle">
-  <div id="idleTest"><button class="big" id="start">시작</button></div>
+  <div id="idleTest">
+    <div class="set"><div>박자 도전<small id="chalNote"></small></div><button class="toggle" id="chal" aria-pressed="false" aria-label="박자 도전"></button></div>
+    <button class="big" id="start">시작</button>
+  </div>
   <div id="idleTrain" class="hidden">
     <div class="quick"><button id="tMinus" aria-label="한 개 빼기">−1</button><button id="tPlus1">+1</button><button id="tPlus5">+5</button></div>
     <button class="big" id="tSave">저장</button>
@@ -144,6 +155,7 @@ ol.ladder li b{display:block;font:800 16px/1 "Barlow Condensed",system-ui,sans-s
 <div id="vDone" class="hidden">
   <section class="result">
     <div class="rtop"><div><small>이번 세트 등급</small><b id="rTier"></b></div><button class="ghost" id="brag">뽐내기</button></div>
+    <p class="xp" id="rXp"></p>
     <div class="tbar"><i id="rBar"></i></div>
     <p id="rNext" class="note"></p>
     <div id="rNew" class="newb"></div>
@@ -175,7 +187,7 @@ ol.ladder li b{display:block;font:800 16px/1 "Barlow Condensed",system-ui,sans-s
   <ol class="steps">
     <li><b>특수부대 박자 모드:</b> 난이도에 따라 새 박자 모드를 계속 추가해요.</li>
     <li><b>새 운동:</b> 팔굽혀펴기, 딥스 같은 맨몸 운동도 같은 방식으로 셉니다.</li>
-    <li><b>동료와 함께:</b> 순위표와 응원 기능을 준비하고 있어요.</li>
+    <li><b>동료와 함께:</b> 응원 기능을 준비하고 있어요.</li>
   </ol>
 </details>
 <details id="howto">
@@ -185,19 +197,26 @@ ol.ladder li b{display:block;font:800 16px/1 "Barlow Condensed",system-ui,sans-s
     <div><h3>아이폰 (Safari)</h3><ol class="steps"><li>아래쪽 <b>공유</b> 버튼을 눌러요.</li><li><b>홈 화면에 추가</b>를 골라요.</li><li>이름을 정하고 <b>추가</b>를 눌러요.</li></ol></div>
     <div><h3>안드로이드 (Chrome)</h3><ol class="steps"><li>오른쪽 위 <b>⋮</b> 메뉴를 눌러요.</li><li><b>홈 화면에 추가</b>(또는 <b>앱 설치</b>)를 골라요.</li><li><b>추가</b>를 눌러요.</li></ol></div>
   </div>
-  <p class="note">기록은 각자 휴대폰의 브라우저에만 남아서 다른 사람과 함께 보이지 않아요. 브라우저에 따라 기록이 남지 않을 수도 있어요.</p>
+  <p class="note">로그인하지 않으면 기록은 이 휴대폰에만 남아요. 카카오로 로그인하면 계정에 저장되고 동료 순위표에 나와요.</p>
 </details>
 
-<h2>내 등급</h2>
-<div class="mine"><div><small>최고</small><b id="sBest">0</b></div><div><small>등급</small><b id="sTier">입소 대기</b></div><div><small>누적</small><b id="sTotal">0</b></div><div><small>연속</small><b id="sStreak">0일</b></div></div>
-<ol class="ladder" id="ladder"></ol>
-<p class="note">18개 = UDT 만점 기준(참고). 한 세트 개수로 등급을 매겨요.</p>
+<h2>내 계급</h2>
+<p class="warn hidden" id="warn"></p>
+<div class="mine"><div><small>최고</small><b id="sBest">0</b></div><div><small>계급</small><b id="sTier">입소 대기</b></div><div><small>경험치</small><b id="sXp">0</b></div><div><small>연속</small><b id="sStreak">0일</b></div></div>
+<div id="ladders"></div>
+<div class="set"><div>휴가권<small id="leaveNote"></small></div><button class="ghost" id="leave" style="padding:0 16px">오늘부터 쓰기</button></div>
+<p class="note">측정은 주 1회면 충분해요. 경험치는 하루 3세트까지 쌓여요.</p>
 <h2>배지 <small id="bCount" class="note"></small></h2>
 <div class="badges" id="badges"></div>
 <h2>기록</h2>
 <ol id="hist"></ol>
 <button class="ghost hidden" id="exp">기록 복사</button>
 <textarea id="expBox" class="hidden" readonly aria-label="복사할 기록"></textarea>
+<details id="impWrap"><summary>예전 앱 기록 붙여 넣기</summary>
+  <p class="howp">예전 앱(claude.ai)에서 「기록 복사」를 누른 뒤 아래에 붙여 넣어 주세요.</p>
+  <textarea id="impBox" aria-label="붙여 넣을 기록"></textarea>
+  <button class="ghost" id="imp" style="width:100%;margin-top:10px">붙여 넣은 기록 가져오기</button>
+</details>
 <button class="link hidden" id="clear">기록 모두 지우기</button>
 <p class="note">무음 모드에서는 소리가 작거나 안 날 수 있어요. 소리가 안 나면 무음 스위치를 꺼 주세요.</p>
 <div class="toast" id="toast" role="status"></div>
@@ -213,8 +232,8 @@ const { PREP, eventAt, koNum, dayKey, TIERS, tierOf, statsOf, BADGES, newBadges,
 
 
 const $ = id => document.getElementById(id);
-const DEF = { up: 1.5, down: 1.5, voice: true, awake: true, mode: 'test' };
-const PRESETS = [{ s: 1.5, note: 'UDT' }, { s: 2, note: '영국 해병대' }];
+const DEF = { up: 1.5, down: 1.5, voice: true, awake: true, mode: 'test', chal: false };
+const PRESETS = [{ up: 1.5, down: 1.5, note: 'UDT · 병' }, { up: 2, down: 2, note: '영국 해병대' }, { up: 1.5, down: 3, note: '부사관', need: 2 }];
 const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
@@ -225,6 +244,9 @@ let cfg = Object.assign({}, DEF, old ? { voice: old.voice !== false, awake: old.
 let hist = store.get('pu.hist', []);
 let view = 'idle', count = 0, k = 0, t0 = 0, timer = 0, raf = 0, cur = null, offset = 0;
 let ac = null, wakeLock = null, koVoice = null, voiceOk = true, maleV = null, femaleV = null, ch = null, introTimer = 0;
+let runCfg = { up: cfg.up, down: cfg.down, chal: false }, leaves = store.get('pu.leaves', []);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+if (PU.ensureIds(hist)) store.set('pu.hist', hist);
 
 /* 소리 */
 function audio() {
@@ -302,15 +324,15 @@ function fire(e, quiet) {
 }
 function loop() {
   const now = performance.now() - t0;
-  let e = eventAt(k, cfg);
+  let e = eventAt(k, runCfg);
   // 화면이 잠겼다 돌아오면 밀린 박자는 소리 없이 넘기고 마지막 것만 울림
-  while (e.t <= now + 4) { const nx = eventAt(k + 1, cfg); fire(e, nx.t <= now + 4); k++; e = nx; }
+  while (e.t <= now + 4) { const nx = eventAt(k + 1, runCfg); fire(e, nx.t <= now + 4); k++; e = nx; }
   const wait = Math.max(0, e.t - (performance.now() - t0));
   timer = setTimeout(loop, Math.min(wait, 250));
 }
 function anim() {
   if (view !== 'run' || !cur) return;
-  const nx = eventAt(k, cfg), now = performance.now() - t0;
+  const nx = eventAt(k, runCfg), now = performance.now() - t0;
   if (now < PREP) {
     const left = Math.ceil((PREP - now) / 1000);
     const txt = left > 3 ? `준비 ${left}초 · 봉을 잡고 발은 바닥에` : ['하나', '둘', '셋'][left - 1];
@@ -324,6 +346,8 @@ function begin() {
   audio(); BEEP_SILENT();
   try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
   keepAwake(true);
+  const chal = cfg.mode === 'test' && cfg.chal;
+  runCfg = { up: cfg.up, down: cfg.down + (chal ? 0.5 : 0), chal };
   k = 0; cur = null;
   show('run'); render();
   runId++; ch = null;
@@ -361,19 +385,23 @@ function fmtDate(ts) {
 }
 function drawHist() {
   $('hist').innerHTML = hist.length
-    ? hist.slice(0, 30).map(h => `<li><span>${fmtDate(h.at)} <small class="note">· ${(h.mode || 'test') === 'train' ? '훈련' : `측정 ${h.up}초`}</small></span><b>${h.n}개</b></li>`).join('')
+    ? hist.slice(0, 30).map(h => `<li><span>${fmtDate(h.at)} <small class="note">· ${(h.mode || 'test') === 'train' ? '훈련' : `측정 ${h.up}/${h.down}초${h.challenge ? ' 도전' : ''}`}</small></span><b>${h.n}개</b></li>`).join('')
     : '<li class="empty">완료한 기록이 여기에 남아요.</li>';
   $('clear').classList.toggle('hidden', !hist.length);
   $('exp').classList.toggle('hidden', !hist.length);
 }
 function drawCfg() {
+  const sc = PU.scoreHistory(hist);
   $('o_up').textContent = cfg.up.toFixed(1) + '초';
   $('o_down').textContent = cfg.down.toFixed(1) + '초';
   $('voice').setAttribute('aria-pressed', cfg.voice);
   $('awake').setAttribute('aria-pressed', cfg.awake);
-  const pr = PRESETS.find(x => x.s === cfg.up && x.s === cfg.down);
-  $('tempo').textContent = cfg.mode === 'train' ? '훈련 모드' : `${cfg.up}초 / ${cfg.down}초` + (pr ? ` (${pr.note})` : '');
-  $('presets').innerHTML = PRESETS.map((x, i) => `<button class="ghost${pr === x ? ' on' : ''}" data-p="${i}">${x.s}초 (${x.note})</button>`).join('');
+  $('chal').setAttribute('aria-pressed', !!cfg.chal);
+  $('chalNote').textContent = `내려오기 +0.5초(${(cfg.down + 0.5).toFixed(1)}초), 목표 ${PU.challengeGoal(sc)}개`;
+  const list = PRESETS.filter(x => !x.need || sc.unlocked >= x.need);
+  const pr = list.find(x => x.up === cfg.up && x.down === cfg.down);
+  $('tempo').textContent = cfg.mode === 'train' ? '훈련 모드' : `${cfg.up}초 / ${cfg.down}초` + (pr ? ` (${pr.note})` : '') + (cfg.chal ? ' · 도전' : '');
+  $('presets').innerHTML = list.map(x => `<button class="ghost${pr === x ? ' on' : ''}" data-p="${PRESETS.indexOf(x)}">${x.up}/${x.down}초 (${x.note})</button>`).join('');
 }
 
 /* 버튼 */
@@ -392,15 +420,18 @@ $('tMinus').onclick = () => { if (count > 0) { count--; render(); } };
 $('tPlus1').onclick = () => { count++; render(); };
 $('tPlus5').onclick = () => { count += 5; render(); };
 function finish(mode) {
-  const prevBest = statsOf(hist, Date.now()).best, at = Date.now(), test = mode === 'test';
-  hist.unshift({ at, n: count, up: cfg.up, down: cfg.down, mode });
-  hist = hist.slice(0, 1000); store.set('pu.hist', hist);
-  const c = { n: count, up: cfg.up, down: cfg.down, at, prevBest, test, mode, st: statsOf(hist, at) };
+  const at = Date.now(), test = mode === 'test', before = PU.scoreHistory(hist);
+  const rec = { id: PU.uuid(), at, n: count, up: test ? runCfg.up : cfg.up, down: test ? runCfg.down : cfg.down, mode };
+  if (test && runCfg.chal) { const target = PU.challengeGoal(before); Object.assign(rec, { challenge: true, target, challengeOk: count >= target }); }
+  hist.unshift(rec); store.set('pu.hist', hist); // 기록은 자르지 않는다(계급은 내려가지 않는 원칙)
+  const sc = PU.scoreHistory(hist), row = sc.rows.find(r => r.h === rec);
+  // PB 배지용 이전 최고는 박자 신분별·도전 제외 최고(row.prevBest). statsOf는 연속일·누적용(c.st)으로만 쓴다
+  const c = { n: count, up: rec.up, down: rec.down, at, prevBest: row.prevBest, test, mode, si: row.si, challenge: !!rec.challenge, st: statsOf(hist, at) };
   const got = newBadges(c, have); got.forEach(id => have[id] = at); store.set('pu.badges', have);
-  last = Object.assign({ got }, c);
+  last = Object.assign({ got, row, near: PU.nearMiss(sc, row), label: PU.statusOf(sc).label, opened: sc.unlocked > before.unlocked && PU.STATUSES[sc.unlocked - 1].open ? PU.STATUSES[sc.unlocked - 1].name : '' }, c);
   drawHist(); drawGame(); showResult(); show('done'); setCue(`오늘 ${count}개 기록했어요`, 'up');
   // 입대는 무조건 먼저 축하하고, 진급은 가장 높은 계급으로 이어서 축하
-  const rank = ['r18', 'r15', 'r12', 'r9', 'r6', 'r3'].find(id => got.includes(id));
+  const rank = ['k14', 'k11', 'k8', 'k5', 'r18', 'r15', 'r12', 'r9', 'r6', 'r3'].find(id => got.includes(id));
   queue = [got.includes('first') && 'first', rank].filter(Boolean);
   const big = queue.shift();
   if (big) celebrate(big, got.filter(id => id !== big && id !== queue[0]));
@@ -413,7 +444,11 @@ const CHEER = {
   r9: ['일병 진급을 축하합니다', '한 세트 9개, 두 자릿수가 눈앞입니다'],
   r12: ['상병 진급을 축하합니다', '한 세트 12개를 해냈습니다'],
   r15: ['병장 진급을 축하합니다', '만점까지 3개 남았습니다'],
-  r18: ['UDT 만점을 축하합니다', '한 세트 18개, 최고 계급입니다']
+  r18: ['UDT 만점을 축하합니다', '한 세트 18개, 최고 계급입니다'],
+  k5: ['하사 임관을 축하합니다', '부사관 박자로 5개, 새 신분의 첫 계급입니다'],
+  k8: ['중사 진급을 축하합니다', '부사관 박자로 8개를 해냈습니다'],
+  k11: ['상사 진급을 축하합니다', '부사관 박자로 11개를 해냈습니다'],
+  k14: ['원사 진급을 축하합니다', '부사관 최고 계급입니다. 장교의 길이 보입니다']
 };
 function celebrate(id, others) {
   const [t, sub] = CHEER[id], b = BADGES.find(x => x.id === id);
@@ -428,29 +463,35 @@ $('cOk').onclick = closeCele;
 $('cele').onclick = e => { if (e.target === $('cele')) closeCele(); };
 function showResult() {
   if (!last) return;
-  $('rBar').parentElement.classList.toggle('hidden', !last.test);
-  if (!last.test) {
-    $('rTier').textContent = `훈련 ${last.n}개`;
-    $('rNext').textContent = '등급과 최고 기록은 측정 모드에서만 매겨요';
-    $('rNew').innerHTML = last.got.map(id => `<span>${BADGES.find(b => b.id === id).name}</span>`).join('');
-    return;
-  }
-  const t = tierOf(last.n), nx = TIERS[t + 1];
-  $('rTier').textContent = `${last.n}개 · ${TIERS[t].name}`;
-  const lo = TIERS[t].min, hi = nx ? nx.min : lo;
-  $('rBar').style.width = (nx ? ((last.n - lo) / (hi - lo)) * 100 : 100) + '%';
-  $('rNext').textContent = nx ? `${nx.name}까지 ${nx.min - last.n}개 남았어요` : '최고 등급이에요. 이제 기록을 지키는 일만 남았어요';
-  $('rNew').innerHTML = last.got.map(id => `<span>${BADGES.find(b => b.id === id).name}</span>`).join('');
+  const r = last.row, ok = last.test && r.si >= 0 && !last.challenge;
+  $('rXp').textContent = r.capped ? '경험치 0 · 오늘 3세트를 다 채웠어요' : `+${r.xp} XP`;
+  $('rNext').textContent = last.near;
+  $('rNew').innerHTML = last.got.map(id => `<span>${BADGES.find(b => b.id === id).name}</span>`).join('') + (last.opened ? `<span>${last.opened} 박자 해금</span>` : '');
+  $('rBar').parentElement.classList.toggle('hidden', !ok);
+  if (!last.test) { $('rTier').textContent = `훈련 ${last.n}개`; return; }
+  if (!ok) { $('rTier').textContent = `${last.n}개${last.challenge ? ' · 박자 도전' : ''}`; return; }
+  const s = PU.STATUSES[r.si], ri = PU.rankIdx(r.si, last.n), nx = s.ranks[ri + 1], lo = ri >= 0 ? s.ranks[ri][0] : 0;
+  $('rTier').textContent = `${last.n}개 · ${ri >= 0 ? s.ranks[ri][1] : s.name + ' 입소 대기'}`;
+  $('rBar').style.width = (nx ? Math.max(0, (last.n - lo) / (nx[0] - lo)) * 100 : 100) + '%';
 }
+function myLabel(sc, hb) { const st = PU.statusOf(sc); return st.si < 0 ? st.label : `${st.label} ${hb.hobong}호봉`; }
 function drawGame() {
-  const st = statsOf(hist, Date.now()), bt = tierOf(st.best);
-  $('sBest').textContent = st.best; $('sTier').textContent = TIERS[bt].name;
-  $('sTotal').textContent = st.total; $('sStreak').textContent = st.streak + '일';
-  $('ladder').innerHTML = TIERS.map((x, i) => `<li class="${i < bt ? 'on' : i === bt && st.sets ? 'cur' : ''}"><b>${x.min}${i === TIERS.length - 1 ? '+' : ''}</b>${x.name}</li>`).join('');
+  const now = Date.now(), st = statsOf(hist, now), sc = PU.scoreHistory(hist), hb = PU.hobongOf(sc, leaves, now);
+  $('sBest').textContent = st.best; $('sTier').textContent = myLabel(sc, hb);
+  $('sXp').textContent = sc.xpTotal; $('sStreak').textContent = st.streak + '일';
+  $('ladders').innerHTML = PU.STATUSES.map((s, i) => {
+    const lock = !(s.open && i < sc.unlocked), ri = PU.rankIdx(i, sc.best[i]);
+    const why = !lock ? '' : i < sc.unlocked ? ' · 준비 중' : ` · ${PU.STATUSES[i - 1].name} ${PU.STATUSES[i - 1].ranks.at(-1)[1]} 달성 시 열림`;
+    return `<h3>${s.name} <small class="note">${s.up}/${s.down}초${s.hold ? ` · 위에서 ${s.hold}초` : ''}${why}</small></h3>` +
+      `<ol class="ladder${lock ? ' lock' : ''}">` + s.ranks.map(([m, name], j) => `<li class="${j < ri ? 'on' : j === ri ? 'cur' : ''}"><b>${m}</b>${name}</li>`).join('') + '</ol>';
+  }).join('');
   $('badges').innerHTML = BADGES.map(b => `<div class="badge${have[b.id] ? ' got' : ''}"><i>${b.mark}</i>${b.name}<small>${have[b.id] ? fmtDate(have[b.id]).split(' ').slice(0, 2).join(' ') : b.desc}</small></div>`).join('');
   $('bCount').textContent = `${Object.keys(have).length}/${BADGES.length}`;
-  const gap = st.lastTest ? Math.floor((Date.now() - st.lastTest) / 864e5) : -1;
-  const msg = gap >= 7 ? `마지막 측정이 ${gap}일 전이에요. 측정 모드로 등급을 다시 확인해 보세요.` : (!st.tests && st.sets ? '아직 측정 기록이 없어요. 측정 모드로 등급을 매겨 보세요.' : '');
+  $('warn').textContent = hb.warn ? `호봉이 깎이기까지 평일 ${PU.PENALTY_DAYS - hb.missed}일 남았어요. 한 세트 하면 유지돼요` : '';
+  $('warn').classList.toggle('hidden', !hb.warn);
+  $('leaveNote').textContent = `이번 달 ${PU.leavesLeft(leaves, now)}장 남음 · 1장 = 평일 ${PU.LEAVE_DAYS}일`;
+  const gap = st.lastTest ? Math.floor((now - st.lastTest) / 864e5) : -1;
+  const msg = gap >= 7 ? `마지막 측정이 ${gap}일 전이에요. 측정 모드로 계급을 다시 확인해 보세요.` : (!st.tests && st.sets ? '아직 측정 기록이 없어요. 측정 모드로 계급을 매겨 보세요.' : '');
   $('due').textContent = msg; $('due').classList.toggle('hidden', !msg || view === 'run');
 }
 function setMode(m) {
@@ -467,7 +508,7 @@ function toast(msg) { const el = $('toast'); el.textContent = msg; el.classList.
 /* 뽐내기 카드 */
 function cardText() {
   if (!last.test) return `오늘 턱걸이 훈련 ${last.n}개 · 누적 ${last.st.total}개 · ${last.st.streak}일 연속`;
-  const t = TIERS[tierOf(last.n)].name, pr = PRESETS.find(x => x.s === last.up && x.s === last.down);
+  const t = last.label, pr = PRESETS.find(x => x.up === last.up && x.down === last.down);
   const extra = last.got.length ? ' · 새 배지 ' + last.got.map(id => BADGES.find(b => b.id === id).name).join(', ') : '';
   return `턱걸이 ${last.n}개 (${t}) · ${last.up}초 박자${pr ? ' ' + pr.note : ''}${extra}`;
 }
@@ -484,8 +525,8 @@ async function drawCard() {
   g.fillStyle = '#a4a9b0'; g.font = `500 36px ${kr}`; g.textAlign = 'right';
   g.fillText(dayKey(last.at).replace(/-/g, '.'), 970, 150); g.textAlign = 'left';
   g.fillStyle = '#f1f2f3'; g.font = `800 520px ${num}`; g.fillText(String(last.n), 100, 760);
-  g.fillStyle = '#e03a2c'; g.font = `800 64px ${kr}`; g.fillText(last.test ? TIERS[tierOf(last.n)].name : '훈련 기록', 110, 880);
-  const pr = PRESETS.find(x => x.s === last.up && x.s === last.down);
+  g.fillStyle = '#e03a2c'; g.font = `800 64px ${kr}`; g.fillText(last.test ? last.label : '훈련 기록', 110, 880);
+  const pr = PRESETS.find(x => x.up === last.up && x.down === last.down);
   g.fillStyle = '#a4a9b0'; g.font = `500 38px ${kr}`;
   g.fillText(last.test ? `측정 · ${last.up}초 박자${pr ? ' (' + pr.note + ')' : ''} · 누적 ${last.st.total}개` : `훈련 모드 · 누적 ${last.st.total}개 · ${last.st.streak}일 연속`, 110, 950);
   let y = 1040;
@@ -534,6 +575,22 @@ $('exp').onclick = async () => {
   try { await navigator.clipboard.writeText(t); box.classList.add('hidden'); toast(`기록 ${hist.length}세트를 복사했어요`); }
   catch (e) { box.value = t; box.classList.remove('hidden'); box.focus(); box.select(); toast('복사가 막혀 있어요. 아래 글을 길게 눌러 복사해 주세요'); }
 };
+$('leave').onclick = () => {
+  const now = Date.now(), today = dayKey(now);
+  if (leaves.includes(today)) { toast('오늘은 이미 휴가권을 썼어요'); return; }
+  if (PU.leaveDays(leaves).has(today)) { toast('이미 휴가 중이에요'); return; }
+  if (PU.leavesLeft(leaves, now) <= 0) { toast('이번 달 휴가권을 다 썼어요'); return; }
+  leaves.push(today); store.set('pu.leaves', leaves); drawGame(); toast(`휴가권을 썼어요. 평일 ${PU.LEAVE_DAYS}일은 쉰 날로 세지 않아요`);
+};
+$('imp').onclick = () => {
+  const got = PU.parseExport($('impBox').value);
+  if (!got.length) { toast('읽을 수 있는 기록이 없어요. 「기록 복사」 글을 그대로 붙여 넣어 주세요'); return; }
+  const before = hist.length;
+  hist = PU.mergeHist(hist, got); PU.ensureIds(hist); store.set('pu.hist', hist); // id는 합친 뒤에 붙인다(id가 있으면 분 단위 중복 판정을 건너뜀)
+  backfillRanks(hist, have); store.set('pu.badges', have);
+  $('impBox').value = ''; drawHist(); drawGame(); drawCfg();
+  toast(`${hist.length - before}세트를 가져왔어요${got.length > hist.length - before ? ` (겹친 ${got.length - (hist.length - before)}세트 제외)` : ''}`);
+};
 $('clear').onclick = () => { hist = []; store.set('pu.hist', hist); drawHist(); drawGame(); };
 document.querySelectorAll('.step button').forEach(b => b.onclick = () => {
   const key = b.dataset.k; cfg[key] = Math.min(6, Math.max(1, cfg[key] + Number(b.dataset.d)));
@@ -543,8 +600,9 @@ $('voice').onclick = () => { cfg.voice = !cfg.voice; store.set('pu.cfg2', cfg); 
 $('awake').onclick = () => { cfg.awake = !cfg.awake; store.set('pu.cfg2', cfg); drawCfg(); };
 $('presets').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
-  const x = PRESETS[b.dataset.p]; cfg.up = x.s; cfg.down = x.s; store.set('pu.cfg2', cfg); drawCfg();
+  const x = PRESETS[b.dataset.p]; cfg.up = x.up; cfg.down = x.down; store.set('pu.cfg2', cfg); drawCfg();
 };
+$('chal').onclick = () => { cfg.chal = !cfg.chal; store.set('pu.cfg2', cfg); drawCfg(); };
 $('reset').onclick = () => { cfg = Object.assign({}, DEF); store.set('pu.cfg2', cfg); drawCfg(); };
 
 /* 새 버전으로 다시 열려도 중단 화면의 개수 유지 */
