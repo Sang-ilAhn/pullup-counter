@@ -178,3 +178,26 @@ test('부사관 진급 배지: 부사관 박자 측정만', () => {
   assert.ok(ids({ n: 5, si: 1 }).includes('k5'));
   assert.ok(!ids({ n: 5, si: 0 }).includes('k5'));
 });
+
+test('parseExport: 기록 복사 글을 읽는다(탭·띄어쓰기 모두)', () => {
+  const txt = '턱걸이 기록 2세트 (복사한 날 2026-12-21)\n2026-12-16 12:10\t측정 1.5/1.5초\t12개\n2026-12-17 07:05 훈련 10개\n쓸데없는 줄';
+  const r = PU.parseExport(txt);
+  assert.equal(r.length, 2);
+  assert.deepEqual(r[0], { at: new Date(2026, 11, 16, 12, 10).getTime(), n: 12, up: 1.5, down: 1.5, mode: 'test' });
+  assert.equal(r[1].mode, 'train');
+});
+
+test('mergeHist: id나 같은 분·개수·모드면 하나로', () => {
+  const a = [{ id: 'x', at: new Date(2026, 11, 16, 12, 10, 33).getTime(), n: 12, mode: 'test' }];
+  const b = [{ at: new Date(2026, 11, 16, 12, 10).getTime(), n: 12, mode: 'test' }, { id: 'x', at: 1, n: 1 }, { id: 'y', at: 2, n: 3, mode: 'train' }];
+  const m = PU.mergeHist(a, b);
+  assert.equal(m.length, 2);
+  assert.equal(m[0].id, 'x'); // 최근 것이 앞
+});
+
+test('ensureIds: id 없는 기록에만 붙인다', () => {
+  const h = [{ at: 1, n: 1 }, { id: 'a', at: 2, n: 2 }];
+  assert.equal(PU.ensureIds(h), 1);
+  assert.match(h[0].id, /^[0-9a-f-]{36}$/);
+  assert.equal(h[1].id, 'a');
+});

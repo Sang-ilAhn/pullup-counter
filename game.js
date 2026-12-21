@@ -129,6 +129,30 @@ function boardGap(rows) {
   return `바로 위 ${rows[i - 1].nickname}님과 ${rows[i - 1].xp - rows[i].xp}XP 차이`;
 }
 
+/* 기록 id·옮기기 */
+function uuid() {
+  if (root.crypto && root.crypto.randomUUID) return root.crypto.randomUUID();
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); });
+}
+function ensureIds(hist) { let n = 0; hist.forEach(h => { if (!h.id) { h.id = uuid(); n++; } }); return n; }
+// 「기록 복사」 글: YYYY-MM-DD HH:MM  (측정 a/b초 | 훈련)  N개
+function parseExport(text) {
+  const out = [], re = /^(\d{4})-(\d{2})-(\d{2})\s+(\d{1,2}):(\d{2})\s+(?:측정\s+([\d.]+)\/([\d.]+)초|(훈련))\s+(\d+)개\s*$/;
+  text.split(/\r?\n/).forEach(line => {
+    const m = line.trim().match(re); if (!m) return;
+    const at = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]).getTime();
+    out.push(m[8] ? { at, n: +m[9], up: 1.5, down: 1.5, mode: 'train' } : { at, n: +m[9], up: +m[6], down: +m[7], mode: 'test' });
+  });
+  return out;
+}
+const minuteKey = h => Math.floor(h.at / 60000) + '|' + h.n + '|' + (h.mode || 'test');
+function mergeHist(base, extra) {
+  const ids = new Set(base.map(h => h.id).filter(Boolean)), mins = new Set(base.map(minuteKey));
+  const add = [];
+  extra.forEach(h => { if ((h.id && ids.has(h.id)) || mins.has(minuteKey(h))) return; add.push(h); if (h.id) ids.add(h.id); mins.add(minuteKey(h)); });
+  return base.concat(add).sort((a, b) => b.at - a.at);
+}
+
 /* 기존 등급·통계·배지 (Task 2에서 신분 체계로 바꾼다) */
 // 등급: 한 세트 개수 기준. 18개 = UDT 만점(사용자 참고 기준)
 const TIERS = [
@@ -187,6 +211,6 @@ const api = { PREP, eventAt, koNum, dayKey, TIERS, tierOf, statsOf, BADGES, newB
   addDays, isWeekend, weekStart, STATUSES, isTest, rankIdx, unlockedCount, beatStatus,
   DAILY_CAP, XP_CAP, scoreHistory, statusOf, challengeGoal,
   LEAVE_DAYS, PENALTY_DAYS, WARN_DAYS, LEAVES_PER_MONTH, hobongOf, leavesLeft,
-  nearMiss, boardGap };
+  nearMiss, boardGap, uuid, ensureIds, parseExport, mergeHist };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.PU = api;
-})(this);
+})(typeof globalThis !== 'undefined' ? globalThis : this);
