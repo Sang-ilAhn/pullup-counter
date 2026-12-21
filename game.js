@@ -147,6 +147,7 @@ function parseExport(text) {
   const out = [], re = /^(\d{4})-(\d{2})-(\d{2})\s+(\d{1,2}):(\d{2})\s+(?:측정\s+([\d.]+)\/([\d.]+)초(\s+도전)?|(훈련))\s+(\d+)개\s*$/;
   text.split(/\r?\n/).forEach(line => {
     const m = line.trim().match(re); if (!m) return;
+    if (+m[10] > 100) return; // 서버 제약(0~100)을 넘는 줄은 읽지 않는다
     const at = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]).getTime();
     if (m[9]) out.push({ at, n: +m[10], up: 1.5, down: 1.5, mode: 'train' });
     else { const h = { at, n: +m[10], up: +m[6], down: +m[7], mode: 'test' }; if (m[8]) h.challenge = true; out.push(h); } // 도전은 목표(target)를 몰라 보너스 없이 읽는다
@@ -161,6 +162,35 @@ function mergeHist(base, extra) {
   extra.forEach(h => { if (h.id ? ids.has(h.id) : mins.has(minuteKey(h))) return; add.push(h); if (h.id) ids.add(h.id); mins.add(minuteKey(h)); });
   return base.concat(add).sort((a, b) => b.at - a.at);
 }
+
+/* 로그인·동기화 판단 — 올릴 것·지울 것·오류 종류를 화면 밖에서 시험할 수 있게 */
+// 서버 표 제약(sets: n 0~100, mode test/train, id 필수)과 같은 기준
+function validSet(h) {
+  return Number.isInteger(h.n) && h.n >= 0 && h.n <= 100 && ['test', 'train'].includes(h.mode || 'test') && typeof h.id === 'string' && Number.isFinite(h.at);
+}
+// owner가 없는(아직 안 올린) 기록과 내 계정 기록만 내 것으로 본다
+const mine = (hist, uid) => hist.filter(h => !h.owner || h.owner === uid);
+// 올릴 {h, xp}: 내 기록으로만 경험치를 다시 매겨, 서버에 없거나 xp가 다른 것
+function planPush(hist, serverRows, uid) {
+  const xpById = new Map(serverRows.map(r => [r.id, r.xp]));
+  return scoreHistory(mine(hist, uid)).rows.filter(r => validSet(r.h) && xpById.get(r.h.id) !== r.xp).map(r => ({ h: r.h, xp: r.xp }));
+}
+// 아직 안 올렸는데 서버 제약에 걸려 못 올리는 기록
+function invalidSets(hist, uid) { return mine(hist, uid).filter(h => !h.owner && !validSet(h)); }
+// 서버에 있는 것이 확인된 기록에 owner를 붙인다(붙인 개수)
+function markOwned(hist, ids, uid) {
+  const set = new Set(ids); let n = 0;
+  hist.forEach(h => { if (set.has(h.id) && !h.owner) { h.owner = uid; n++; } });
+  return n;
+}
+// 로그아웃: 그 계정으로 서버에 올라간 기록은 휴대폰에서 지운다(다시 로그인하면 내려받음)
+const forget = (hist, uid) => hist.filter(h => h.owner !== uid);
+function syncErrorKind(e) {
+  if (!e) return 'other';
+  if (e instanceof TypeError || /Fetch/.test(e.name || '')) return 'network';
+  return e.code ? 'server' : 'other';
+}
+const cut12 = s => Array.from(String(s)).slice(0, 12).join('');
 
 /* 기존 배지·통계. 계급 표시는 STATUSES를 쓴다 */
 // 등급: 한 세트 개수 기준. 18개 = UDT 만점(사용자 참고 기준)
@@ -223,6 +253,7 @@ const api = { PREP, eventAt, koNum, dayKey, TIERS, tierOf, statsOf, BADGES, newB
   addDays, isWeekend, weekStart, STATUSES, isTest, rankIdx, unlockedCount, beatStatus,
   DAILY_CAP, XP_CAP, scoreHistory, statusOf, challengeGoal,
   LEAVE_DAYS, PENALTY_DAYS, WARN_DAYS, LEAVES_PER_MONTH, leaveDays, hobongOf, leavesLeft,
-  nearMiss, boardGap, uuid, ensureIds, parseExport, mergeHist };
+  nearMiss, boardGap, uuid, ensureIds, parseExport, mergeHist,
+  validSet, mine, planPush, invalidSets, markOwned, forget, syncErrorKind, cut12 };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.PU = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

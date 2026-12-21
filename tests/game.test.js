@@ -290,3 +290,80 @@ test('backfillRanks: 병장 뒤 부사관 박자 세트는 병 진급 배지로 
   assert.ok(!added.includes('r18'));
   assert.equal(have.r15, hist[0].at);
 });
+
+/* 로그인·동기화 판단 */
+const U1 = 'u-1', U2 = 'u-2';
+const S = (d, h, extra) => Object.assign(T(d, h, { n: 5 }), { id: `id-${d}-${h}` }, extra);
+
+test('validSet: DB 제약과 같은 기준(개수 0~100 정수, 모드, 문자열 id)', () => {
+  assert.equal(PU.validSet(S(21, 9)), true);
+  assert.equal(PU.validSet(S(21, 9, { n: 101 })), false);
+  assert.equal(PU.validSet(S(21, 9, { n: 100 })), true);
+  assert.equal(PU.validSet(S(21, 9, { n: -1 })), false);
+  assert.equal(PU.validSet(S(21, 9, { n: 5.5 })), false);
+  assert.equal(PU.validSet(S(21, 9, { mode: 'x' })), false);
+  assert.equal(PU.validSet(S(21, 9, { mode: undefined })), true);
+  assert.equal(PU.validSet(S(21, 9, { id: undefined })), false);
+  assert.equal(PU.validSet(S(21, 9, { at: NaN })), false);
+});
+
+test('parseExport: 100개를 넘는 줄은 버린다', () => {
+  const r = PU.parseExport('2026-12-21 09:00\t측정 1.5/1.5초\t101개\n2026-12-22 09:00\t훈련\t100개\n2026-12-23 09:00\t훈련\t5000개');
+  assert.equal(r.length, 1);
+  assert.equal(r[0].n, 100);
+});
+
+test('mine: owner가 없거나 내 것인 기록만', () => {
+  const hist = [S(21, 9), S(22, 9, { owner: U1 }), S(23, 9, { owner: U2 })];
+  assert.deepEqual(PU.mine(hist, U1).map(h => h.id), ['id-21-9', 'id-22-9']);
+});
+
+test('planPush: 서버에 없거나 xp가 다른 내 기록만, 남의 기록은 제외', () => {
+  const hist = [S(21, 9), S(22, 9, { owner: U1 }), S(23, 9, { owner: U2 }), S(24, 9)];
+  const sc = PU.scoreHistory(PU.mine(hist, U1));
+  const xp = id => sc.rows.find(r => r.h.id === id).xp;
+  const server = [{ id: 'id-21-9', xp: xp('id-21-9') }, { id: 'id-22-9', xp: xp('id-22-9') + 1 }];
+  const plan = PU.planPush(hist, server, U1);
+  assert.deepEqual(plan.map(x => x.h.id), ['id-22-9', 'id-24-9']); // 21일은 xp 같아 제외, 23일은 남의 기록
+  assert.equal(plan[0].xp, xp('id-22-9'));
+});
+
+test('planPush: xp는 남의 기록을 빼고 계산한다(하루 3세트 한도에 안 걸림)', () => {
+  const others = [9, 10, 11].map(h => S(21, h, { owner: U2 }));
+  const plan = PU.planPush(others.concat([S(21, 12, { n: 10 })]), [], U1);
+  assert.equal(plan.length, 1);
+  assert.equal(plan[0].xp, 20); // 한도에 안 걸렸다면 10개 x 계수 1 + 처음 최고 +10
+});
+
+test('planPush: 올릴 수 없는 기록은 목록에서 빼고 invalidSets가 센다', () => {
+  const hist = [S(21, 9), S(22, 9, { n: 150 }), S(23, 9, { id: undefined })];
+  assert.deepEqual(PU.planPush(hist, [], U1).map(x => x.h.id), ['id-21-9']);
+  assert.equal(PU.invalidSets(hist, U1).length, 2);
+  assert.equal(PU.invalidSets([S(22, 9, { n: 150, owner: U1 })], U1).length, 0); // 이미 서버에 있는 것은 세지 않음
+});
+
+test('markOwned: 서버에 있는 id에만 owner를 붙인다', () => {
+  const hist = [S(21, 9), S(22, 9), S(23, 9, { owner: U2 })];
+  assert.equal(PU.markOwned(hist, ['id-21-9', 'id-23-9'], U1), 1);
+  assert.equal(hist[0].owner, U1); assert.equal(hist[1].owner, undefined); assert.equal(hist[2].owner, U2);
+});
+
+test('forget: 로그아웃하면 그 계정 소유 기록만 지우고 owner 없는 기록은 남긴다', () => {
+  const hist = [S(21, 9), S(22, 9, { owner: U1 }), S(23, 9, { owner: U2 })];
+  assert.deepEqual(PU.forget(hist, U1).map(h => h.id), ['id-21-9', 'id-23-9']);
+  assert.equal(hist.length, 3); // 원본은 건드리지 않는다
+});
+
+test('syncErrorKind: 연결 오류와 서버 거부를 나눈다', () => {
+  assert.equal(PU.syncErrorKind(new TypeError('Failed to fetch')), 'network');
+  assert.equal(PU.syncErrorKind({ name: 'AuthRetryableFetchError' }), 'network');
+  assert.equal(PU.syncErrorKind({ code: '23514', message: 'check' }), 'server');
+  assert.equal(PU.syncErrorKind(new Error('x')), 'other');
+  assert.equal(PU.syncErrorKind(null), 'other');
+});
+
+test('cut12: 12자는 글자(코드 포인트) 단위로 자른다', () => {
+  assert.equal(PU.cut12('가'.repeat(15)), '가'.repeat(12));
+  assert.equal(PU.cut12('😀'.repeat(13)), '😀'.repeat(12));
+  assert.equal(PU.cut12('짧음'), '짧음');
+});
