@@ -14,25 +14,32 @@ function client() {
 }
 // 로그인 상태가 바뀌면 onChange(user)를 부른다. 카카오 동의를 취소하고 돌아오면 'cancel'을 돌려준다.
 async function init(onChange) {
-  const cancelled = /error=access_denied/.test(location.hash);
+  const cancelled = /error=access_denied/.test((location.hash || '') + '&' + (location.search || ''));
   const c = client();
   if (c) {
     const { data } = await c.auth.getSession();
     user = data.session ? data.session.user : null;
     c.auth.onAuthStateChange((event, s) => {
       if (event !== 'SIGNED_IN' && event !== 'SIGNED_OUT') return;
-      user = s ? s.user : null; if (onChange) onChange(user);
+      const prev = user && user.id; user = s ? s.user : null;
+      if ((user && user.id) !== prev && onChange) onChange(user); // 토큰 갱신 등 같은 사용자의 이벤트는 무시
     });
   }
-  if (/access_token|error=/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search);
+  if (/access_token|error=/.test(location.hash || '') || /[?&](error|error_code|error_description)=/.test(location.search || '')) { // 주소에 남은 로그인 결과를 지운다(해시·쿼리 모두)
+    const qs = new URLSearchParams(location.search || ''); ['error', 'error_code', 'error_description'].forEach(k => qs.delete(k));
+    history.replaceState(null, '', location.pathname + (qs.toString() ? '?' + qs : ''));
+  }
   return cancelled ? 'cancel' : user;
 }
 function signIn() {
   const c = client(); if (!c) return Promise.reject(new Error('offline'));
   return c.auth.signInWithOAuth({ provider: 'kakao', options: { redirectTo: location.origin + location.pathname } });
 }
-function signOut() { const c = client(); user = null; return c ? c.auth.signOut() : Promise.resolve(); }
-function kakaoName(u) { const m = (u && u.user_metadata) || {}; return String(m.full_name || m.name || m.preferred_username || m.user_name || '동료').slice(0, 12); }
+async function signOut() { // 이 기기에서만 나간다(다른 기기 로그인은 유지)
+  const c = client(); if (c) { const r = await c.auth.signOut({ scope: 'local' }); if (r && r.error) throw r.error; }
+  user = null;
+}
+function kakaoName(u) { const m = (u && u.user_metadata) || {}; return Array.from(String(m.full_name || m.name || m.preferred_username || m.user_name || '동료')).slice(0, 12).join(''); }
 function check(r) { if (r.error) throw r.error; return r.data; }
 
 async function ensureProfile() {
@@ -40,8 +47,8 @@ async function ensureProfile() {
   const got = check(await c.from('profiles').select('nickname, rank_label').eq('id', user.id).maybeSingle());
   if (got) return got;
   const p = { id: user.id, nickname: kakaoName(user) };
-  check(await c.from('profiles').insert(p));
-  return { nickname: p.nickname, rank_label: null };
+  check(await c.from('profiles').upsert(p, { onConflict: 'id', ignoreDuplicates: true })); // 두 기기가 동시에 처음 로그인해도 오류 없이
+  return check(await c.from('profiles').select('nickname, rank_label').eq('id', user.id).maybeSingle()) || { nickname: p.nickname, rank_label: null };
 }
 async function saveProfile(fields) { check(await client().from('profiles').update(fields).eq('id', user.id)); }
 
@@ -50,14 +57,14 @@ function toRow(h, xp) {
     challenge: !!h.challenge, challenge_ok: !!h.challengeOk, target: h.target || null, xp };
 }
 function fromRow(r) {
-  const h = { id: r.id, at: Date.parse(r.at), n: r.n, up: Number(r.up), down: Number(r.down), mode: r.mode };
+  const h = { id: r.id, at: Date.parse(r.at), n: r.n, up: Number(r.up), down: Number(r.down), mode: r.mode, owner: r.user_id };
   if (r.challenge) Object.assign(h, { challenge: true, challengeOk: r.challenge_ok, target: r.target });
   return h;
 }
 async function pullSets() { // 1000개씩 끝까지 받는다(받은 개수가 1000보다 작으면 마지막). 같은 시각 기록이 쪽 경계에서 빠지지 않게 id로 한 번 더 정렬
   const all = [];
   for (let from = 0; ; from += 1000) {
-    const part = check(await client().from('sets').select('*').order('at').order('id').range(from, from + 999));
+    const part = check(await client().from('sets').select('*').eq('user_id', user.id).order('at').order('id').range(from, from + 999));
     all.push(...part);
     if (part.length < 1000) break;
   }

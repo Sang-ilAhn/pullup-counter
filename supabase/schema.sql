@@ -44,21 +44,28 @@ create policy own_leaves on public.leaves for all to authenticated using (auth.u
 -- 주간 순위: 별명·계급 문자열·주간 경험치만 내보낸다. 하루 3세트 한도를 서버에서도 적용한다.
 create or replace function public.leaderboard(week_start date)
 returns table (nickname text, rank_label text, xp bigint, is_me boolean)
-language sql stable security definer set search_path = public as $$
-  with s as (
-    select user_id, xp,
-           row_number() over (partition by user_id, (at at time zone 'Asia/Seoul')::date order by at, id) as rn
-    from sets
-    where at >= (week_start::timestamp at time zone 'Asia/Seoul')
-      and at <  ((week_start + 7)::timestamp at time zone 'Asia/Seoul')
-      and n > 0
+language sql stable security definer set search_path = '' as $$
+  with w as (
+    -- 어느 날짜를 받아도 그 주 월요일로 맞춘다(date_trunc('week')는 월요일 시작)
+    select date_trunc('week', week_start::timestamp)::date as d
+  ), s as (
+    select t.user_id, t.xp,
+           row_number() over (partition by t.user_id, (t.at at time zone 'Asia/Seoul')::date order by t.at, t.id) as rn
+    from public.sets t, w
+    where t.at >= (w.d::timestamp at time zone 'Asia/Seoul')
+      and t.at <  ((w.d + 7)::timestamp at time zone 'Asia/Seoul')
+      and t.n > 0
   )
   select p.nickname, p.rank_label,
          coalesce(sum(s.xp) filter (where s.rn <= 3), 0)::bigint as xp,
          p.id = auth.uid() as is_me
-  from profiles p left join s on s.user_id = p.id
+  from public.profiles p left join s on s.user_id = p.id
   group by p.id, p.nickname, p.rank_label
   order by xp desc, p.nickname;
 $$;
 revoke all on function public.leaderboard(date) from public, anon;
 grant execute on function public.leaderboard(date) to authenticated;
+
+-- 순위표에 나가는 계급 문자열 길이 제한(다시 실행해도 안전)
+alter table public.profiles drop constraint if exists rank_label_len;
+alter table public.profiles add constraint rank_label_len check (rank_label is null or char_length(rank_label) <= 20);
