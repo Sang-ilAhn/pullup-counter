@@ -116,3 +116,34 @@ test('challengeGoal: 현재 계급 기준 개수, 없으면 3', () => {
   assert.equal(PU.challengeGoal({ best: [12, 0, 0, 0], unlocked: 1 }), 12);
   assert.equal(PU.challengeGoal({ best: [0, 0, 0, 0], unlocked: 1 }), 3);
 });
+
+const noon = (y, m, d) => new Date(y, m - 1, d, 12).getTime();
+const one = PU.scoreHistory([T(21, 9, { n: 12 })]); // 12-21(월) 한 세트, 22XP
+
+test('hobongOf: 평일 10일 쉬면 1호봉 감소하고 다시 센다', () => {
+  const hb = PU.hobongOf(one, [], noon(2027, 1, 6));
+  assert.equal(hb.penalties, 1);
+  assert.equal(hb.missed, 1);
+  assert.equal(hb.hobong, 1);
+});
+
+test('hobongOf: 7일째부터 경고', () => {
+  const hb = PU.hobongOf(one, [], noon(2026, 12, 31));
+  assert.equal(hb.missed, 7);
+  assert.equal(hb.warn, true);
+});
+
+test('hobongOf: 휴가권 1장 = 평일 5일', () => {
+  const hb = PU.hobongOf(one, ['2026-12-28'], noon(2027, 1, 6));
+  assert.equal(hb.penalties, 0);
+  assert.equal(hb.missed, 6);
+});
+
+test('hobongOf: 경험치 100마다 1호봉', () => {
+  assert.equal(PU.hobongOf({ rows: one.rows, xpTotal: 250 }, [], noon(2026, 12, 22)).hobong, 3);
+});
+
+test('leavesLeft: 한 달 2장, 다음 달로 안 넘어감', () => {
+  assert.equal(PU.leavesLeft(['2026-12-28'], noon(2026, 12, 29)), 1);
+  assert.equal(PU.leavesLeft(['2026-12-28'], noon(2027, 1, 4)), 2);
+});

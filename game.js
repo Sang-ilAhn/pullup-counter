@@ -86,6 +86,28 @@ function statusOf(sc) {
 }
 function challengeGoal(sc) { const st = statusOf(sc); return st.si < 0 ? 3 : STATUSES[st.si].ranks[st.ri][0]; }
 
+/* 호봉 — 설계 3.2절 */
+const LEAVE_DAYS = 5, PENALTY_DAYS = 10, WARN_DAYS = 7, LEAVES_PER_MONTH = 2;
+function leaveDays(leaves) {
+  const off = new Set();
+  leaves.forEach(k => { let d = k, c = 0; while (c < LEAVE_DAYS) { if (!isWeekend(d)) { off.add(d); c++; } d = addDays(d, 1); } });
+  return off;
+}
+function hobongOf(sc, leaves, now) {
+  const out = { hobong: Math.max(1, 1 + Math.floor(sc.xpTotal / 100)), missed: 0, warn: false, penalties: 0 };
+  if (!sc.rows.length) return out;
+  const days = new Set(sc.rows.map(r => dayKey(r.h.at))), off = leaveDays(leaves || []), today = dayKey(now);
+  let d = dayKey(sc.rows[0].h.at), missed = 0, pen = 0;
+  while (d < today) { // 오늘은 아직 끝나지 않았으므로 어제까지 센다
+    if (days.has(d)) missed = 0;
+    else if (!isWeekend(d) && !off.has(d) && ++missed >= PENALTY_DAYS) { pen++; missed = 0; }
+    d = addDays(d, 1);
+  }
+  if (days.has(today)) missed = 0;
+  return { hobong: Math.max(1, 1 + Math.floor(sc.xpTotal / 100) - pen), missed, warn: missed >= WARN_DAYS, penalties: pen };
+}
+function leavesLeft(leaves, now) { const m = dayKey(now).slice(0, 7); return LEAVES_PER_MONTH - leaves.filter(k => k.startsWith(m)).length; }
+
 /* 기존 등급·통계·배지 (Task 2에서 신분 체계로 바꾼다) */
 // 등급: 한 세트 개수 기준. 18개 = UDT 만점(사용자 참고 기준)
 const TIERS = [
@@ -138,6 +160,7 @@ function backfillRanks(hist, have) {
 
 const api = { PREP, eventAt, koNum, dayKey, TIERS, tierOf, statsOf, BADGES, newBadges, backfillRanks,
   addDays, isWeekend, weekStart, STATUSES, isTest, rankIdx, unlockedCount, beatStatus,
-  DAILY_CAP, XP_CAP, scoreHistory, statusOf, challengeGoal };
+  DAILY_CAP, XP_CAP, scoreHistory, statusOf, challengeGoal,
+  LEAVE_DAYS, PENALTY_DAYS, WARN_DAYS, LEAVES_PER_MONTH, hobongOf, leavesLeft };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.PU = api;
 })(this);
