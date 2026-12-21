@@ -92,8 +92,9 @@
                              └─ leaderboard(): 주간 순위 (함수)
 ```
 
-- 화면·계산은 모두 `index.html` 안에 둔다. 게임 계산은 기존 `/*GAME_START*/ … /*GAME_END*/` 구역의 **순수 함수**로 만든다(계산과 화면을 분리해 시험할 수 있게).
-  - `statusOf(hist)` 신분·계급, `xpOf(set, ctx)` 세트 경험치, `hobongOf(hist, leaves, now)` 호봉·쉰 날·경고, `nearMiss(set, ctx)` 아까운 숫자, `weekKey(ts)` 주 구분
+- 화면은 `index.html`, 게임 계산은 `game.js`(순수 함수, node로 시험), 서버 연결은 `sync.js`로 나눈다.
+  - `scoreHistory(hist)` 세트별 신분·경험치·한도, `statusOf(sc)` 현재 계급, `hobongOf(sc, leaves, now)` 호봉·쉰 날·경고, `nearMiss(sc, row)` 아까운 숫자, `weekStart(ts)` 주 구분, `boardGap(rows)` 순위 차이
+- 경험치는 기록에 저장하지 않고 늘 기록 전체에서 다시 계산한다(옛 기록을 옮겨 와도 순서대로 다시 매겨진다). 서버에는 계산된 값을 함께 올린다.
 - Supabase 주소와 publishable 키는 코드에 넣는다(공개용 값). `service_role`·`secret` 키는 어디에도 넣지 않는다.
 
 ## 6. 데이터
@@ -102,9 +103,9 @@
 
 | 키 | 내용 |
 |---|---|
-| `pu.hist` | 기록 배열. 각 기록에 `id`(UUID)와 `xp`, `challenge`(도전 여부), `challengeOk`를 더한다. 기존 기록은 처음 읽을 때 `id`를 붙인다 |
+| `pu.hist` | 기록 배열. 각 기록에 `id`(UUID)를 붙이고, 박자 도전이면 `challenge`·`target`·`challengeOk`를 더한다. 기존 기록은 처음 읽을 때 `id`를 붙인다 |
 | `pu.leaves` | 휴가권 사용 시작일 배열 |
-| `pu.outbox` | 서버에 아직 못 올린 기록 `id` 목록 |
+| `pu.linked` | 이 휴대폰 기록을 올리기로 한 계정 id |
 | `pu.cfg2`, `pu.badges`, `pu.nick` | 기존 그대로 |
 
 ### 6.2 Supabase 표
@@ -126,6 +127,7 @@ sets (
   up numeric, down numeric,
   challenge boolean default false,
   challenge_ok boolean default false,
+  target int,
   xp int not null check (xp between 0 and 50),
   created_at timestamptz default now()
 )
@@ -151,9 +153,9 @@ leaves (
 4. 서버 기록을 내려받아 `id`로 합친다(같은 `id`는 하나로).
 
 **세트를 마칠 때**
-1. 기록을 localStorage에 먼저 저장하고 `pu.outbox`에 넣는다.
+1. 기록을 localStorage에 먼저 저장한다.
 2. 경험치·계급·호봉·아까운 숫자를 계산해 결과 화면에 보여 준다(기존 축하 화면 `celebrate`를 넓힌다).
-3. 로그인 상태면 서버에 올린다. 실패하면 outbox에 남겨 다음 실행·온라인 복귀 때 다시 올린다.
+3. 로그인 상태면 서버 기록을 내려받아 합친 뒤, 서버에 없거나 경험치가 다른 세트만 올린다. 실패하면 다음 실행·온라인 복귀 때 같은 방식으로 다시 맞춘다.
 
 **순위표 화면**: 열 때마다 `leaderboard()`를 부른다. 오프라인이면 「연결되면 보여 드려요」.
 
