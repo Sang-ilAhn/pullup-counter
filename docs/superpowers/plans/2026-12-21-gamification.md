@@ -112,7 +112,7 @@ test('statsOf: 최고 기록은 측정 모드만', () => {
 
 - [ ] **Step 2: 실행해서 실패 확인**
 
-Run: `cd /c/Python/Project/54_Health/pullup-counter && node --test tests/`
+Run: `cd /c/Python/Project/54_Health/pullup-counter && node --test`
 Expected: FAIL — `Cannot find module '../game.js'`
 
 - [ ] **Step 3: `game.js` 만들기** — `index.html` 211~225행(`PREP`·`eventAt`·`koNum`)과 229~276행(`TIERS`~`backfillRanks`)을 그대로 옮기고 내보내기를 붙인다.
@@ -195,7 +195,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
 
 - [ ] **Step 4: 시험 통과 확인**
 
-Run: `node --test tests/`
+Run: `node --test`
 Expected: PASS 4건
 
 - [ ] **Step 5: `index.html`이 `game.js`를 쓰게 바꾸기**
@@ -272,7 +272,7 @@ test('beatStatus: 박자로 신분 판정, 잠긴 신분과 장교는 제외', (
 
 - [ ] **Step 2: 실패 확인**
 
-Run: `node --test tests/`
+Run: `node --test`
 Expected: FAIL — `PU.weekStart is not a function`
 
 - [ ] **Step 3: 구현** — `game.js`의 `dayKey` 아래에 넣고 `api`에 이름을 더한다.
@@ -316,7 +316,7 @@ function beatStatus(h, unlocked) {
 
 - [ ] **Step 4: 통과 확인**
 
-Run: `node --test tests/`
+Run: `node --test`
 Expected: PASS 9건
 
 - [ ] **Step 5: 커밋**
@@ -395,7 +395,7 @@ test('challengeGoal: 현재 계급 기준 개수, 없으면 3', () => {
 
 - [ ] **Step 2: 실패 확인**
 
-Run: `node --test tests/`
+Run: `node --test`
 Expected: FAIL — `PU.scoreHistory is not a function`
 
 - [ ] **Step 3: 구현** — `beatStatus` 아래에 넣고 `api`에 `DAILY_CAP, XP_CAP, scoreHistory, statusOf, challengeGoal`을 더한다.
@@ -436,7 +436,7 @@ function challengeGoal(sc) { const st = statusOf(sc); return st.si < 0 ? 3 : STA
 
 - [ ] **Step 4: 통과 확인**
 
-Run: `node --test tests/`
+Run: `node --test`
 Expected: PASS 18건
 
 - [ ] **Step 5: 커밋**
@@ -492,7 +492,7 @@ test('leavesLeft: 한 달 2장, 다음 달로 안 넘어감', () => {
 
 - [ ] **Step 2: 실패 확인**
 
-Run: `node --test tests/`
+Run: `node --test`
 Expected: FAIL — `PU.hobongOf is not a function`
 
 - [ ] **Step 3: 구현** — `challengeGoal` 아래에 넣고 `api`에 `LEAVE_DAYS, PENALTY_DAYS, WARN_DAYS, LEAVES_PER_MONTH, hobongOf, leavesLeft`를 더한다.
@@ -523,7 +523,7 @@ function leavesLeft(leaves, now) { const m = dayKey(now).slice(0, 7); return LEA
 
 - [ ] **Step 4: 통과 확인**
 
-Run: `node --test tests/`
+Run: `node --test`
 Expected: PASS 23건
 
 - [ ] **Step 5: 커밋**
@@ -577,7 +577,7 @@ test('부사관 진급 배지: 부사관 박자 측정만', () => {
 
 - [ ] **Step 2: 실패 확인**
 
-Run: `node --test tests/`
+Run: `node --test`
 Expected: FAIL — `PU.nearMiss is not a function`
 
 - [ ] **Step 3: 구현**
@@ -620,7 +620,7 @@ function boardGap(rows) {
 
 - [ ] **Step 4: 통과 확인**
 
-Run: `node --test tests/`
+Run: `node --test`
 Expected: PASS 30건
 
 - [ ] **Step 5: 커밋**
@@ -666,7 +666,7 @@ test('ensureIds: id 없는 기록에만 붙인다', () => {
 
 - [ ] **Step 2: 실패 확인**
 
-Run: `node --test tests/`
+Run: `node --test`
 Expected: FAIL — `PU.parseExport is not a function`
 
 - [ ] **Step 3: 구현** — `boardGap` 아래에 넣고 `api`에 `uuid, ensureIds, parseExport, mergeHist`를 더한다.
@@ -701,7 +701,7 @@ function mergeHist(base, extra) {
 
 - [ ] **Step 4: 통과 확인**
 
-Run: `node --test tests/`
+Run: `node --test`
 Expected: PASS 33건
 
 - [ ] **Step 5: 커밋**
@@ -837,12 +837,13 @@ $('chal').onclick = () => { cfg.chal = !cfg.chal; store.set('pu.cfg2', cfg); dra
 
 ```js
 function finish(mode) {
-  const at = Date.now(), test = mode === 'test', prevBest = statsOf(hist, at).best, before = PU.scoreHistory(hist);
+  const at = Date.now(), test = mode === 'test', before = PU.scoreHistory(hist);
   const rec = { id: PU.uuid(), at, n: count, up: test ? runCfg.up : cfg.up, down: test ? runCfg.down : cfg.down, mode };
   if (test && runCfg.chal) { const target = PU.challengeGoal(before); Object.assign(rec, { challenge: true, target, challengeOk: count >= target }); }
-  hist.unshift(rec); hist = hist.slice(0, 1000); store.set('pu.hist', hist);
+  hist.unshift(rec); store.set('pu.hist', hist); // 기록은 자르지 않는다(계급은 내려가지 않는 원칙)
   const sc = PU.scoreHistory(hist), row = sc.rows.find(r => r.h === rec);
-  const c = { n: count, up: rec.up, down: rec.down, at, prevBest, test, mode, si: row.si, challenge: !!rec.challenge, st: statsOf(hist, at) };
+  // PB 배지용 이전 최고는 박자 신분별·도전 제외 최고(row.prevBest). statsOf는 연속일·누적용(c.st)으로만 쓴다
+  const c = { n: count, up: rec.up, down: rec.down, at, prevBest: row.prevBest, test, mode, si: row.si, challenge: !!rec.challenge, st: statsOf(hist, at) };
   const got = newBadges(c, have); got.forEach(id => have[id] = at); store.set('pu.badges', have);
   last = Object.assign({ got, row, near: PU.nearMiss(sc, row), label: PU.statusOf(sc).label, opened: sc.unlocked > before.unlocked && PU.STATUSES[sc.unlocked - 1].open ? PU.STATUSES[sc.unlocked - 1].name : '' }, c);
   drawHist(); drawGame(); showResult(); show('done'); setCue(`오늘 ${count}개 기록했어요`, 'up');
@@ -918,6 +919,7 @@ function drawGame() {
 $('leave').onclick = () => {
   const now = Date.now(), today = dayKey(now);
   if (leaves.includes(today)) { toast('오늘은 이미 휴가권을 썼어요'); return; }
+  if (PU.leaveDays(leaves).has(today)) { toast('이미 휴가 중이에요'); return; }
   if (PU.leavesLeft(leaves, now) <= 0) { toast('이번 달 휴가권을 다 썼어요'); return; }
   leaves.push(today); store.set('pu.leaves', leaves); drawGame(); toast(`휴가권을 썼어요. 평일 ${PU.LEAVE_DAYS}일은 쉰 날로 세지 않아요`);
 };
@@ -925,7 +927,7 @@ $('imp').onclick = () => {
   const got = PU.parseExport($('impBox').value);
   if (!got.length) { toast('읽을 수 있는 기록이 없어요. 「기록 복사」 글을 그대로 붙여 넣어 주세요'); return; }
   const before = hist.length; PU.ensureIds(got);
-  hist = PU.mergeHist(hist, got).slice(0, 1000); store.set('pu.hist', hist);
+  hist = PU.mergeHist(hist, got); store.set('pu.hist', hist);
   backfillRanks(hist, have); store.set('pu.badges', have);
   $('impBox').value = ''; drawHist(); drawGame(); drawCfg();
   toast(`${hist.length - before}세트를 가져왔어요${got.length > hist.length - before ? ` (겹친 ${got.length - (hist.length - before)}세트 제외)` : ''}`);
@@ -934,8 +936,8 @@ $('imp').onclick = () => {
 
 - [ ] **Step 6: node 시험이 여전히 통과하는지와 문법 확인**
 
-Run: `node --test tests/ && node -e "const s=require('fs').readFileSync('index.html','utf8').split('<script>')[1].split('</script>')[0]; new Function(s); console.log('syntax ok')"`
-Expected: PASS 33건, `syntax ok`
+Run: `node --test && node -e "const s=require('fs').readFileSync('index.html','utf8').split('<script>')[1].split('</script>')[0]; new Function(s); console.log('syntax ok')"`
+Expected: PASS 41건, `syntax ok`
 
 - [ ] **Step 7: 브라우저로 확인(로컬 서버 `http://localhost:8765/`)**
 
@@ -1054,10 +1056,11 @@ returns table (nickname text, rank_label text, xp bigint, is_me boolean)
 language sql stable security definer set search_path = public as $$
   with s as (
     select user_id, xp,
-           row_number() over (partition by user_id, (at at time zone 'Asia/Seoul')::date order by at) as rn
+           row_number() over (partition by user_id, (at at time zone 'Asia/Seoul')::date order by at, id) as rn
     from sets
     where at >= (week_start::timestamp at time zone 'Asia/Seoul')
       and at <  ((week_start + 7)::timestamp at time zone 'Asia/Seoul')
+      and n > 0
   )
   select p.nickname, p.rank_label,
          coalesce(sum(s.xp) filter (where s.rn <= 3), 0)::bigint as xp,
@@ -1180,7 +1183,15 @@ function fromRow(r) {
   if (r.challenge) Object.assign(h, { challenge: true, challengeOk: r.challenge_ok, target: r.target });
   return h;
 }
-async function pullSets() { return check(await client().from('sets').select('*').order('at', { ascending: false }).limit(1000)); }
+async function pullSets() { // 1000개씩 끝까지 받는다(받은 개수가 1000보다 작으면 마지막). 같은 시각 기록이 쪽 경계에서 빠지지 않게 id로 한 번 더 정렬
+  const all = [];
+  for (let from = 0; ; from += 1000) {
+    const part = check(await client().from('sets').select('*').order('at').order('id').range(from, from + 999));
+    all.push(...part);
+    if (part.length < 1000) break;
+  }
+  return all;
+}
 async function pushSets(list) { // list: [{ h, xp }]
   if (!list.length) return 0;
   check(await client().from('sets').upsert(list.map(x => toRow(x.h, x.xp)), { onConflict: 'id' }));
@@ -1261,7 +1272,7 @@ async function syncAll() {
   syncing = true; setSyncNote('동기화 중…');
   try {
     const rows = await PUSync.pullSets();
-    hist = PU.mergeHist(hist, rows.map(PUSync.fromRow)).slice(0, 1000); store.set('pu.hist', hist);
+    hist = PU.mergeHist(hist, rows.map(PUSync.fromRow)); store.set('pu.hist', hist);
     const xpById = new Map(rows.map(r => [r.id, r.xp])), sc = PU.scoreHistory(hist);
     await PUSync.pushSets(sc.rows.filter(r => xpById.get(r.h.id) !== r.xp).map(r => ({ h: r.h, xp: r.xp })));
     const lv = await PUSync.pullLeaves();
@@ -1315,8 +1326,8 @@ PUSync.init(u => { loginDone = false; profile = null; drawAuth(); if (u) afterLo
 
 - [ ] **Step 5: 문법·시험 확인**
 
-Run: `node --test tests/ && node -e "const s=require('fs').readFileSync('index.html','utf8').split('<script>')[1].split('</script>')[0]; new Function(s); console.log('syntax ok')"`
-Expected: PASS 33건, `syntax ok`
+Run: `node --test && node -e "const s=require('fs').readFileSync('index.html','utf8').split('<script>')[1].split('</script>')[0]; new Function(s); console.log('syntax ok')"`
+Expected: PASS 41건, `syntax ok`
 
 - [ ] **Step 6: 로컬에서 로그인 없이 동작 확인** — `http://localhost:8765/`에서 「동료 순위」에 「로그인하면 이번 주 동료 순위가 보여요」, 콘솔 오류 없음. (로그인은 Supabase 허용 주소가 Pages라서 배포 뒤에 확인한다.)
 
@@ -1363,7 +1374,7 @@ Expected: 1~2분 뒤 `curl -s https://sang-ilahn.github.io/pullup-counter/sync.j
 
 ```markdown
 ## 구조
-- `index.html` 화면 · `game.js` 계산(시험: `node --test tests/`) · `sync.js` Supabase 연결
+- `index.html` 화면 · `game.js` 계산(시험: `node --test`) · `sync.js` Supabase 연결
 - `supabase/schema.sql` 표·접근 규칙·순위표 함수(SQL Editor에서 실행), `supabase/check_rls.sh` 비로그인 접근 차단 확인
 - 설계: `docs/superpowers/specs/2026-12-21-gamification-design.md`, 계획: `docs/superpowers/plans/2026-12-21-gamification.md`
 ```

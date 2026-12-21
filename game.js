@@ -32,9 +32,9 @@ const STATUSES = [
     ranks: [[3, '훈련병'], [6, '이병'], [9, '일병'], [12, '상병'], [15, '병장']] },
   { id: 'nco', name: '부사관', up: 1.5, down: 3, hold: 0, coef: 1.5, open: true,
     ranks: [[5, '하사'], [8, '중사'], [11, '상사'], [14, '원사']] },
-  { id: 'off', name: '장교', up: 1.5, down: 3, hold: 1, coef: 2, open: false,
+  { id: 'off', name: '장교', up: 1.5, down: 3, hold: 1, coef: 2, open: false, // coef 2: 보여 주기 — 열 때 다시 정함
     ranks: [[4, '소위'], [6, '중위'], [8, '대위'], [10, '소령'], [12, '중령'], [14, '대령']] },
-  { id: 'gen', name: '장성', up: 1.5, down: 3, hold: 1, coef: 2, open: false,
+  { id: 'gen', name: '장성', up: 1.5, down: 3, hold: 1, coef: 2, open: false, // coef 2: 보여 주기 — 열 때 다시 정함
     ranks: [[16, '준장'], [18, '소장'], [20, '중장'], [22, '대장']] }
 ];
 const isTest = h => (h.mode || 'test') === 'test';
@@ -56,21 +56,24 @@ function beatStatus(h, unlocked) {
 
 /* 경험치 — 설계 3.1절. 기록 전체를 시간순으로 다시 매긴다 */
 const DAILY_CAP = 3, XP_CAP = 50;
+// 박자 도전 성공 판정은 여기 한 곳에서만 한다(저장된 challengeOk는 보지 않는다)
+const chalOk = h => h.target != null && h.n >= h.target;
 function scoreHistory(hist) {
-  const list = hist.slice().sort((a, b) => a.at - b.at);
+  const list = hist.slice().sort((a, b) => (a.at - b.at) || String(a.id || '').localeCompare(String(b.id || '')));
   const best = STATUSES.map(() => 0), perDay = {};
   let xpTotal = 0;
   const rows = list.map(h => {
-    const day = dayKey(h.at), dayIdx = perDay[day] || 0; perDay[day] = dayIdx + 1;
+    // 0개 세트는 하루 한도에 세지 않는다
+    const day = dayKey(h.at), counts = h.n > 0, dayIdx = perDay[day] || 0; if (counts) perDay[day] = dayIdx + 1;
     const test = isTest(h), si = test ? beatStatus(h, unlockedCount(best)) : -1;
     const prevBest = si >= 0 ? best[si] : 0;
     const targetHit = test && si >= 0 && !h.challenge && h.n >= prevBest + 1;
-    const capped = dayIdx >= DAILY_CAP;
+    const capped = counts && dayIdx >= DAILY_CAP;
     let xp = 0;
     if (!capped) {
       xp = Math.floor(h.n * (test ? (si >= 0 ? STATUSES[si].coef : 1) : 0.5));
       if (targetHit) xp += 10;
-      if (h.challenge && h.challengeOk) xp += 5;
+      if (h.challenge && chalOk(h)) xp += 5;
       xp = Math.min(XP_CAP, xp);
     }
     if (test && si >= 0 && !h.challenge && h.n > best[si]) best[si] = h.n;
@@ -106,20 +109,24 @@ function hobongOf(sc, leaves, now) {
   if (days.has(today)) missed = 0;
   return { hobong: Math.max(1, 1 + Math.floor(sc.xpTotal / 100) - pen), missed, warn: missed >= WARN_DAYS, penalties: pen };
 }
-function leavesLeft(leaves, now) { const m = dayKey(now).slice(0, 7); return LEAVES_PER_MONTH - leaves.filter(k => k.startsWith(m)).length; }
+function leavesLeft(leaves, now) { const m = dayKey(now).slice(0, 7); return Math.max(0, LEAVES_PER_MONTH - leaves.filter(k => k.startsWith(m)).length); }
 
 /* 아까운 숫자 — 설계 3.3절 */
 function nearMiss(sc, row) {
   const h = row.h;
   if (row.capped) return '오늘 경험치는 3세트까지예요. 내일 다시';
   if (!isTest(h)) return '훈련 세트는 개수의 절반만큼 경험치가 쌓여요';
-  if (h.challenge) return h.challengeOk ? `박자 도전 성공 (목표 ${h.target}개)` : `${h.n}개째에서 놓침, ${h.target - h.n}개 차이`;
+  if (h.challenge) {
+    if (h.target == null) return `박자 도전 ${h.n}개`;
+    return chalOk(h) ? `박자 도전 성공 (목표 ${h.target}개)` : `${h.n}개째에서 놓침, ${h.target - h.n}개 차이`;
+  }
   if (row.si < 0) return '박자가 1.5초보다 빨라 계급에는 넣지 않았어요';
   if (!row.targetHit) return `목표(최고 +1 = ${row.prevBest + 1}개)에 ${row.prevBest + 1 - h.n}개 모자람`;
   const s = STATUSES[row.si], nx = s.ranks.find(([m]) => m > h.n);
   if (nx) return `다음 계급(${nx[1]})까지 ${nx[0] - h.n}개`;
   const ns = STATUSES[row.si + 1];
-  if (ns && ns.open && sc.unlocked > row.si + 1) return `${ns.name} 박자(${ns.up}/${ns.down}초)가 열렸어요`;
+  // 이번 세트로 처음 열렸을 때만 알린다(이전 최고가 마지막 계급 미만이었을 때)
+  if (ns && ns.open && sc.unlocked > row.si + 1 && row.prevBest < s.ranks[s.ranks.length - 1][0]) return `${ns.name} 박자(${ns.up}/${ns.down}초)가 열렸어요`;
   return `${s.name} 최고 계급이에요`;
 }
 function boardGap(rows) {
@@ -146,14 +153,15 @@ function parseExport(text) {
   return out;
 }
 const minuteKey = h => Math.floor(h.at / 60000) + '|' + h.n + '|' + (h.mode || 'test');
+// id가 있는 기록은 id로만 판정하고, 분 단위 비교는 id 없는 기록(붙여넣은 옛 기록)에만 쓴다
 function mergeHist(base, extra) {
   const ids = new Set(base.map(h => h.id).filter(Boolean)), mins = new Set(base.map(minuteKey));
   const add = [];
-  extra.forEach(h => { if ((h.id && ids.has(h.id)) || mins.has(minuteKey(h))) return; add.push(h); if (h.id) ids.add(h.id); mins.add(minuteKey(h)); });
+  extra.forEach(h => { if (h.id ? ids.has(h.id) : mins.has(minuteKey(h))) return; add.push(h); if (h.id) ids.add(h.id); mins.add(minuteKey(h)); });
   return base.concat(add).sort((a, b) => b.at - a.at);
 }
 
-/* 기존 등급·통계·배지 (Task 2에서 신분 체계로 바꾼다) */
+/* 기존 배지·통계. 계급 표시는 STATUSES를 쓴다 */
 // 등급: 한 세트 개수 기준. 18개 = UDT 만점(사용자 참고 기준)
 const TIERS = [
   { min: 0, name: '입소 대기' }, { min: 3, name: '훈련병' }, { min: 6, name: '이병' },
@@ -210,7 +218,7 @@ function backfillRanks(hist, have) {
 const api = { PREP, eventAt, koNum, dayKey, TIERS, tierOf, statsOf, BADGES, newBadges, backfillRanks,
   addDays, isWeekend, weekStart, STATUSES, isTest, rankIdx, unlockedCount, beatStatus,
   DAILY_CAP, XP_CAP, scoreHistory, statusOf, challengeGoal,
-  LEAVE_DAYS, PENALTY_DAYS, WARN_DAYS, LEAVES_PER_MONTH, hobongOf, leavesLeft,
+  LEAVE_DAYS, PENALTY_DAYS, WARN_DAYS, LEAVES_PER_MONTH, leaveDays, hobongOf, leavesLeft,
   nearMiss, boardGap, uuid, ensureIds, parseExport, mergeHist };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.PU = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -201,3 +201,48 @@ test('ensureIds: id 없는 기록에만 붙인다', () => {
   assert.match(h[0].id, /^[0-9a-f-]{36}$/);
   assert.equal(h[1].id, 'a');
 });
+
+test('nearMiss: 이미 열린 박자는 다시 열렸다고 하지 않는다', () => {
+  assert.equal(last([T(21, 9, { n: 15 }), T(22, 9, { n: 16 })]), '병 최고 계급이에요');
+});
+
+test('도전 판정: target이 없으면 보너스 없고 문구에 NaN 없음', () => {
+  const sc = PU.scoreHistory([T(21, 9, { n: 9, down: 2, challenge: true })]);
+  assert.equal(sc.rows[0].xp, 9);
+  const msg = PU.nearMiss(sc, sc.rows[0]);
+  assert.equal(msg, '박자 도전 9개');
+  assert.ok(!msg.includes('NaN'));
+});
+
+test('도전 판정: 저장된 challengeOk는 무시하고 개수로 판정', () => {
+  const sc = PU.scoreHistory([T(21, 9, { n: 7, down: 2, challenge: true, target: 9, challengeOk: true })]);
+  assert.equal(sc.rows[0].xp, 7);
+  assert.equal(PU.nearMiss(sc, sc.rows[0]), '7개째에서 놓침, 2개 차이');
+});
+
+test('scoreHistory: 같은 시각이면 id 순으로 정렬(입력 순서와 무관)', () => {
+  const at = new Date(2026, 11, 21, 9).getTime();
+  const sc = PU.scoreHistory([{ id: 'b', at, n: 12, up: 1.5, down: 1.5, mode: 'test' }, { id: 'a', at, n: 10, up: 1.5, down: 1.5, mode: 'test' }]);
+  assert.deepEqual(sc.rows.map(r => r.h.id), ['a', 'b']);
+});
+
+test('scoreHistory: 0개 세트는 하루 한도에 세지 않는다', () => {
+  const sc = PU.scoreHistory([0, 0, 0, 10, 10, 10, 10].map((n, i) => T(21, i + 1, { n, mode: 'train' })));
+  assert.deepEqual(sc.rows.map(r => r.capped), [false, false, false, false, false, false, true]);
+  assert.deepEqual(sc.rows.map(r => r.xp), [0, 0, 0, 5, 5, 5, 0]);
+});
+
+test('mergeHist: id가 서로 다르면 같은 분·개수·모드여도 둘 다 둔다', () => {
+  const at = new Date(2026, 11, 16, 12, 10).getTime();
+  const m = PU.mergeHist([{ id: 'p', at, n: 10, mode: 'test' }], [{ id: 'q', at: at + 5000, n: 10, mode: 'test' }]);
+  assert.equal(m.length, 2);
+});
+
+test('leavesLeft: 음수가 되지 않는다', () => {
+  assert.equal(PU.leavesLeft(['2026-12-01', '2026-12-08', '2026-12-15'], noon(2026, 12, 29)), 0);
+});
+
+test('leaveDays: 토요일에 시작하면 다음 월요일부터 평일 5일', () => {
+  const off = PU.leaveDays(['2026-12-26']);
+  assert.deepEqual(Array.from(off).sort(), ['2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01']);
+});
