@@ -9,6 +9,14 @@
 --   옛 화면은 세트를 올릴 때 xp를 넣고(upsert) 별명 외 프로필 열을 고치므로 그 요청은 거부된다 — 의도한 것이다.
 --   경험치는 Edge Function `rescore`(service role, Task 6)가 game.js와 같은 코드로 다시 계산해 쓴다.
 --
+-- 적용 순서(Task 9):
+--   1) 이 SQL 실행 → 맨 끝 확인 질의
+--   2) rescore 배포·비밀값·웹훅 연결(Task 6·7)
+--   3) 회원 전원 재계산
+--   4) 재계산을 마친 뒤 postgres로 한 번:  delete from public.week_results; delete from public.week_snapshots;
+--      (재계산 전에 누가 지난 주 순위를 불렀으면 V1 xp가 스냅샷에 굳어 있다. 비우면 다음 호출 때 V2 xp로 다시 찍힌다)
+--   5) 새 화면 배포(phase1 → main)
+--
 -- 역할 구분(트리거): current_user가 'authenticated'·'anon'이면 클라이언트(PostgREST 요청)로 보고 규칙을 지킨다.
 --   그 밖(postgres = Edge Function의 SUPABASE_DB_URL 연결·SQL Editor, service_role, supabase_auth_admin = 계정 삭제 연쇄)은
 --   규칙 검사를 건너뛴다. rescore가 닫힌 주 세트의 xp를 다시 써야 하고, 계정 삭제가 지난 기록을 지워야 하기 때문이다.
@@ -112,6 +120,18 @@ revoke all on function public.supply_draw_frozen() from public, anon, authentica
 drop trigger if exists supply_draw_frozen on public.supply_draw;
 create trigger supply_draw_frozen before update or delete on public.supply_draw
   for each row execute function public.supply_draw_frozen();
+
+-- truncate 거부(문장 단위): 소유자(postgres)의 실수로 보급 표·순위 스냅샷을 통째로 날리지 않게.
+-- week_results·week_snapshots는 시행 절차에서 delete로 비우므로 delete는 막지 않는다(아래 8절에서 같은 함수를 건다).
+create or replace function public.forbid_truncate() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  raise exception '%는 truncate할 수 없습니다', tg_table_name using errcode = '42501';
+end $$;
+revoke all on function public.forbid_truncate() from public, anon, authenticated;
+drop trigger if exists supply_draw_no_truncate on public.supply_draw;
+create trigger supply_draw_no_truncate before truncate on public.supply_draw
+  for each statement execute function public.forbid_truncate();
 
 -- supply_of(d): 그날 보급 값. 평일이면 표에서 읽고, 없으면 뽑아 넣는다.
 --  - d가 오늘(KST)보다 뒤면 예외. 2020-01-01 전도 예외(아무 날짜나 넣어 표를 부풀리지 못하게 하는 방어 하한).
@@ -243,7 +263,8 @@ alter table public.sets add column if not exists created_at timestamptz not null
 --  - created_at은 insert 때 now()로 강제, update로 바꾸지 못함(모든 역할).
 --  - 클라이언트만: at ≤ now() + 10분(insert, at을 바꾸는 update).
 --  - 클라이언트만, 주 닫힘: 세트의 KST 주 월요일 + 8일(다음 주 화요일 00:00 KST)이 지났으면 insert·update·delete 거부.
---    예외는 insert이면서 at < 그 사용자 profiles.created_at(첫 로그인 때 올리는 그 전 기록)뿐.
+--    예외는 insert이면서 at < 그 사용자 profiles.created_at(첫 로그인 때 올리는 그 전 기록)이고
+--    now() < created_at + 7일(첫 로그인 직후 한 주 안)일 때뿐. 그 뒤에는 닫힌 주에 아무것도 넣을 수 없다.
 --    update는 옛 시각·새 시각 어느 쪽이든 닫힌 주면 거부(at은 열 권한상 못 바꾸지만 방어로 둘 다 본다).
 create or replace function public.sets_guard() returns trigger
 language plpgsql set search_path = '' as $$
@@ -277,7 +298,8 @@ begin
   if tg_op = 'INSERT' then
     if now() >= ((date_trunc('week', new.at at time zone 'Asia/Seoul')::date + 8)::timestamp at time zone 'Asia/Seoul') then
       select p.created_at into pc from public.profiles p where p.id = new.user_id;
-      if pc is null or new.at >= pc then
+      -- 예외는 첫 로그인 가져오기뿐: 프로필 생성 전 기록이면서, 프로필을 만든 지 7일 안일 때만
+      if pc is null or new.at >= pc or now() >= pc + interval '7 days' then
         raise exception '닫힌 주의 기록은 넣을 수 없습니다(%)', new.at using errcode = '42501';
       end if;
     end if;
@@ -441,6 +463,12 @@ create table if not exists public.week_snapshots (
 alter table public.week_results enable row level security;
 alter table public.week_snapshots enable row level security;
 revoke all on public.week_results, public.week_snapshots from public, anon, authenticated;
+drop trigger if exists week_results_no_truncate on public.week_results;
+create trigger week_results_no_truncate before truncate on public.week_results
+  for each statement execute function public.forbid_truncate();
+drop trigger if exists week_snapshots_no_truncate on public.week_snapshots;
+create trigger week_snapshots_no_truncate before truncate on public.week_snapshots
+  for each statement execute function public.forbid_truncate();
 
 -- 반환형이 바뀌므로 지우고 다시 만든다.
 drop function if exists public.leaderboard(date);
@@ -456,6 +484,8 @@ declare
   me uuid := auth.uid();
 begin
   if week_start is null then raise exception 'leaderboard: 주가 없습니다' using errcode = '22004'; end if;
+  -- 방어 하한(supply_of와 같음): 아주 옛날 주를 불러 빈 스냅샷 표시를 쌓지 못하게
+  if week_start < date '2020-01-01' then raise exception 'leaderboard: 너무 이른 날짜(%)', week_start using errcode = '22023'; end if;
   wk := date_trunc('week', week_start::timestamp)::date;              -- 어느 날짜를 받아도 그 주 월요일
   t0 := wk::timestamp at time zone 'Asia/Seoul';
   t1 := (wk + 7)::timestamp at time zone 'Asia/Seoul';
