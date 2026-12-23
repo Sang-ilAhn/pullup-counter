@@ -1,4 +1,6 @@
 -- 턱걸이 박자 카운터 — 표·접근 규칙·순위표. Supabase SQL Editor에서 한 번 실행한다(다시 실행해도 안전).
+-- 주의: migrations/2026-12-23-rule-v2.sql을 적용한 뒤에는 이 파일을 다시 실행하지 말 것 — 아래 표 단위 grant가
+-- sets.xp 쓰기 권한을 클라이언트에 되돌려 주고, leaderboard 반환형이 달라 중간에 오류가 난다. 새 DB는 이 파일 → migrations/ 순서.
 create table if not exists public.profiles (
   id uuid primary key references auth.users on delete cascade,
   nickname text not null check (char_length(nickname) between 1 and 12),
