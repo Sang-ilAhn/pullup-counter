@@ -19,12 +19,19 @@ function koNum(n) {
   return t[Math.floor(n / 10)] + u[n % 10];
 }
 
-/* 날짜 */
-function dayKey(ts) { const d = new Date(ts); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
-function parseDay(key) { const [y, m, d] = key.split('-').map(Number); return new Date(y, m - 1, d).getTime(); }
-function addDays(key, n) { const d = new Date(parseDay(key)); d.setDate(d.getDate() + n); return dayKey(d.getTime()); }
-function isWeekend(key) { const w = new Date(parseDay(key)).getDay(); return w === 0 || w === 6; }
-function weekStart(ts) { const d = new Date(ts); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return dayKey(d.getTime()); }
+/* 날짜 — 모두 KST(UTC+9, 일광절약시간 없음)로 고정한다. 기기 시간대와 무관 */
+const H9 = 9 * 3600e3, DAY_MS = 864e5;
+const kday = ts => new Date(ts + H9).toISOString().slice(0, 10);
+const dms = d => Date.parse(d + 'T00:00:00Z'); // 날짜 키 → 그날 UTC 자정(날짜 계산 전용)
+const kadd = (d, n) => new Date(dms(d) + n * DAY_MS).toISOString().slice(0, 10);
+const kdow = d => new Date(dms(d)).getUTCDay();
+const kweekend = d => { const w = kdow(d); return w === 0 || w === 6; };
+const kweek = d => kadd(d, -((kdow(d) + 6) % 7));
+const ddiff = (a, b) => Math.round((dms(b) - dms(a)) / DAY_MS);
+const kts = (d, hh = 12, mm = 30) => dms(d) - H9 + (hh * 60 + mm) * 60000; // KST d hh:mm의 시각
+const khour = ts => Math.floor((((ts + H9) % DAY_MS) + DAY_MS) % DAY_MS / 3600e3);
+const dayKey = kday, addDays = kadd, isWeekend = kweekend, parseDay = dms;
+const weekStart = ts => kweek(kday(ts));
 
 /* 신분과 계급 — 설계 2절. open:false는 보여 주기만 한다 */
 const STATUSES = [
@@ -210,9 +217,9 @@ const TIERS = [
 function tierOf(n) { let t = 0; TIERS.forEach((x, i) => { if (n >= x.min) t = i; }); return t; }
 function statsOf(hist, now) {
   const days = new Set(hist.map(h => dayKey(h.at)));
-  let streak = 0; const d = new Date(now);
-  if (!days.has(dayKey(d.getTime()))) d.setDate(d.getDate() - 1); // 오늘 아직 안 했으면 어제부터 셈
-  while (days.has(dayKey(d.getTime()))) { streak++; d.setDate(d.getDate() - 1); }
+  let streak = 0, d = dayKey(now);
+  if (!days.has(d)) d = addDays(d, -1); // 오늘 아직 안 했으면 어제부터 셈
+  while (days.has(d)) { streak++; d = addDays(d, -1); }
   // 등급·최고 기록은 측정 모드 기록만, 누적·연속은 두 모드 모두
   const tests = hist.filter(h => (h.mode || 'test') === 'test');
   return { total: hist.reduce((a, h) => a + h.n, 0), best: tests.reduce((a, h) => Math.max(a, h.n), 0), days: days.size, streak, sets: hist.length,
@@ -241,7 +248,7 @@ const BADGES = [
   { id: 't100', mark: '100', name: '누적 100개', desc: '모두 합쳐 100개', ok: c => c.st.total >= 100 },
   { id: 't500', mark: '500', name: '누적 500개', desc: '모두 합쳐 500개', ok: c => c.st.total >= 500 },
   { id: 't1000', mark: '1000', name: '누적 1000개', desc: '모두 합쳐 1000개', ok: c => c.st.total >= 1000 },
-  { id: 'dawn', mark: '05', name: '새벽 훈련', desc: '오전 6시 전에 완료', ok: c => new Date(c.at).getHours() < 6 }
+  { id: 'dawn', mark: '05', name: '새벽 훈련', desc: '오전 6시 전에 완료', ok: c => khour(c.at) < 6 }
 ];
 function newBadges(c, have) { return BADGES.filter(b => !have[b.id] && b.ok(c)).map(b => b.id); }
 // 진급 배지를 지난 측정 기록으로 채움: 처음 그 개수를 넘긴 날짜로
@@ -259,7 +266,7 @@ function backfillRanks(hist, have) {
 }
 
 const api = { PREP, eventAt, koNum, dayKey, TIERS, tierOf, statsOf, BADGES, newBadges, backfillRanks,
-  addDays, isWeekend, weekStart, STATUSES, isTest, rankIdx, unlockedCount, beatStatus,
+  addDays, isWeekend, weekStart, parseDay, kts, ddiff, STATUSES, isTest, rankIdx, unlockedCount, beatStatus,
   DAILY_CAP, XP_CAP, scoreHistory, statusOf, challengeGoal,
   LEAVE_DAYS, PENALTY_DAYS, WARN_DAYS, LEAVES_PER_MONTH, leaveDays, hobongOf, leavesLeft,
   nearMiss, boardGap, uuid, ensureIds, parseExport, mergeHist,

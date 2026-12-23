@@ -14,20 +14,46 @@ test('eventAt: 준비 10초 뒤 올라가기·내려오기', () => {
   assert.deepEqual(PU.eventAt(5, cfg), { t: 11500, type: 'down', n: 1 });
 });
 
-test('dayKey: 휴대폰 시각 기준 날짜', () => {
-  assert.equal(PU.dayKey(new Date(2026, 11, 21, 23, 59).getTime()), '2026-12-21');
+test('KST 날짜: 기기 시간대와 무관하게 같은 날', () => {
+  const ts = Date.parse('2026-12-23T15:30:00Z'); // KST 12-24 00:30
+  assert.equal(PU.dayKey(ts), '2026-12-24');
+  assert.equal(PU.weekStart(ts), '2026-12-21');
+  assert.equal(PU.addDays('2026-12-31', 1), '2027-01-01');
+  assert.equal(PU.isWeekend('2026-12-26'), true);
+  assert.equal(PU.isWeekend('2026-12-28'), false);
+});
+
+test('KST 날짜: 자정 경계와 보조 함수', () => {
+  assert.equal(PU.dayKey(Date.parse('2026-12-21T23:59:00+09:00')), '2026-12-21');
+  assert.equal(PU.dayKey(Date.parse('2026-12-22T00:00:00+09:00')), '2026-12-22');
+  assert.equal(PU.kts('2026-12-21', 9, 5), Date.parse('2026-12-21T09:05:00+09:00'));
+  assert.equal(PU.ddiff('2026-12-21', '2027-01-01'), 11);
+  assert.equal(PU.weekStart(Date.parse('2026-12-27T23:59:00+09:00')), '2026-12-21'); // 일요일 밤
+  assert.equal(PU.weekStart(Date.parse('2026-12-28T00:00:00+09:00')), '2026-12-28'); // 월요일 0시
 });
 
 test('statsOf: 최고 기록은 측정 모드만', () => {
-  const at = new Date(2026, 11, 21, 9).getTime();
+  const at = PU.kts('2026-12-21', 9, 0);
   const st = PU.statsOf([{ at, n: 20, mode: 'train' }, { at, n: 12, mode: 'test' }], at);
   assert.equal(st.best, 12);
   assert.equal(st.total, 32);
   assert.equal(st.streak, 1);
 });
 
+test('statsOf: 연속일은 KST 날짜로 센다(기기 시간대 무관)', () => {
+  const at = d => PU.kts(d, 23, 50);
+  const st = PU.statsOf([{ at: at('2026-12-19'), n: 5 }, { at: at('2026-12-20'), n: 5 }, { at: at('2026-12-21'), n: 5 }], PU.kts('2026-12-22', 7, 0));
+  assert.equal(st.streak, 3); // 오늘(12-22) 아직 안 했으면 어제부터 센다
+});
+
+test('새벽 훈련 배지: KST 오전 6시 전', () => {
+  const ids = at => PU.newBadges({ st: { sets: 1, streak: 1, days: 1, total: 5 }, at, n: 5, test: false }, {});
+  assert.ok(ids(PU.kts('2026-12-21', 5, 59)).includes('dawn'));
+  assert.ok(!ids(PU.kts('2026-12-21', 6, 0)).includes('dawn'));
+});
+
 test('weekStart: 월요일 시작', () => {
-  const ts = (y, m, d) => new Date(y, m - 1, d, 12).getTime();
+  const ts = (y, m, d) => PU.kts(`${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`);
   assert.equal(PU.weekStart(ts(2026, 12, 24)), '2026-12-21'); // 목
   assert.equal(PU.weekStart(ts(2026, 12, 27)), '2026-12-21'); // 일
   assert.equal(PU.weekStart(ts(2026, 12, 28)), '2026-12-28'); // 월
@@ -61,7 +87,7 @@ test('beatStatus: 박자로 신분 판정, 잠긴 신분과 장교는 제외', (
   assert.equal(PU.beatStatus(s(1.5, 3, 1), 3), 1); // 장교는 열려 있지 않음 → 부사관
 });
 
-const T = (d, h, extra) => Object.assign({ at: new Date(2026, 11, d, h).getTime(), up: 1.5, down: 1.5, mode: 'test' }, extra);
+const T = (d, h, extra) => Object.assign({ at: PU.kts('2026-12-' + String(d).padStart(2, '0'), h, 0), up: 1.5, down: 1.5, mode: 'test' }, extra);
 
 test('scoreHistory: 측정은 개수×계수, 최고+1이면 +10', () => {
   const sc = PU.scoreHistory([T(21, 9, { n: 10 }), T(22, 9, { n: 10 }), T(23, 9, { n: 11 })]);
@@ -117,7 +143,7 @@ test('challengeGoal: 현재 계급 기준 개수, 없으면 3', () => {
   assert.equal(PU.challengeGoal({ best: [0, 0, 0, 0], unlocked: 1 }), 3);
 });
 
-const noon = (y, m, d) => new Date(y, m - 1, d, 12).getTime();
+const noon = (y, m, d) => PU.kts(`${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`);
 const one = PU.scoreHistory([T(21, 9, { n: 12 })]); // 12-21(월) 한 세트, 22XP
 
 test('hobongOf: 평일 10일 쉬면 1호봉 감소하고 다시 센다', () => {
