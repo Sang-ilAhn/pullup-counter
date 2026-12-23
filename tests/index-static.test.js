@@ -67,7 +67,8 @@ test('옛 요약(연속 칸)·details 설정·도움말은 없다', () => {
 /* 엠블럼(UI 설계 16절): emblemSvg·plateSvg 코드를 꺼내 node에서 실행해 본다 */
 const PU = require('../game.js');
 const emblemSrc = html.slice(html.indexOf('let svgSeq = 0;'), html.indexOf('// 서버가 계산한 값(profiles.hobong'));
-const E = new Function('PU', emblemSrc + '\nreturn { emblemSvg, plateSvg, rankMark };')(PU);
+const escSrc = html.slice(html.indexOf('const esc = s =>'), html.indexOf('\n', html.indexOf('const esc = s =>')));
+const E = new Function('PU', escSrc + '\n' + emblemSrc + '\nreturn { emblemSvg, plateSvg, rankMark, esc };')(PU);
 
 test('엠블럼: 출석 6종과 각인판 4단계 색', () => {
   for (const l of ['-', '동', '은', '금', '개근', '휴가']) assert.match(E.emblemSvg(l, 44), /<svg /, l);
@@ -87,10 +88,50 @@ test('엠블럼: 그라데이션·필터 id는 호출마다 달라 한 화면에
   for (const m of all.matchAll(/url\(#([^)]+)\)/g)) assert.ok(idsFound.includes(m[1]), m[1]); // 참조한 id는 모두 정의돼 있다
 });
 
-test('병 계급장: 이병 1 ~ 병장 4 작대기, 훈련병·부사관은 글자만', () => {
-  assert.equal([...E.rankMark('이병').matchAll(/<rect/g)].length, 1);
-  assert.equal([...E.rankMark('병장').matchAll(/<rect/g)].length, 4);
+test('병 계급장: 패치(52×40, 국방색 바탕·밝은 테두리)에 작대기 이병 1 ~ 병장 4, 훈련병·부사관은 글자만', () => {
+  const bars = l => [...E.rankMark(l).matchAll(/<rect x="[\d.]+" y="[\d.]+" width="31" height="5"/g)].length; // 폭 60%(31/52)·높이 5
+  assert.equal(bars('이병'), 1); assert.equal(bars('병장'), 4);
+  assert.match(E.rankMark('상병'), /viewBox="0 0 52 40"[^>]*width:52px;height:40px/);
+  assert.match(E.rankMark('상병'), /fill="#2f3a26" stroke="#b9c58a"/);
   assert.equal(E.rankMark('훈련병'), ''); assert.equal(E.rankMark('하사'), '');
+  assert.equal(E.rankMark('constructor'), ''); assert.equal(E.rankMark('__proto__'), ''); // 객체 기본 키는 계급이 아니다
+});
+
+test('엠블럼·각인판: 서버 값은 이스케이프하고 기본 키·이상한 호봉에 흔들리지 않는다', () => {
+  assert.doesNotMatch(E.emblemSvg('"><img src=x onerror=alert(1)>', 40), /<img/);
+  assert.match(E.emblemSvg('toString', 40), /stroke-dasharray/); // 객체 기본 키는 「없음」 모양
+  assert.match(E.plateSvg('x<b>', 30), />1</); assert.doesNotMatch(E.plateSvg('x<b>', 30), /<b>/);
+});
+
+test('판 표시: game.js·sync.js를 같은 상수(PU_BUILD)로 불러오고 섞이면 한 번만 다시 불러온다', () => {
+  assert.equal([...html.matchAll(/const PU_BUILD = /g)].length, 1);
+  assert.match(html, /game\.js\?v=' \+ PU_BUILD/); assert.match(html, /sync\.js\?v=' \+ PU_BUILD/);
+  assert.doesNotMatch(html, /<script src="(game|sync)\.js"/);
+  assert.match(html, /window\.PU && PU\.RULE_V2 && window\.PUSync && PUSync\.pullProfile/);
+  assert.match(html, /sessionStorage\.setItem\('pu\.stale'[\s\S]{0,30}location\.reload\(\)/);
+});
+
+test('접근성·모양: 탭은 aria-current, 박자 버튼 aria-pressed, 축하 창 Esc, 한글 줄바꿈, 무대 높이 고정', () => {
+  assert.doesNotMatch(html, /role="tab"|role="tablist"|aria-selected/);
+  assert.match(html, /aria-current="page"/);
+  assert.match(html, /aria-pressed="\$\{pr === x\}"/);
+  assert.match(html, /e\.key === 'Escape' && !\$\('cele'\)\.classList\.contains\('hidden'\)/);
+  assert.match(html, /word-break:keep-all;overflow-wrap:anywhere/);
+  assert.match(html, /\.cue\{[^}]*min-height:66px/);
+  assert.match(html, /\.hbtn\{min-height:44px/); assert.match(html, /\.presets button\{min-height:44px/);
+});
+
+test('휴가권·부상 휴가: 로그인 상태에서만, 확인 창, 끝내기 안내', () => {
+  assert.match(html, /휴가권을 쓸까요\?/); assert.match(html, /부상 휴가를 시작할까요\?/); assert.match(html, /부상 휴가를 끝낼까요\?/);
+  assert.match(html, /연결되면 쓸 수 있어요/); assert.match(html, /로그인하면 쓸 수 있어요/);
+  assert.match(html, /오늘까지 부상 휴가 · 내일부터 정상 경험치/);
+});
+
+test('순위 탭: 보일 때만 서버 호출, 별명 정하기 전 안내, 닫힌 주 알림은 계정별 키', () => {
+  assert.match(html, /if \(tab !== 'Board'\) return;/);
+  assert.match(html, /if \(t === 'Board'\) drawBoard\(\)/);
+  assert.match(html, /별명을 정하면 순위가 보여요/);
+  assert.match(html, /pu\.closedN\.' \+ uid/); assert.doesNotMatch(html, /'pu\.closedN'/);
 });
 
 test('줄·별(stripes·stars) 표시는 화면에서 쓰지 않는다', () => {
