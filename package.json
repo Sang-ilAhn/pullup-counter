@@ -1,0 +1,15 @@
+{
+  "name": "pullup-counter",
+  "private": true,
+  "description": "철봉부대 — 시험·서버 함수 개발용(배포본은 정적 파일이라 이 의존을 쓰지 않는다)",
+  "scripts": {
+    "test": "node --test",
+    "fingerprint": "node -e \"console.log(require('./supabase/functions/rescore/compute.js').fingerprint(require('./game.js')))\""
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.3",
+    "@electric-sql/pglite-socket": "0.3.4",
+    "postgres": "3.4.5",
+    "typescript": "5.9.3"
+  }
+}

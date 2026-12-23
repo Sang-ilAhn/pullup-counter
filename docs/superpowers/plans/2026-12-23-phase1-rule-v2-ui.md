@@ -12,6 +12,8 @@
 
 **2단계(별도 계획):** 이야기(본편·특별편)·행정반 예약 소식·투표·경례. 1단계에서는 부대 탭에 「준비 중」만 둔다.
 
+**브랜치:** 1단계 작업은 `phase1` 브랜치에서 한다. **main에는 Task 9(서버 적용) 직후에만 합친다** — main은 GitHub Pages 배포본이라, 서버보다 먼저 나가면 옛 화면이 새 규칙 xp를 서버에 올리고 호봉을 덮어쓴다(검토 Important 2).
+
 **모든 작업자에게 공통 지시**
 - 프로세스는 이름으로 끄지 않는다(`taskkill /IM`, `Stop-Process -Name` 금지). 자기가 띄운 PID만 끈다.
 - `node --test`(인자 없이)로 시험한다. node 24에서 `node --test tests/`는 실패한다.
@@ -84,7 +86,7 @@ test('KST 날짜: 기기 시간대와 무관하게 같은 날', () => {
   - `opts.holidays`(Set), `opts.sick`(배열 `{start,end}`): 부상 휴가 날의 세트는 `xp=0`, 표시용 `row.sick=true`.
   - `supplyCalendar`·`fnv1a`·`salt`는 옮기지 않는다(서버 추첨).
   - 장교 해금 `officerHobong`: `rules_final.js`의 `unlocked(day)` 그대로(장교는 `open:false`라 실제로 열리지 않음).
-- [ ] 옛 상수 `XP_CAP`는 60으로, `DAILY_CAP`은 3 유지. `chalOk`는 저장된 `target`을 보지 않고 서버 판정식(현재 신분 박자 +0.5초 이상, 개수 ≥ 그 시각 현재 계급 문턱)으로 바꾼다.
+- [ ] 옛 상수 `XP_CAP`는 60으로, `DAILY_CAP`은 3 유지. `chalOk`는 저장된 `target`을 보지 않고 서버 판정식(올라가기 ≥ 현재 신분, 내려오기 ≥ 현재 신분 +0.5초, 개수 ≥ 그 시각 현재 계급 문턱)으로 바꾼다.
 - [ ] 커밋: `RULE_V2: 세트 5개 포화·보급·측정 적립/지급·4주 최고·도전 주1회`
 
 ### Task 3: 호봉·감봉·부상 휴가·휘장
