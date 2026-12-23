@@ -248,6 +248,9 @@ UI 설계 1-1·2·8·15절.
 
 ---
 
-## Task 0 결과
+## Task 0 결과 (2026-12-23 확인)
 
-(실행 때 채운다)
+- **배포: 대시보드 편집기**(Edge Functions → Deploy a new function → Via Editor)로 한다. 「Add File」로 여러 파일(`index.ts`, `game.js`, `compute.js`)을 넣을 수 있다. CLI·액세스 토큰은 쓰지 않는다 → `scripts/deploy-rescore.ps1`은 만들지 않는다. 배포는 컨트롤러가 Chrome으로 파일 내용을 붙여 넣어 한다. `game.js`를 고칠 때마다 함수도 다시 배포한다(체크리스트에 적음).
+- 편집기 기본 틀은 `import "jsr:@supabase/functions-js/edge-runtime.d.ts"` + `withSupabase`(jsr:@supabase/server@^1)다. 우리 함수는 의존을 줄이려고 `Deno.serve` + **`SUPABASE_DB_URL`(직접 Postgres 연결) + `npm:postgres`**를 쓴다. 한 트랜잭션 안에서 `pg_advisory_xact_lock`으로 같은 사람 동시 계산을 막고, `sets.xp`·`profiles`를 쓴다. `supply_of(d)`도 같은 연결로 부른다.
+- 함수 기본 환경 변수: `SUPABASE_URL`, `SUPABASE_DB_URL`, `SUPABASE_PUBLISHABLE_KEYS`, `SUPABASE_SECRET_KEYS`(JSON), `SUPABASE_ANON_KEY`·`SUPABASE_SERVICE_ROLE_KEY`(옛 키, deprecated). 우리 비밀값 `RESCORE_SECRET`은 Secrets 화면에서 넣는다.
+- **Database Webhooks**: 통합(Integrations)에 있고 Free 판에서 설치할 수 있다(`pg_net` 필요). 표 이벤트 insert·update·delete → Edge Function 호출. Task 7은 ① 대시보드 웹훅으로 한다.
