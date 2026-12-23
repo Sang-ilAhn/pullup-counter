@@ -43,7 +43,7 @@ type Tx = postgres.TransactionSql;
 
 interface SetRow { id: string; at: string; mode: string; n: number; up: number | null; down: number | null;
   challenge: boolean; challenge_ok: boolean; target: number | null; xp: number | null }
-interface ProfileRow { hobong: number | null; badge: string | null; rank_label: string | null; unlocked: number | null }
+interface ProfileRow { hobong: number | null; badge: string | null; rank_label: string | null; unlocked: number | null; pb_at: Date | string | null }
 interface Outcome { sets: number; profile: boolean; complete: boolean }
 interface NeedDraw { draw: string[] }
 
@@ -84,7 +84,7 @@ async function attempt(tx: Tx, uid: string): Promise<Outcome | NeedDraw> {
   const sick = await tx<{ start_day: string; end_day: string | null }[]>`
     select k.start_day::text as start_day, k.end_day::text as end_day from public.sick_leaves k where k.user_id = ${uid}::uuid`;
   const holidays = (await tx<{ d: string }[]>`select h.day::text as d from public.holidays h`).map((r) => r.d);
-  const profRows = await tx<ProfileRow[]>`select p.hobong, p.badge, p.rank_label, p.unlocked from public.profiles p where p.id = ${uid}::uuid`;
+  const profRows = await tx<ProfileRow[]>`select p.hobong, p.badge, p.rank_label, p.unlocked, p.pb_at from public.profiles p where p.id = ${uid}::uuid`;
   const [{ today }] = await tx<{ today: string }[]>`select ((now() at time zone 'Asia/Seoul')::date)::text as today`;
 
   const base = { sets: [...sets], leaves, sick: [...sick], holidays, now: Date.now() };
@@ -111,7 +111,7 @@ async function attempt(tx: Tx, uid: string): Promise<Outcome | NeedDraw> {
     updated = res.count;
   }
   if (plan.profile) {
-    const p = plan.profile as Record<string, string | number>;
+    const p = plan.profile as Record<string, string | number | null>;
     await tx`update public.profiles set ${tx(p, Object.keys(p))} where id = ${uid}::uuid`;
   }
   return { sets: updated, profile: !!plan.profile, complete: !!result.complete };

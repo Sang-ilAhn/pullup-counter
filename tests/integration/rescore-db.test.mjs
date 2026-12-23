@@ -32,6 +32,7 @@ const skip = deps ? false : '개발 의존이 없음 — `npm ci` 뒤 다시 실
 
 const SECRET = 'rescore-test-secret-0123456789';
 const U1 = '11111111-1111-4111-8111-111111111111', U2 = '22222222-2222-4222-8222-222222222222';
+const U3 = '33333333-3333-4333-8333-333333333333', U4 = '44444444-4444-4444-8444-444444444444';
 const sqlFile = f => fs.readFileSync(path.join(ROOT, 'supabase', f), 'utf8');
 // PGlite에 없는 확장: create extension 줄만 빼고 같은 이름의 대역을 먼저 만든다
 const hooksSql = () => sqlFile('migrations/2026-12-23-rescore-hooks.sql').replace(/^create extension if not exists (pg_net|pg_cron);$/gm, '-- (시험) $&');
@@ -107,6 +108,7 @@ describe('rescore DB 통합(PGlite)', { skip }, () => {
     await db.exec(STUBS);
     await db.exec(sqlFile('schema.sql'));
     await db.exec(sqlFile('migrations/2026-12-23-rule-v2.sql'));
+    await db.exec(sqlFile('migrations/2026-12-23-pb-mark.sql')); // 순위표 PB 표식(profiles.pb_at·leaderboard.pb_week)
     await db.exec(hooksSql());
     await db.exec(hooksSql()); // 다시 실행해도 안전해야 한다(트리거·일정 중복 없음)
     await db.exec(`insert into auth.users values ('${U1}'), ('${U2}'); insert into public.profiles (id, nickname) values ('${U1}', '일번');`);
@@ -293,6 +295,62 @@ describe('rescore DB 통합(PGlite)', { skip }, () => {
     assert.equal(r.status, 500);
     const text = JSON.stringify(r.body);
     assert.ok(!text.includes('Sup3r-S3cret') && !text.includes('postgres://') && !text.includes(SECRET), text);
+  });
+
+  test('pb-mark SQL: 다시 실행해도 안전하고, leaderboard 반환열 끝에 pb_week, 클라이언트는 pb_at을 쓸 수 없다', async () => {
+    await db.exec(sqlFile('migrations/2026-12-23-pb-mark.sql')); // 두 번째 실행
+    const cols = await q(`select column_name from information_schema.columns where table_schema = 'public' and table_name = 'profiles' and column_name = 'pb_at'`);
+    assert.equal(cols.length, 1);
+    const res = await db.query('select * from public.leaderboard($1::date)', [PU.weekStart(Date.now())]);
+    assert.equal(res.fields[res.fields.length - 1].name, 'pb_week');
+    assert.deepEqual(res.fields.map(f => f.name), ['uid', 'nickname', 'rank_label', 'hobong', 'badge', 'xp', 'reached_at', 'is_me', 'pb_week']);
+    await db.exec('set role authenticated');
+    try {
+      await assert.rejects(db.query('update public.profiles set pb_at = now() where id = $1', [U1]), /permission denied/);
+      await assert.rejects(db.query(`insert into public.profiles (id, nickname, pb_at) values ($1, 'x', now())`, [U2]), /permission denied/);
+    } finally { await db.exec('reset role'); }
+  });
+
+  test('PB 표식: rescore가 pb_at(기준선 제외 마지막 PB)을 쓰고 pb_week는 그 주 안일 때만 true, pb_at 쓰기는 웹훅을 다시 부르지 않는다', async () => {
+    await db.exec(`insert into auth.users values ('${U3}'); insert into public.profiles (id, nickname) values ('${U3}', '삼번');`);
+    const wk = PU.weekStart(Date.now());
+    // 이번 주: 기준선 12 → 같은 날 PB 13 (postgres 연결이라 시각 검사는 건너뜀)
+    const t0 = iso(today, 0, 1), t1 = iso(today, 0, 2);
+    await insertSets([[sid(), U3, t0, 'test', 12, 1.5, 1.5], [sid(), U3, t1, 'test', 13, 1.5, 1.5]]);
+    const before = await calls();
+    const r = await call({ user_id: U3 });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(await calls(), before, 'xp·pb_at 쓰기가 웹훅을 다시 부르면 무한 반복');
+    const [p] = await q('select extract(epoch from pb_at) * 1000 as ms from public.profiles where id = $1', [U3]);
+    assert.equal(Math.round(Number(p.ms)), Date.parse(t1)); // 기준선(t0)이 아니라 PB 세트(t1)
+    const lb = await q('select uid::text as uid, pb_week from public.leaderboard($1::date) order by uid', [wk]);
+    assert.equal(lb.find(x => x.uid === U3).pb_week, true);
+    assert.equal(lb.find(x => x.uid === U1).pb_week, false); // U1은 기준선 뒤 같은 개수뿐 → pb_at 없음
+    // 같은 입력으로 다시 부르면 프로필 쓰기 0
+    const again = await call({ user_id: U3 });
+    assert.equal(again.body.updatedProfiles, 0); assert.equal(again.body.updatedSets, 0);
+    // 지난 주를 보면(열린 주) 마지막 PB가 이번 주라 false
+    const prev = await q('select pb_week from public.leaderboard($1::date) where uid = $2', [PU.addDays(wk, -7), U3]);
+    assert.ok(prev.length === 0 || prev[0].pb_week === false);
+    // 마지막 PB가 낡은 날짜가 되면(이번 주 밖) false
+    await db.query(`update public.profiles set pb_at = now() - interval '30 days' where id = $1`, [U3]);
+    const old = await q('select pb_week from public.leaderboard($1::date) where uid = $2', [wk, U3]);
+    assert.equal(old[0].pb_week, false);
+    await call({ user_id: U3 }); // rescore가 다시 제자리로(바뀐 것만 쓰기)
+    const [back] = await q('select extract(epoch from pb_at) * 1000 as ms from public.profiles where id = $1', [U3]);
+    assert.equal(Math.round(Number(back.ms)), Date.parse(t1));
+  });
+
+  test('닫힌 주 스냅샷은 pb_week를 false로 준다(과거 주의 PB 표식은 보이지 않음)', async () => {
+    await db.exec(`insert into auth.users values ('${U4}'); insert into public.profiles (id, nickname) values ('${U4}', '사번');`);
+    await insertSets([[sid(), U4, iso('2026-12-07', 12, 0), 'test', 12, 1.5, 1.5], [sid(), U4, iso('2026-12-08', 12, 0), 'test', 13, 1.5, 1.5]]);
+    const r = await call({ user_id: U4 });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    const [p] = await q('select pb_at is not null as has from public.profiles where id = $1', [U4]);
+    assert.equal(p.has, true);
+    const lb = await q('select uid::text as uid, pb_week from public.leaderboard($1::date)', ['2026-12-07']);
+    assert.ok(lb.some(x => x.uid === U4));
+    assert.ok(lb.every(x => x.pb_week === false));
   });
 
   test('CommonJS로 읽혀도(game.js가 전역 대신 default) 같은 결과', async () => {

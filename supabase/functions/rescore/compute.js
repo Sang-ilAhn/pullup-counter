@@ -32,7 +32,7 @@ function toHist(r) {
 const toSick = r => ({ start: r.start_day, end: r.end_day == null ? null : r.end_day });
 
 /* input: { sets, leaves: [날짜], sick: [{start_day,end_day}], holidays: [날짜], supply: {날짜: 값}, now: ms }
- * 반환: { needSupplyDays, complete, xpById, xpTotal, pending, hobong, badge, rankLabel, unlocked }
+ * 반환: { needSupplyDays, complete, xpById, xpTotal, pending, hobong, badge, rankLabel, unlocked, pbAt(ms 또는 null) }
  * complete가 false이면 값을 모르는 날의 세트는 보급 0으로 계산된 값이다(지어내지 않는다). */
 function compute(PU, input) {
   const hist = (input.sets || []).map(toHist);
@@ -46,13 +46,16 @@ function compute(PU, input) {
   const now = input.now == null ? Date.now() : input.now;
   const xpById = {};
   sc.rows.forEach(r => { xpById[r.h.id] = r.xp; });
+  // 마지막 PB 세트 시각(순위표 PB 표식용): 그 신분 최고를 넘은 측정 중 기준선(첫 측정, prevBest 0)은 뺀다
+  let pbAt = null;
+  sc.rows.forEach(r => { if (r.targetHit && r.prevBest > 0 && (pbAt == null || r.h.at > pbAt)) pbAt = r.h.at; });
   return {
     needSupplyDays, complete: needSupplyDays.length === 0,
     xpById, xpTotal: sc.xpTotal, pending: sc.pending,
     hobong: PU.hobongOf(sc, leaves, now, opts).hobong,
     badge: PU.badgeOf(sc, leaves, now, opts).label,
     rankLabel: PU.statusOf(sc).label,
-    unlocked: sc.unlocked
+    unlocked: sc.unlocked, pbAt
   };
 }
 
@@ -67,7 +70,8 @@ function supplyDaysToFetch(needSupplyDays, today) {
 }
 
 /* 쓰기 계획: 서버에 있는 값과 다른 것만. 다 같으면 { sets: [], profile: null } — 그러면 아무것도 쓰지 않아 다음 웹훅이 생기지 않는다.
- * dbSets: [{id, xp}], profile: {hobong, badge, rank_label, unlocked} 또는 null(프로필 없음 → 쓰지 않음) */
+ * dbSets: [{id, xp}], profile: {hobong, badge, rank_label, unlocked, pb_at} 또는 null(프로필 없음 → 쓰지 않음).
+ * pb_at은 시각(ms 숫자·ISO·Date 어느 것이든)으로 비교하고, 쓸 때는 ISO 문자열(없으면 null)로 쓴다 */
 function writePlan(result, dbSets, profile) {
   const sets = [];
   (dbSets || []).forEach(s => {
@@ -81,6 +85,8 @@ function writePlan(result, dbSets, profile) {
       const cur = profile[k] == null ? null : (k === 'hobong' || k === 'unlocked' ? Number(profile[k]) : profile[k]);
       if (cur !== want[k]) (prof || (prof = {}))[k] = want[k];
     }
+    const wantAt = result.pbAt == null ? null : result.pbAt, curAt = profile.pb_at == null ? null : toMs(profile.pb_at);
+    if (curAt !== wantAt) (prof || (prof = {})).pb_at = wantAt == null ? null : new Date(wantAt).toISOString();
   }
   return { sets, profile: prof };
 }

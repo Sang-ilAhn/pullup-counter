@@ -40,6 +40,7 @@ for (const file of fs.readdirSync(dir).filter(f => f.endsWith('.json')).sort()) 
     assert.equal(s2.xpTotal, v.expect.xpTotal);
     if (v.expect.hobong !== undefined) assert.equal(s2.hobong, v.expect.hobong);
     if (v.expect.badge !== undefined) assert.equal(s2.badge, v.expect.badge);
+    if ('pbAt' in v.expect) assert.equal(s2.pbAt, v.expect.pbAt); // 마지막 PB 세트 시각(기준선 제외, 없으면 null)
     Object.values(s2.xpById).forEach(x => assert.ok(Number.isInteger(x) && x >= 0 && x <= PU.XP_CAP));
 
     // 화면 계산(같은 game.js, 같은 인자)과 프로필 값이 같다
@@ -96,6 +97,28 @@ test('rescore: DB 행을 화면 기록과 같은 모양으로 바꾼다(sync.js 
 test('rescore: 부상 휴가 행(start_day·end_day)을 game.js 형식({start,end})으로 바꾼다', () => {
   assert.deepEqual(RC.toSick({ start_day: '2027-01-04', end_day: null }), { start: '2027-01-04', end: null });
   assert.deepEqual(RC.toSick({ start_day: '2027-01-04', end_day: '2027-01-08' }), { start: '2027-01-04', end: '2027-01-08' });
+});
+
+/* ── PB 표식(profiles.pb_at): 기준선을 뺀 PB 세트 중 마지막 ── */
+test('rescore: pbAt은 기준선(첫 측정)을 뺀 PB 세트 중 마지막 시각, 신분마다 첫 측정은 기준선', () => {
+  const day = d => Date.parse(d + 'T03:00:00Z'); // KST 12:00
+  const set = (id, d, n, extra) => Object.assign({ id, at: new Date(day(d)).toISOString(), mode: 'test', n, up: '1.5', down: '1.5', challenge: false, challenge_ok: false, target: null }, extra);
+  const run = sets => RC.compute(PU, { sets, leaves: [], sick: [], holidays: [], supply: { '2027-01-04': 10, '2027-01-05': 10, '2027-01-06': 10, '2027-01-07': 10 }, now: day('2027-01-08') });
+  assert.equal(run([set('a', '2027-01-04', 12)]).pbAt, null);                                              // 첫 측정만 = 기준선
+  assert.equal(run([set('a', '2027-01-04', 12), set('b', '2027-01-05', 12)]).pbAt, null);                  // 같은 개수는 PB가 아님
+  assert.equal(run([set('a', '2027-01-04', 12), set('b', '2027-01-05', 13)]).pbAt, day('2027-01-05'));
+  assert.equal(run([set('a', '2027-01-04', 12), set('b', '2027-01-05', 13), set('c', '2027-01-06', 11)]).pbAt, day('2027-01-05')); // 낮은 세트는 영향 없음
+  assert.equal(run([set('a', '2027-01-04', 12), set('b', '2027-01-05', 13), set('c', '2027-01-07', 14)]).pbAt, day('2027-01-07')); // 마지막 PB
+  assert.equal(run([set('a', '2027-01-04', 0), set('b', '2027-01-05', 12)]).pbAt, null);                   // 0개 뒤 첫 12개도 기준선
+  assert.equal(run([set('a', '2027-01-04', 12, { mode: 'train' }), set('b', '2027-01-05', 13, { mode: 'train' })]).pbAt, null); // 훈련은 PB가 아님
+  assert.equal(run([]).pbAt, null);
+});
+test('쓰기 계획: pb_at은 시각으로 비교하고 ISO로 쓴다(같으면 쓰지 않음, 없어지면 null)', () => {
+  const res = { xpById: {}, hobong: 1, badge: '-', rankLabel: '상병', unlocked: 1, pbAt: Date.parse('2027-01-05T03:00:00Z') };
+  const same = { hobong: 1, badge: '-', rank_label: '상병', unlocked: 1 };
+  assert.deepEqual(RC.writePlan(res, [], same).profile, { pb_at: '2027-01-05T03:00:00.000Z' });
+  for (const cur of [new Date('2027-01-05T03:00:00Z'), '2027-01-05T03:00:00+00:00', res.pbAt]) assert.equal(RC.writePlan(res, [], Object.assign({}, same, { pb_at: cur })).profile, null);
+  assert.deepEqual(RC.writePlan(Object.assign({}, res, { pbAt: null }), [], Object.assign({}, same, { pb_at: res.pbAt })).profile, { pb_at: null });
 });
 
 /* ── 웹훅 반복 방지(필수): 같은 입력으로 두 번 계산하면 두 번째는 쓸 것이 없다 ── */

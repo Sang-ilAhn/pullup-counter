@@ -68,7 +68,7 @@ test('옛 요약(연속 칸)·details 설정·도움말은 없다', () => {
 const PU = require('../game.js');
 const emblemSrc = html.slice(html.indexOf('let svgSeq = 0;'), html.indexOf('// 서버가 계산한 값(profiles.hobong'));
 const escSrc = html.slice(html.indexOf('const esc = s =>'), html.indexOf('\n', html.indexOf('const esc = s =>')));
-const E = new Function('PU', escSrc + '\n' + emblemSrc + '\nreturn { emblemSvg, plateSvg, rankMark, esc };')(PU);
+const E = new Function('PU', escSrc + '\n' + emblemSrc + '\nreturn { emblemSvg, plateSvg, rankMark, esc, pbMarkSvg };')(PU);
 
 test('엠블럼: 출석 6종과 각인판 4단계 색', () => {
   for (const l of ['-', '동', '은', '금', '개근', '휴가']) assert.match(E.emblemSvg(l, 44), /<svg /, l);
@@ -101,6 +101,24 @@ test('엠블럼·각인판: 서버 값은 이스케이프하고 기본 키·이�
   assert.doesNotMatch(E.emblemSvg('"><img src=x onerror=alert(1)>', 40), /<img/);
   assert.match(E.emblemSvg('toString', 40), /stroke-dasharray/); // 객체 기본 키는 「없음」 모양
   assert.match(E.plateSvg('x<b>', 30), />1</); assert.doesNotMatch(E.plateSvg('x<b>', 30), /<b>/);
+});
+
+test('PB 마크: 금빛 「PB」 엠블럼 SVG, id는 호출마다 고유', () => {
+  const a = E.pbMarkSvg(110), b = E.pbMarkSvg(20);
+  assert.match(a, />PB</); assert.match(a, /aria-label="최고 기록 경신"/); assert.match(a, /#fff3b0/); // 금 엠블럼 색
+  const ids2 = [...(a + b).matchAll(/\sid="([^"]+)"/g)].map(m => m[1]);
+  assert.equal(new Set(ids2).size, ids2.length);
+});
+
+test('PB 축하·오늘 카드·순위 표식: 문구와 뼈대', () => {
+  assert.match(html, /'최고 기록 경신!'/);
+  assert.match(html, /\$\{pb\.from\} → \$\{pb\.to\}개\$\{pb\.xp > 0 \? ` · \+\$\{pb\.xp\} XP` : ''\}/); // 「12 → 13개 · +10 XP」, 지급분 0이면 XP 생략
+  assert.match(html, /최고 기록 경신! \$\{pbText\(pb\)\}/); // 진급 축하에 PB 줄을 합친다
+  assert.ok(ids.has('cBrag')); assert.match(html, /\$\('brag'\)\.onclick\(\)/);
+  assert.match(html, /prefers-reduced-motion:reduce\)\{\.cbox i\.pb\{animation:none;box-shadow:none\}\.cbox i\.pb::before\{display:none\}\}/);
+  assert.match(html, /row\.targetHit && row\.prevBest > 0/); // 기준선(첫 측정) 제외
+  assert.match(html, /오늘 PB \$\{pbRow\.h\.n\}개/);
+  assert.match(html, /r\.pb_week \? '<span class="pbtag" role="img" aria-label="이번 주 최고 기록 경신">PB<\/span>'/);
 });
 
 test('판 표시: game.js·sync.js를 같은 상수(PU_BUILD)로 불러오고 섞이면 한 번만 다시 불러온다', () => {
