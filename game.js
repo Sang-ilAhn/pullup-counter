@@ -77,7 +77,7 @@ const RULE_V2 = Object.freeze({
   recentDays: 28, recentBonus: 30, recentEvery: 28, // 4주 최고 경신: 최근 28일 측정 최고를 넘으면(평생 최고 이하) 30 적립, 28일에 1번
   measureWeekCap: 30,      // 측정 보너스 지급은 사람 단위 한 주 30까지(모든 신분 합)
   payWithin: 2,            // 지급은 n ≥ 그 신분 최고 − 2인 측정 세트에서만
-  chal: 10, chalTempo: 0.5,// 박자 도전: 현재 신분 박자 +0.5초 이상, 목표 = 현재 계급 문턱(다시 계산), 주 1회 +10
+  chal: 10, chalTempo: 0.5,// 박자 도전: 내려오기를 현재 신분보다 0.5초 이상 늦춤(올라가기는 같거나 느리게), 목표 = 현재 계급 문턱(다시 계산), 주 1회 +10
   hobongXp: 300,           // 300 XP = 1호봉
   flagRise: 5, flagDays: 28, // 「확인 권장」: 28일 전 기준보다 5개 이상 오른 경신, 또는 첫 측정이 그 신분 마지막 계급 문턱 이상
   officerHobong: 20,       // 장교 해금 = 원사 AND (그 세트 시각의) 근속 20호봉, 한 번 열리면 영구 — 장교는 아직 잠김
@@ -97,10 +97,11 @@ function sickDays(sick, hol) {
   });
   return out;
 }
-// 박자 도전 성공 판정은 여기 한 곳에서만 한다(서버 판정식): 박자가 현재 신분 박자 +0.5초 이상, 개수 ≥ 그 시각 현재 계급 문턱. 저장된 target·challengeOk는 보지 않는다
+// 박자 도전 성공 판정은 여기 한 곳에서만 한다(서버 판정식): 올라가기 ≥ 현재 신분 올라가기, 내려오기 ≥ 현재 신분 내려오기 +0.5초, 개수 ≥ 그 시각 현재 계급 문턱. 저장된 target·challengeOk는 보지 않는다
+// 참조 구현(rules_final.js)은 올라가기도 +0.5초를 요구하지만, 기존 앱·12-21 설계 3.4절과 같이 내려오기만 +0.5초로 정했다(2026-12-23 결정) — 참조 구현과 다른 점은 이것뿐이다
 function chalCheck(h, best, unlockedN) {
   const st = statusOf({ best, unlocked: unlockedN }), cs = STATUSES[st.si < 0 ? 0 : st.si], goal = st.si < 0 ? 3 : STATUSES[st.si].ranks[st.ri][0];
-  const tempo = h.up >= cs.up + RULE_V2.chalTempo && h.down >= cs.down + RULE_V2.chalTempo && (h.hold || 0) >= cs.hold;
+  const tempo = h.up >= cs.up && h.down >= cs.down + RULE_V2.chalTempo && (h.hold || 0) >= cs.hold;
   return { ok: tempo && h.n >= goal, tempo, goal };
 }
 /* opts: supplyOf(day) — 서버가 정한 평일 보급 값(모르면 undefined → 그 세트 lotx 0, row.supplyPending)
@@ -239,7 +240,7 @@ function nearMiss(sc, row) {
   if (!isTest(h)) return '경험치는 5개면 다 차요';
   if (h.challenge) {
     if (row.chalOk) return `박자 도전 성공 (목표 ${row.goal}개)`;
-    if (!row.chalTempo) return '박자 도전은 올라가기·내려오기를 모두 0.5초 늦춰야 해요';
+    if (!row.chalTempo) return '박자 도전은 내려오기를 0.5초 늦춰야 해요';
     return `${h.n}개째에서 놓침, ${row.goal - h.n}개 차이`;
   }
   if (row.si < 0) return '박자가 1.5초보다 빨라 계급에는 넣지 않았어요';

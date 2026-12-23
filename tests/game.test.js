@@ -109,13 +109,15 @@ test('박자 도전: 서버가 박자와 목표를 다시 판정한다(자기 �
   const base = V('2027-01-04', 12, 'test');
   const chx = c => PU.scoreHistory([base, c], SUP10).rows[1].chx;
   assert.equal(chx(V('2027-01-05', 1, 'test', { challenge: true, target: 1, up: 0.5, down: 0.5 })), 0); // 빠른 박자
-  assert.equal(chx(V('2027-01-05', 12, 'test', { challenge: true, target: 12, up: 2, down: 2 })), 10);    // 상병 문턱 12개, 2.0/2.0초
-  assert.equal(chx(V('2027-01-05', 11, 'test', { challenge: true, target: 3, up: 2, down: 2 })), 0);      // 저장 목표 3은 무시, 문턱 12개
-  assert.equal(chx(V('2027-01-05', 12, 'test', { challenge: true, target: 12, up: 1.5, down: 2 })), 0);   // 올라가기도 0.5초 늦춰야 함
+  assert.equal(chx(V('2027-01-05', 12, 'test', { challenge: true, target: 12, up: 1.5, down: 2 })), 10);  // 상병 문턱 12개, 1.5/2.0초(내려오기만 +0.5초)
+  assert.equal(chx(V('2027-01-05', 12, 'test', { challenge: true, target: 12, up: 2, down: 2 })), 10);    // 올라가기를 더 늦춰도 됨
+  assert.equal(chx(V('2027-01-05', 12, 'test', { challenge: true, target: 12, up: 1.5, down: 1.5 })), 0); // 병 박자 그대로
+  assert.equal(chx(V('2027-01-05', 12, 'test', { challenge: true, target: 12, up: 2, down: 1.5 })), 0);   // 내려오기를 안 늦춤
+  assert.equal(chx(V('2027-01-05', 11, 'test', { challenge: true, target: 3, up: 1.5, down: 2 })), 0);    // 저장 목표 3은 무시, 문턱 12개
 });
 
 test('박자 도전: 주 1회만 보너스, 최고 기록에는 안 들어감', () => {
-  const c = d => V(d, 12, 'test', { challenge: true, up: 2, down: 2 });
+  const c = d => V(d, 12, 'test', { challenge: true, up: 1.5, down: 2 });
   const rows = PU.scoreHistory([V('2027-01-04', 12, 'test'), c('2027-01-05'), c('2027-01-06'), c('2027-01-11')], SUP10).rows;
   assert.deepEqual(rows.slice(1).map(r => r.chx), [10, 0, 10]); // 같은 주 둘째는 0, 다음 주는 다시
   assert.equal(PU.scoreHistory([c('2027-01-05')], SUP10).best[0], 0);
@@ -275,7 +277,7 @@ test('scoreHistory: 빠른 박자는 계급 없음·적립 없음', () => {
 });
 
 test('scoreHistory: 박자 도전 성공 +10, 최고 기록에는 안 들어감', () => {
-  const sc = PU.scoreHistory([T(21, 9, { n: 9, up: 2, down: 2, challenge: true, target: 9, challengeOk: true })]);
+  const sc = PU.scoreHistory([T(21, 9, { n: 9, down: 2, challenge: true, target: 9, challengeOk: true })]);
   assert.equal(sc.rows[0].chx, 10);
   assert.equal(sc.rows[0].xp, 5 + 10);
   assert.equal(sc.best[0], 0);
@@ -408,11 +410,11 @@ test('nearMiss: 병장 달성 → 부사관 박자 열림', () => {
   assert.equal(last([T(21, 9, { n: 15 })]), '부사관 박자(1.5/3초)가 열렸어요');
 });
 test('nearMiss: 도전 실패(문턱 개수 모자람)', () => {
-  assert.equal(last([T(21, 9, { n: 12 }), T(22, 9, { n: 9, up: 2, down: 2, challenge: true, target: 9, challengeOk: false })]), '9개째에서 놓침, 3개 차이');
+  assert.equal(last([T(21, 9, { n: 12 }), T(22, 9, { n: 9, down: 2, challenge: true, target: 9, challengeOk: false })]), '9개째에서 놓침, 3개 차이');
 });
 test('nearMiss: 도전 박자 부족, 도전 성공', () => {
-  assert.equal(last([T(21, 9, { n: 12, down: 2, challenge: true })]), '박자 도전은 올라가기·내려오기를 모두 0.5초 늦춰야 해요');
-  assert.equal(last([T(21, 9, { n: 5, up: 2, down: 2, challenge: true })]), '박자 도전 성공 (목표 3개)');
+  assert.equal(last([T(21, 9, { n: 12, up: 2, challenge: true })]), '박자 도전은 내려오기를 0.5초 늦춰야 해요');
+  assert.equal(last([T(21, 9, { n: 5, down: 2, challenge: true })]), '박자 도전 성공 (목표 3개)');
 });
 test('nearMiss: 하루 한도', () => {
   assert.equal(last([1, 2, 3, 4].map(h => T(21, h, { n: 5, mode: 'train' }))), '오늘 경험치는 3세트까지예요. 내일 다시');
@@ -459,7 +461,7 @@ test('nearMiss: 이미 열린 박자는 다시 열렸다고 하지 않는다', (
 });
 
 test('도전 판정: target이 없어도 서버 판정식으로 판정하고 문구에 NaN 없음', () => {
-  const sc = PU.scoreHistory([T(21, 9, { n: 9, up: 2, down: 2, challenge: true })]);
+  const sc = PU.scoreHistory([T(21, 9, { n: 9, down: 2, challenge: true })]);
   assert.equal(sc.rows[0].xp, 5 + 10);
   const msg = PU.nearMiss(sc, sc.rows[0]);
   assert.equal(msg, '박자 도전 성공 (목표 3개)');
@@ -467,7 +469,7 @@ test('도전 판정: target이 없어도 서버 판정식으로 판정하고 문
 });
 
 test('도전 판정: 저장된 target·challengeOk는 무시하고 그 시각 계급 문턱으로 판정', () => {
-  const sc = PU.scoreHistory([T(21, 9, { n: 12 }), T(22, 9, { n: 7, up: 2, down: 2, challenge: true, target: 3, challengeOk: true })]);
+  const sc = PU.scoreHistory([T(21, 9, { n: 12 }), T(22, 9, { n: 7, down: 2, challenge: true, target: 3, challengeOk: true })]);
   assert.equal(sc.rows[1].chx, 0);
   assert.equal(sc.rows[1].xp, 5);
   assert.equal(PU.nearMiss(sc, sc.rows[1]), '7개째에서 놓침, 5개 차이');
