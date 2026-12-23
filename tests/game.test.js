@@ -89,47 +89,201 @@ test('beatStatus: 박자로 신분 판정, 잠긴 신분과 장교는 제외', (
 
 const T = (d, h, extra) => Object.assign({ at: PU.kts('2026-12-' + String(d).padStart(2, '0'), h, 0), up: 1.5, down: 1.5, mode: 'test' }, extra);
 
-test('scoreHistory: 측정은 개수×계수, 최고+1이면 +10', () => {
-  const sc = PU.scoreHistory([T(21, 9, { n: 10 }), T(22, 9, { n: 10 }), T(23, 9, { n: 11 })]);
-  assert.deepEqual(sc.rows.map(r => r.xp), [20, 10, 21]);
-  assert.equal(sc.xpTotal, 51);
-  assert.equal(sc.best[0], 11);
+// RULE_V2 시험용: 2027년 날짜 키로 세트를 만든다(같은 날 안에서는 만든 순서가 시간순). 보급 값은 서버가 주므로 시험이 고정 함수로 넣는다
+let vseq = 0;
+const V = (day, n, mode = 'train', o = {}) => {
+  const { hh = 12, mm = 0, ...rest } = o; vseq++;
+  return Object.assign({ id: 'v' + String(vseq).padStart(5, '0'), at: PU.kts(day, hh, mm) + vseq * 1000, n, up: 1.5, down: 1.5, mode }, rest);
+};
+const SUP10 = { supplyOf: () => 10 };
+
+test('RULE_V2 상수: 설계 값', () => {
+  const R = PU.RULE_V2;
+  assert.equal(R.dailySets, 3); assert.equal(R.weekDays, 5); assert.equal(R.setRepsMax, 5); assert.equal(R.supplyNeed, 6);
+  assert.equal(R.measureWeekCap, 30); assert.equal(R.payWithin, 2); assert.equal(R.hobongXp, 300);
+  assert.equal(PU.XP_CAP, 60); assert.equal(PU.DAILY_CAP, 3); assert.equal(PU.HOBONG_XP, 300);
 });
 
-test('scoreHistory: 하루 3세트까지만 경험치, 훈련은 절반', () => {
-  const sc = PU.scoreHistory([1, 2, 3, 4].map(h => T(21, h, { n: 10, mode: 'train' })));
-  assert.deepEqual(sc.rows.map(r => r.xp), [5, 5, 5, 0]);
+/* 참조 시험(docs/research/2026-12-23-xp-economy/tests.js)의 사례 */
+test('박자 도전: 서버가 박자와 목표를 다시 판정한다(자기 신고 무시)', () => {
+  const base = V('2027-01-04', 12, 'test');
+  const chx = c => PU.scoreHistory([base, c], SUP10).rows[1].chx;
+  assert.equal(chx(V('2027-01-05', 1, 'test', { challenge: true, target: 1, up: 0.5, down: 0.5 })), 0); // 빠른 박자
+  assert.equal(chx(V('2027-01-05', 12, 'test', { challenge: true, target: 12, up: 2, down: 2 })), 10);    // 상병 문턱 12개, 2.0/2.0초
+  assert.equal(chx(V('2027-01-05', 11, 'test', { challenge: true, target: 3, up: 2, down: 2 })), 0);      // 저장 목표 3은 무시, 문턱 12개
+  assert.equal(chx(V('2027-01-05', 12, 'test', { challenge: true, target: 12, up: 1.5, down: 2 })), 0);   // 올라가기도 0.5초 늦춰야 함
+});
+
+test('박자 도전: 주 1회만 보너스, 최고 기록에는 안 들어감', () => {
+  const c = d => V(d, 12, 'test', { challenge: true, up: 2, down: 2 });
+  const rows = PU.scoreHistory([V('2027-01-04', 12, 'test'), c('2027-01-05'), c('2027-01-06'), c('2027-01-11')], SUP10).rows;
+  assert.deepEqual(rows.slice(1).map(r => r.chx), [10, 0, 10]); // 같은 주 둘째는 0, 다음 주는 다시
+  assert.equal(PU.scoreHistory([c('2027-01-05')], SUP10).best[0], 0);
+});
+
+test('측정 보너스 지급은 사람 단위 한 주 30까지(부사관 10 + 병 16)', () => {
+  const sc = PU.scoreHistory([V('2027-01-04', 15, 'test'), V('2027-01-11', 10, 'test', { down: 3 }), V('2027-01-12', 16, 'test')], SUP10);
+  assert.deepEqual(sc.rows.filter(r => r.wk === '2027-01-11').map(r => r.pbx), [30, 0]);
+});
+
+test('4번째 세트는 0 XP지만 최고 기록은 적립되고 다음 날 지급된다', () => {
+  const sc = PU.scoreHistory([V('2027-01-04', 5), V('2027-01-04', 5), V('2027-01-04', 5), V('2027-01-04', 12, 'test'), V('2027-01-05', 10, 'test')], SUP10);
+  assert.equal(sc.rows[3].xp, 0);
+  assert.equal(sc.rows[3].capped, true);
+  assert.equal(sc.rows[3].gain, 120);
+  assert.equal(sc.rows[4].pbx, 30); // 최고(12) − 2 = 10 이상이라 지급
+});
+
+test('한 주 7일 운동: 6·7번째 날은 0 XP', () => {
+  const hist = []; let d = '2027-01-04';
+  for (let i = 0; i < 7; i++, d = PU.addDays(d, 1)) hist.push(V(d, 8));
+  const sc = PU.scoreHistory(hist, SUP10);
+  assert.deepEqual(sc.rows.map(r => r.xp), [15, 15, 15, 15, 15, 0, 0]);
+  assert.equal(sc.rows[5].capped, true);
+});
+
+test('보급 문턱: 최고 1 → 1개, 최고 10 → 5개 한 세트는 못 넘고, 2·2·2는 셋째 세트에', () => {
+  const z = PU.scoreHistory([V('2027-01-04', 1, 'test'), V('2027-01-05', 1)], SUP10).rows[1];
+  assert.equal(z.lotx, 10);
+  const t5 = PU.scoreHistory([V('2027-01-04', 10, 'test'), V('2027-01-05', 5)], SUP10).rows[1];
+  assert.equal(t5.lotx, 0);
+  const t222 = PU.scoreHistory([V('2027-01-04', 10, 'test'), V('2027-01-05', 2), V('2027-01-05', 2), V('2027-01-05', 2)], SUP10).rows;
+  assert.deepEqual(t222.slice(1).map(r => r.lotx), [0, 0, 10]);
+});
+
+/* 세트 XP·적립·지급 */
+test('세트 XP: 훈련 12개도 5 XP(보급은 서버 값이 오기 전까지 보류)', () => {
+  const r = PU.scoreHistory([T(21, 9, { n: 12, mode: 'train' })]).rows[0];
+  assert.equal(r.base, 5);
+  assert.equal(r.xp, 5);
+  assert.equal(r.lotx, 0);
+  assert.equal(r.supplyPending, true);
+});
+
+test('세트 XP: 보급 값이 오면 그 값이 붙고, 문턱 아래 세트에는 안 붙는다', () => {
+  const sc = PU.scoreHistory([T(21, 9, { n: 12, mode: 'train' }), T(22, 9, { n: 4, mode: 'train' })], { supplyOf: d => (d === '2026-12-21' ? 25 : 10) });
+  assert.deepEqual(sc.rows.map(r => [r.lotx, r.xp, !!r.supplyPending]), [[25, 30, false], [0, 4, false]]);
+});
+
+test('측정 3개 = 3 XP, 경신 적립 30은 주 30까지만 지급', () => {
+  const sc = PU.scoreHistory([T(21, 9, { n: 3 }), T(22, 9, { n: 4 })]);
+  assert.equal(sc.rows[0].base, 3);
+  assert.equal(sc.rows[0].gain, 30);
+  assert.equal(sc.rows[0].pbx, 30);
+  assert.equal(sc.rows[1].pbx, 0); // 같은 주 지급 한도 소진
+  assert.equal(sc.pending, 10);    // 둘째 적립 10은 다음 주에
+});
+
+test('경신 적립은 경로와 무관: 10→13 한 번에, 10→11→12→13 네 주에 나눠도 총 130', () => {
+  const total = sc => sc.rows.reduce((a, r) => a + r.gain, 0);
+  const paid = sc => sc.rows.reduce((a, r) => a + r.pbx, 0) + sc.pending;
+  const once = PU.scoreHistory([V('2027-01-04', 10, 'test'), V('2027-01-11', 13, 'test')]);
+  const split = PU.scoreHistory([V('2027-01-04', 10, 'test'), V('2027-01-11', 11, 'test'), V('2027-01-18', 12, 'test'), V('2027-01-25', 13, 'test')]);
+  assert.equal(total(once), 130); assert.equal(total(split), 130);
+  assert.equal(paid(once), 130); assert.equal(paid(split), 130);
+});
+
+test('인정 상한: 병 측정 20개도 적립은 18개까지(180)', () => {
+  const r = PU.scoreHistory([V('2027-01-04', 20, 'test')]).rows[0];
+  assert.equal(r.gain, 180);
+});
+
+test('4주 최고 경신: 평생 15·최근 28일 12·오늘 13 → 30 적립, 28일 안에 다시 하면 0', () => {
+  const sc = PU.scoreHistory([V('2026-11-30', 15, 'test'), V('2026-12-28', 12, 'test'), V('2027-01-04', 13, 'test'), V('2027-01-11', 14, 'test')]);
+  assert.deepEqual(sc.rows.map(r => r.recent), [false, false, true, false]);
+  assert.deepEqual(sc.rows.map(r => r.gain), [150, 0, 0, 0]);
+  assert.equal(sc.best[0], 15); // 평생 최고는 그대로
+  // 적립: 150 + 30 = 180, 지급 30(11-30주) + 0(12-28: 12 < 13) + 30(01-04주) + 30(01-11주) = 90
+  assert.equal(sc.pending, 90);
+});
+
+test('확인 권장: 28일 전 기준보다 5개 이상 오른 경신, 첫 측정이 마지막 계급 문턱 이상', () => {
+  const f = hist => PU.scoreHistory(hist).rows.map(r => r.flag);
+  assert.deepEqual(f([V('2027-01-04', 10, 'test'), V('2027-02-08', 15, 'test')]), [false, true]);
+  assert.deepEqual(f([V('2027-01-04', 10, 'test'), V('2027-02-08', 14, 'test')]), [false, false]);
+  assert.deepEqual(f([V('2027-01-04', 15, 'test')]), [true]);
+  assert.equal(PU.scoreHistory([V('2027-01-04', 15, 'test')]).flags, 1);
+});
+
+test('복귀 보급: 평일 3일 이상 쉬고 온 날 최소 +15(공휴일은 쉰 날로 안 센다)', () => {
+  const hist = [V('2027-01-04', 8), V('2027-01-08', 8)];
+  assert.equal(PU.scoreHistory(hist, SUP10).rows[1].lotx, 15);
+  assert.equal(PU.scoreHistory(hist, { supplyOf: () => 25 }).rows[1].lotx, 25);
+  assert.equal(PU.scoreHistory(hist, { supplyOf: () => 10, holidays: new Set(['2027-01-05']) }).rows[1].lotx, 10);
+});
+
+test('보급: 주말은 +10 고정이라 서버 값을 묻지 않는다', () => {
+  const asked = [];
+  const sc = PU.scoreHistory([V('2027-01-09', 8)], { supplyOf: d => { asked.push(d); return 25; } });
+  assert.equal(sc.rows[0].lotx, 10);
+  assert.deepEqual(asked, []);
+});
+
+test('collectSupplyDays: 보급 문턱을 넘은 평일 목록을 모은다(서버에 물을 날짜)', () => {
+  const sc = PU.scoreHistory([V('2027-01-04', 8), V('2027-01-05', 3), V('2027-01-06', 3), V('2027-01-06', 3), V('2027-01-09', 8)], { collectSupplyDays: true });
+  assert.deepEqual(sc.supplyDays, ['2027-01-04', '2027-01-06']); // 주말(01-09)은 제외
+  assert.equal(PU.scoreHistory([V('2027-01-04', 8)]).supplyDays, undefined);
+});
+
+test('부상 휴가: 기간의 세트는 XP 0, 기록·최고에는 들어간다', () => {
+  const sc = PU.scoreHistory([V('2027-01-05', 10, 'test'), V('2027-03-01', 10, 'test')], Object.assign({ sick: [{ start: '2027-01-05', end: null }] }, SUP10));
+  assert.equal(sc.rows[0].sick, true);
+  assert.equal(sc.rows[0].xp, 0);
+  assert.equal(sc.best[0], 10);
+  assert.equal(sc.rows[0].gain, 100); // 적립은 쌓인다
+  assert.equal(sc.rows[1].sick, false);
+  assert.equal(sc.rows[1].pbx, 30);   // 휴가가 끝난 뒤 첫 측정에서 지급
+});
+
+test('sickDays: 평일 30일(공휴일 제외)까지, 끝나는 날이 있으면 그날까지', () => {
+  const d = PU.sickDays([{ start: '2027-01-04', end: null }]);
+  assert.equal(d.has('2027-01-04'), true);
+  assert.equal(d.has('2027-01-09'), true);   // 중간의 주말은 포함
+  assert.equal(d.has('2027-02-12'), true);   // 30번째 평일
+  assert.equal(d.has('2027-02-15'), false);  // 31번째부터는 다시 센다
+  assert.equal(PU.sickDays([{ start: '2027-01-04', end: '2027-01-06' }]).size, 3);
+  assert.equal(PU.sickDays([{ start: '2027-01-06', end: '2027-01-04' }]).size, 0);
+  assert.equal(PU.sickDays([{ start: '2027-01-04', end: null }], new Set(['2027-01-05'])).has('2027-02-15'), true); // 공휴일은 30일에 안 센다
+});
+
+test('scoreHistory: 하루 3세트까지만 경험치, 훈련도 개수만큼(5개까지)', () => {
+  const sc = PU.scoreHistory([1, 2, 3, 4].map(h => T(21, h, { n: 10, mode: 'train' })), SUP10);
+  assert.deepEqual(sc.rows.map(r => r.xp), [15, 5, 5, 0]); // 첫 세트에 보급 10
   assert.equal(sc.rows[3].capped, true);
 });
 
-test('scoreHistory: 병장 뒤 부사관 박자는 계수 1.5', () => {
-  const sc = PU.scoreHistory([T(21, 9, { n: 15 }), T(22, 9, { n: 5, down: 3 })]);
+test('scoreHistory: 병장 뒤 부사관 박자는 계수 없이 같은 XP, 새 신분 최고로 적립', () => {
+  const sc = PU.scoreHistory([T(21, 9, { n: 15 }), T(28, 9, { n: 5, down: 3 })], SUP10);
   assert.equal(sc.rows[1].si, 1);
-  assert.equal(sc.rows[1].xp, 7 + 10);
+  assert.equal(sc.rows[1].base, 5);
+  assert.equal(sc.rows[1].gain, 50);
+  assert.equal(sc.rows[1].xp, 35);
   assert.equal(sc.unlocked, 2);
 });
 
 test('scoreHistory: 해금 전 부사관 박자는 병으로', () => {
   const sc = PU.scoreHistory([T(21, 9, { n: 9, down: 3 })]);
   assert.equal(sc.rows[0].si, 0);
-  assert.equal(sc.rows[0].xp, 9 + 10);
+  assert.equal(sc.rows[0].xp, 5 + 30);
 });
 
-test('scoreHistory: 빠른 박자는 계급 없음·목표 없음', () => {
+test('scoreHistory: 빠른 박자는 계급 없음·적립 없음', () => {
   const sc = PU.scoreHistory([T(21, 9, { n: 8, up: 1, down: 1 })]);
   assert.equal(sc.rows[0].si, -1);
-  assert.equal(sc.rows[0].xp, 8);
+  assert.equal(sc.rows[0].gain, 0);
+  assert.equal(sc.rows[0].xp, 5);
 });
 
-test('scoreHistory: 박자 도전 성공 +5, 최고 기록에는 안 들어감', () => {
-  const sc = PU.scoreHistory([T(21, 9, { n: 9, down: 2, challenge: true, target: 9, challengeOk: true })]);
-  assert.equal(sc.rows[0].xp, 9 + 5);
+test('scoreHistory: 박자 도전 성공 +10, 최고 기록에는 안 들어감', () => {
+  const sc = PU.scoreHistory([T(21, 9, { n: 9, up: 2, down: 2, challenge: true, target: 9, challengeOk: true })]);
+  assert.equal(sc.rows[0].chx, 10);
+  assert.equal(sc.rows[0].xp, 5 + 10);
   assert.equal(sc.best[0], 0);
 });
 
-test('scoreHistory: 한 세트 50XP 상한', () => {
-  const sc = PU.scoreHistory([T(21, 9, { n: 15 }), T(22, 9, { n: 30, down: 3 })]);
-  assert.equal(sc.rows[1].xp, 50);
+test('scoreHistory: 한 세트 최대 60 XP = 개수 5 + 지급 30 + 보급 25', () => {
+  const sc = PU.scoreHistory([T(21, 9, { n: 20 })], { supplyOf: () => 25 });
+  assert.equal(sc.rows[0].xp, PU.XP_CAP);
 });
 
 test('statusOf: 가장 높은 계급을 단 신분', () => {
@@ -185,8 +339,12 @@ test('nearMiss: 목표 달성 → 다음 계급까지', () => {
 test('nearMiss: 병장 달성 → 부사관 박자 열림', () => {
   assert.equal(last([T(21, 9, { n: 15 })]), '부사관 박자(1.5/3초)가 열렸어요');
 });
-test('nearMiss: 도전 실패', () => {
-  assert.equal(last([T(21, 9, { n: 7, down: 2, challenge: true, target: 9, challengeOk: false })]), '7개째에서 놓침, 2개 차이');
+test('nearMiss: 도전 실패(문턱 개수 모자람)', () => {
+  assert.equal(last([T(21, 9, { n: 12 }), T(22, 9, { n: 9, up: 2, down: 2, challenge: true, target: 9, challengeOk: false })]), '9개째에서 놓침, 3개 차이');
+});
+test('nearMiss: 도전 박자 부족, 도전 성공', () => {
+  assert.equal(last([T(21, 9, { n: 12, down: 2, challenge: true })]), '박자 도전은 올라가기·내려오기를 모두 0.5초 늦춰야 해요');
+  assert.equal(last([T(21, 9, { n: 5, up: 2, down: 2, challenge: true })]), '박자 도전 성공 (목표 3개)');
 });
 test('nearMiss: 하루 한도', () => {
   assert.equal(last([1, 2, 3, 4].map(h => T(21, h, { n: 5, mode: 'train' }))), '오늘 경험치는 3세트까지예요. 내일 다시');
@@ -232,18 +390,19 @@ test('nearMiss: 이미 열린 박자는 다시 열렸다고 하지 않는다', (
   assert.equal(last([T(21, 9, { n: 15 }), T(22, 9, { n: 16 })]), '병 최고 계급이에요');
 });
 
-test('도전 판정: target이 없으면 보너스 없고 문구에 NaN 없음', () => {
-  const sc = PU.scoreHistory([T(21, 9, { n: 9, down: 2, challenge: true })]);
-  assert.equal(sc.rows[0].xp, 9);
+test('도전 판정: target이 없어도 서버 판정식으로 판정하고 문구에 NaN 없음', () => {
+  const sc = PU.scoreHistory([T(21, 9, { n: 9, up: 2, down: 2, challenge: true })]);
+  assert.equal(sc.rows[0].xp, 5 + 10);
   const msg = PU.nearMiss(sc, sc.rows[0]);
-  assert.equal(msg, '박자 도전 9개');
+  assert.equal(msg, '박자 도전 성공 (목표 3개)');
   assert.ok(!msg.includes('NaN'));
 });
 
-test('도전 판정: 저장된 challengeOk는 무시하고 개수로 판정', () => {
-  const sc = PU.scoreHistory([T(21, 9, { n: 7, down: 2, challenge: true, target: 9, challengeOk: true })]);
-  assert.equal(sc.rows[0].xp, 7);
-  assert.equal(PU.nearMiss(sc, sc.rows[0]), '7개째에서 놓침, 2개 차이');
+test('도전 판정: 저장된 target·challengeOk는 무시하고 그 시각 계급 문턱으로 판정', () => {
+  const sc = PU.scoreHistory([T(21, 9, { n: 12 }), T(22, 9, { n: 7, up: 2, down: 2, challenge: true, target: 3, challengeOk: true })]);
+  assert.equal(sc.rows[1].chx, 0);
+  assert.equal(sc.rows[1].xp, 5);
+  assert.equal(PU.nearMiss(sc, sc.rows[1]), '7개째에서 놓침, 5개 차이');
 });
 
 test('scoreHistory: 같은 시각이면 id 순으로 정렬(입력 순서와 무관)', () => {
@@ -358,7 +517,7 @@ test('planPush: xp는 남의 기록을 빼고 계산한다(하루 3세트 한도
   const others = [9, 10, 11].map(h => S(21, h, { owner: U2 }));
   const plan = PU.planPush(others.concat([S(21, 12, { n: 10 })]), [], U1);
   assert.equal(plan.length, 1);
-  assert.equal(plan[0].xp, 20); // 한도에 안 걸렸다면 10개 x 계수 1 + 처음 최고 +10
+  assert.equal(plan[0].xp, 35); // 한도에 안 걸렸다면 세트 5 + 경신 지급 30(보급은 서버 값 전이라 0)
 });
 
 test('planPush: 올릴 수 없는 기록은 목록에서 빼고 invalidSets가 센다', () => {

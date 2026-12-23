@@ -61,33 +61,131 @@ function beatStatus(h, unlocked) {
   return -1;
 }
 
-/* 경험치 — 설계 3.1절. 기록 전체를 시간순으로 다시 매긴다 */
-const DAILY_CAP = 3, XP_CAP = 50;
-// 박자 도전 성공 판정은 여기 한 곳에서만 한다(저장된 challengeOk는 보지 않는다)
-const chalOk = h => h.target != null && h.n >= h.target;
-function scoreHistory(hist) {
-  const list = hist.slice().sort((a, b) => (a.at - b.at) || String(a.id || '').localeCompare(String(b.id || '')));
-  const best = STATUSES.map(() => 0), perDay = {};
-  let xpTotal = 0;
-  const rows = list.map(h => {
-    // 0개 세트는 하루 한도에 세지 않는다
-    const day = dayKey(h.at), counts = h.n > 0, dayIdx = perDay[day] || 0; if (counts) perDay[day] = dayIdx + 1;
-    const test = isTest(h), si = test ? beatStatus(h, unlockedCount(best)) : -1;
-    const prevBest = si >= 0 ? best[si] : 0;
-    const targetHit = test && si >= 0 && !h.challenge && h.n >= prevBest + 1;
-    const capped = counts && dayIdx >= DAILY_CAP;
-    let xp = 0;
-    if (!capped) {
-      xp = Math.floor(h.n * (test ? (si >= 0 ? STATUSES[si].coef : 1) : 0.5));
-      if (targetHit) xp += 10;
-      if (h.challenge && chalOk(h)) xp += 5;
-      xp = Math.min(XP_CAP, xp);
-    }
-    if (test && si >= 0 && !h.challenge && h.n > best[si]) best[si] = h.n;
-    xpTotal += xp;
-    return { h, si, prevBest, targetHit, capped, xp };
+/* 경험치 RULE_V2 — 설계 문서 2026-12-23-xp-rule-v2-design.md 3절. 기록 전체를 시간순으로 다시 매긴다 */
+const RULE_V2 = Object.freeze({
+  version: 'RULE_V2',
+  dailySets: 3,            // 하루 처음 3세트(1개 이상)만 경험치
+  weekDays: 5,             // 한 주(월~일)에 경험치를 받는 날은 처음 5일
+  setRepsMax: 5,           // 세트 XP = min(개수, 5)
+  supplyNeed: 6,           // 보급 문턱 = 그날 경험치 세트 개수 합 ≥ min(6, 병 박자 최고). 측정 전이면 6
+  supply: [[0.70, 10], [0.25, 15], [0.05, 25]], // 평일 보급 추첨 확률·값. 서버(supply_of)가 뽑으므로 계산에는 안 쓰고 도움말 문구에만 쓴다
+  pity: 20,                // 평일 20일 연속 +25가 없으면 다음 평일은 +25(천장) — 도움말 문구용
+  weekendSupply: 10,       // 주말 보급은 +10 고정
+  returnGap: 3, returnMin: 15, returnEvery: 28, // 평일 3일 이상 쉬고 온 날 보급 최소 +15, 28일에 1번
+  rankStep: 30,            // 경신 단가 = 30 ÷ 그 신분 계급 간격(병·부사관 10, 장교·장성 15)
+  pbAbove: 3,              // 적립 인정 상한 = 그 신분 마지막 계급 문턱 + 3 (병 18, 부사관 17, 장교 17, 장성 25)
+  recentDays: 28, recentBonus: 30, recentEvery: 28, // 4주 최고 경신: 최근 28일 측정 최고를 넘으면(평생 최고 이하) 30 적립, 28일에 1번
+  measureWeekCap: 30,      // 측정 보너스 지급은 사람 단위 한 주 30까지(모든 신분 합)
+  payWithin: 2,            // 지급은 n ≥ 그 신분 최고 − 2인 측정 세트에서만
+  chal: 10, chalTempo: 0.5,// 박자 도전: 현재 신분 박자 +0.5초 이상, 목표 = 현재 계급 문턱(다시 계산), 주 1회 +10
+  hobongXp: 300,           // 300 XP = 1호봉
+  flagRise: 5, flagDays: 28, // 「확인 권장」: 28일 전 기준보다 5개 이상 오른 경신, 또는 첫 측정이 그 신분 마지막 계급 문턱 이상
+  officerHobong: 20,       // 장교 해금 = 원사 AND (그 세트 시각의) 근속 20호봉, 한 번 열리면 영구 — 장교는 아직 잠김
+  sickWeekdays: 30         // 부상 휴가: 평일 최대 30일(그 뒤는 계산에서 무시)
+});
+const DAILY_CAP = RULE_V2.dailySets, XP_CAP = 60, HOBONG_XP = RULE_V2.hobongXp, SICK_WEEKDAYS = RULE_V2.sickWeekdays;
+const topTh = si => { const r = STATUSES[si].ranks; return r[r.length - 1][0]; };
+const pbUnit = si => { const r = STATUSES[si].ranks; return RULE_V2.rankStep / (r[1][0] - r[0][0]); };
+const sameTempoPrev = si => si > 0 && STATUSES[si].up === STATUSES[si - 1].up && STATUSES[si].down === STATUSES[si - 1].down && (STATUSES[si].hold || 0) === (STATUSES[si - 1].hold || 0);
+function weekdaysBetween(prev, day, hol) { let n = 0, d = kadd(prev, 1); while (d < day) { if (!kweekend(d) && !(hol && hol.has(d))) n++; d = kadd(d, 1); } return n; }
+// 부상 휴가 날 집합: 시작일부터 평일(공휴일 제외) 30일째까지(중간의 주말·공휴일 포함). end가 있으면 그날까지, 없으면 30일
+function sickDays(sick, hol) {
+  const out = new Set();
+  (sick || []).forEach(s => {
+    let d = s.start, c = 0;
+    while (c < SICK_WEEKDAYS && (!s.end || d <= s.end)) { out.add(d); if (!kweekend(d) && !(hol && hol.has(d))) c++; d = kadd(d, 1); }
   });
-  return { rows, best, unlocked: unlockedCount(best), xpTotal };
+  return out;
+}
+// 박자 도전 성공 판정은 여기 한 곳에서만 한다(서버 판정식): 박자가 현재 신분 박자 +0.5초 이상, 개수 ≥ 그 시각 현재 계급 문턱. 저장된 target·challengeOk는 보지 않는다
+function chalCheck(h, best, unlockedN) {
+  const st = statusOf({ best, unlocked: unlockedN }), cs = STATUSES[st.si < 0 ? 0 : st.si], goal = st.si < 0 ? 3 : STATUSES[st.si].ranks[st.ri][0];
+  const tempo = h.up >= cs.up + RULE_V2.chalTempo && h.down >= cs.down + RULE_V2.chalTempo && (h.hold || 0) >= cs.hold;
+  return { ok: tempo && h.n >= goal, tempo, goal };
+}
+/* opts: supplyOf(day) — 서버가 정한 평일 보급 값(모르면 undefined → 그 세트 lotx 0, row.supplyPending)
+ *       holidays(Set), sick([{start,end}]) — 부상 휴가 날의 세트는 xp 0(기록·최고에는 반영)
+ *       collectSupplyDays — true면 보급 문턱을 넘은 평일 목록을 result.supplyDays로 돌려준다(서버가 supply_of를 부를 날짜)
+ *       hobongAt(day, xpSoFar) — 장교 해금 판정용(장교가 잠긴 지금은 쓰이지 않음) */
+function scoreHistory(hist, opts = {}) {
+  const R = RULE_V2, hol = opts.holidays || null, sickSet = sickDays(opts.sick, hol), supplyDays = [];
+  const list = hist.slice().sort((a, b) => (a.at - b.at) || String(a.id || '').localeCompare(String(b.id || '')));
+  const NS = STATUSES.length, best = Array(NS).fill(0), meas = STATUSES.map(() => []);
+  let pool = 0, paid = 0, xpTotal = 0, flags = 0, offPerm = false;
+  const perDay = {}, dayReps = {}, wkDays = {}, supplied = new Set(), chalWeek = new Set(), weekPaid = {};
+  let lastActive = null, curDay = null, prevActive = null, lastReturn = null, lastRecent = null;
+  const unlocked = day => {
+    let u = 1;
+    while (u < NS) {
+      if (best[u - 1] < topTh(u - 1)) break;
+      if (STATUSES[u].id === 'off' && !offPerm) {
+        const hb = opts.hobongAt ? opts.hobongAt(day, xpTotal) : 1 + Math.floor(xpTotal / R.hobongXp);
+        if (hb < R.officerHobong) break; offPerm = true;
+      }
+      u++;
+    }
+    return u;
+  };
+  const rows = list.map(h => {
+    const day = kday(h.at), wk = kweek(day), counts = h.n > 0, sick = counts && sickSet.has(day);
+    if (day !== curDay) { curDay = day; prevActive = lastActive; }
+    const dayIdx = perDay[day] || 0; let xpDay = true;
+    if (counts) {
+      const wd = wkDays[wk] || (wkDays[wk] = new Set());
+      if (sick) xpDay = false; // 부상 휴가 날은 경험치 날(주 5일)에 세지 않는다
+      else { if (!wd.has(day) && wd.size < R.weekDays) wd.add(day); xpDay = wd.has(day); }
+      perDay[day] = dayIdx + 1; lastActive = day;
+    }
+    const dayFull = counts && dayIdx >= R.dailySets, weekFull = counts && !sick && !xpDay;
+    const capped = dayFull || weekFull;
+    const test = isTest(h), si = test ? beatStatus(h, unlocked(day)) : -1;
+    const plain = test && si >= 0 && !h.challenge;
+    const prevBest = si >= 0 ? best[si] : 0;
+    let flag = false, recent = false, gain = 0;
+    if (plain && counts) {
+      const ms = meas[si];
+      if (h.n > best[si]) {
+        if (!ms.length) flag = h.n >= topTh(si);
+        else { const old = ms.filter(([d]) => ddiff(d, day) >= R.flagDays); const ref = old.length ? Math.max(...old.map(x => x[1])) : ms[0][1]; flag = h.n - ref >= R.flagRise; }
+        const cap = topTh(si) + R.pbAbove, floor = sameTempoPrev(si) ? best[si - 1] : 0;
+        const oldL = Math.max(floor, Math.min(best[si], cap)), newL = Math.max(floor, Math.min(h.n, cap));
+        gain = Math.round(Math.max(0, newL - oldL) * pbUnit(si)); pool += gain; best[si] = h.n;
+      } else {
+        const win = ms.filter(([d]) => ddiff(d, day) < R.recentDays);
+        if (win.length && h.n > Math.max(...win.map(x => x[1])) && (!lastRecent || ddiff(lastRecent, day) >= R.recentEvery)) { recent = true; lastRecent = day; pool += R.recentBonus; }
+      }
+      if (flag) flags++;
+      ms.push([day, h.n]);
+    }
+    const chal = test && h.challenge ? chalCheck(h, best, unlocked(day)) : null;
+    let xp = 0, base = 0, pbx = 0, lotx = 0, chx = 0, supplyPending = false;
+    if (counts && !capped && !sick) {
+      base = Math.min(h.n, R.setRepsMax);
+      if (plain && h.n >= best[si] - R.payWithin) {
+        const left = R.measureWeekCap - (weekPaid[wk] || 0);
+        pbx = Math.max(0, Math.min(left, pool - paid));
+        if (pbx) { paid += pbx; weekPaid[wk] = (weekPaid[wk] || 0) + pbx; }
+      }
+      if (chal && chal.ok && !chalWeek.has(wk)) { chalWeek.add(wk); chx = R.chal; }
+      dayReps[day] = (dayReps[day] || 0) + h.n;
+      const need = best[0] > 0 ? Math.min(R.supplyNeed, best[0]) : R.supplyNeed;
+      if (!supplied.has(day) && dayReps[day] >= need) {
+        supplied.add(day);
+        const weekend = kweekend(day);
+        if (!weekend) supplyDays.push(day);
+        const v = weekend ? R.weekendSupply : (opts.supplyOf && !opts.collectSupplyDays ? opts.supplyOf(day) : undefined);
+        if (Number.isFinite(v)) lotx = v; else supplyPending = true; // 서버 값을 아직 모름: 0으로 두고 표시만 한다
+        if (prevActive && weekdaysBetween(prevActive, day, hol) >= R.returnGap && (!lastReturn || ddiff(lastReturn, day) >= R.returnEvery)) { if (!supplyPending) lotx = Math.max(lotx, R.returnMin); lastReturn = day; }
+      }
+      xp = base + pbx + chx + lotx;
+    }
+    xpTotal += xp;
+    return { h, day, wk, si, prevBest, capped, dayFull, weekFull, sick, targetHit: plain && counts && h.n > prevBest, flag, recent, gain, xp, base, pbx, lotx, chx, supplyPending,
+      chalOk: chal ? chal.ok : false, goal: chal ? chal.goal : 0, chalTempo: chal ? chal.tempo : false };
+  });
+  const out = { rows, best, unlocked: unlocked(curDay), xpTotal, pending: pool - paid, flags };
+  if (opts.collectSupplyDays) out.supplyDays = supplyDays;
+  return out;
 }
 function statusOf(sc) {
   let si = -1, ri = -1;
@@ -121,11 +219,12 @@ function leavesLeft(leaves, now) { const m = dayKey(now).slice(0, 7); return Mat
 /* 아까운 숫자 — 설계 3.3절 */
 function nearMiss(sc, row) {
   const h = row.h;
-  if (row.capped && !isTest(h)) return '오늘 경험치는 3세트까지예요. 내일 다시'; // 측정 세트는 계급 정보를 보여 준다(한도는 rXp가 말함)
-  if (!isTest(h)) return '훈련 세트는 개수의 절반만큼 경험치가 쌓여요';
+  if (row.capped && !isTest(h)) return row.dayFull ? '오늘 경험치는 3세트까지예요. 내일 다시' : '이번 주 경험치는 5일까지예요. 다음 주에 다시'; // 측정 세트는 계급 정보를 보여 준다(한도는 rXp가 말함)
+  if (!isTest(h)) return '경험치는 5개면 다 차요';
   if (h.challenge) {
-    if (h.target == null) return `박자 도전 ${h.n}개`;
-    return chalOk(h) ? `박자 도전 성공 (목표 ${h.target}개)` : `${h.n}개째에서 놓침, ${h.target - h.n}개 차이`;
+    if (row.chalOk) return `박자 도전 성공 (목표 ${row.goal}개)`;
+    if (!row.chalTempo) return '박자 도전은 올라가기·내려오기를 모두 0.5초 늦춰야 해요';
+    return `${h.n}개째에서 놓침, ${row.goal - h.n}개 차이`;
   }
   if (row.si < 0) return '박자가 1.5초보다 빨라 계급에는 넣지 않았어요';
   if (!row.targetHit) return `목표(최고 +1 = ${row.prevBest + 1}개)에 ${row.prevBest + 1 - h.n}개 모자람`;
@@ -267,7 +366,7 @@ function backfillRanks(hist, have) {
 
 const api = { PREP, eventAt, koNum, dayKey, TIERS, tierOf, statsOf, BADGES, newBadges, backfillRanks,
   addDays, isWeekend, weekStart, parseDay, kts, ddiff, STATUSES, isTest, rankIdx, unlockedCount, beatStatus,
-  DAILY_CAP, XP_CAP, scoreHistory, statusOf, challengeGoal,
+  RULE_V2, DAILY_CAP, XP_CAP, HOBONG_XP, SICK_WEEKDAYS, sickDays, scoreHistory, statusOf, challengeGoal,
   LEAVE_DAYS, PENALTY_DAYS, WARN_DAYS, LEAVES_PER_MONTH, leaveDays, hobongOf, leavesLeft,
   nearMiss, boardGap, uuid, ensureIds, parseExport, mergeHist,
   validSet, mine, planPush, invalidSets, markOwned, forget, dropOthers, staleLink, syncErrorKind, cut12, loginStep };
