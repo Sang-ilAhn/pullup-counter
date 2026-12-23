@@ -96,3 +96,20 @@ test('병 계급장: 이병 1 ~ 병장 4 작대기, 훈련병·부사관은 글�
 test('줄·별(stripes·stars) 표시는 화면에서 쓰지 않는다', () => {
   assert.doesNotMatch(html, /\.stripes|\.stars|▮/);
 });
+
+test('운동 탭: 오늘 카드·보급 줄·훈련 4칸·결과 화면 줄', () => {
+  for (const id of ['today', 'tPlan', 'tAchRow', 'tAch', 'tGoal', 'tBar', 'tSupply', 'tCount', 'tMinus', 'tPlus1', 'tPlus5', 'tReset',
+    'rXp', 'rParts', 'rSupply', 'rPay', 'rCheck', 'rNudge', 'rLogin']) assert.ok(ids.has(id), id);
+  assert.ok(!ids.has('due'), '측정 권유 띠는 오늘 카드가 대신한다');
+  assert.match(html, /확인 권장 · 최근 4주에 5개 넘게 올랐어요\. 박자를 지켰다면 그대로 두세요/);
+  assert.match(html, /오늘 권장 \$\{sg\}개 · −\/\+로 고쳐서 저장/);
+  assert.match(html, /근력엔 권장 \$\{sg\}개/);
+  assert.match(html, /PUSync\.drawSupply\(day\)/); // 보급 열기
+  assert.match(html, /pu\.nudge/); // 로그인 권유는 하루 한 번
+  assert.match(html, /\.kakao\{background:#FEE500;color:rgba\(0,0,0,\.85\)/);
+});
+
+test('동기화 뒤 서버 값(프로필 호봉·출석, 세트 xp)을 다시 받고, 마감 알림은 개수가 바뀔 때만', () => {
+  assert.match(html, /refreshServer/); assert.match(html, /PUSync\.pullProfile\(\)/); assert.match(html, /pu\.closedN/);
+  assert.match(html, /shownHobong/); assert.match(html, /shownBadge/);
+});

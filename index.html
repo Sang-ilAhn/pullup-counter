@@ -56,9 +56,18 @@ button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 .modes{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px;margin-top:14px;background:var(--line);padding:4px;border-radius:14px}
 .modes button{background:transparent;font-weight:800;min-height:44px;border-radius:11px}
 .modes button[aria-pressed=true]{background:var(--panel);box-shadow:0 1px 0 var(--line)}
-.due{margin:10px 2px 0;font-size:15px;font-weight:700;color:var(--red)}
-.quick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:10px}
+.today{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:8px 14px;margin-top:12px}
+.trow{display:grid;grid-template-columns:62px minmax(0,1fr);gap:8px;padding:6px 0;font-size:15px}
+.trow+.trow{border-top:1px solid var(--line)}
+.tl{color:var(--soft);font-size:13px;padding-top:1px}.tv{font-weight:700}
+.today .tbar{margin:6px 0 0}.today>.note{margin:2px 0 4px}
+.big25{color:var(--red)}
+.supply{margin:8px 0 0;font-weight:700}.supply.big25{font-size:20px;font-weight:800}
+.nudge{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:12px;padding-top:10px;border-top:1px solid var(--line);font-size:14px}
+.kakao{background:#FEE500;color:rgba(0,0,0,.85);font-weight:700;padding:0 16px;white-space:nowrap}
+.quick{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:10px}
 .quick button{font-size:30px;font-weight:800;min-height:72px;background:var(--panel);border:1px solid var(--line)}
+.quick #tReset{font-size:17px}
 details{margin-top:18px;border-top:1px solid var(--line);padding-top:6px}
 summary{min-height:44px;display:flex;align-items:center;font-weight:700;cursor:pointer}
 .set{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
@@ -147,8 +156,14 @@ ol.ladder.lock{opacity:.4}
 <!-- 운동 -->
 <section id="pWork">
 <div class="modes" role="group" aria-label="모드"><button id="mTest">측정 모드</button><button id="mTrain">훈련 모드</button></div>
+<section class="today" id="today" aria-label="오늘">
+  <div class="trow"><span class="tl">오늘 할 일</span><span class="tv" id="tPlan"></span></div>
+  <div class="trow hidden" id="tAchRow"><span class="tl">최근 성취</span><span class="tv" id="tAch"></span></div>
+  <div class="trow"><span class="tl">다음 목표</span><div class="tv"><span id="tGoal"></span><div class="tbar"><i id="tBar"></i></div></div></div>
+  <div class="trow"><span class="tl">보급</span><span class="tv" id="tSupply"></span></div>
+  <p class="note" id="tCount"></p>
+</section>
 <p id="tempo" class="note"></p>
-<p class="due hidden" id="due"></p>
 <section class="stage" aria-live="polite">
   <div class="num" id="num">0</div>
   <svg viewBox="0 0 108 200" aria-hidden="true">
@@ -171,7 +186,7 @@ ol.ladder.lock{opacity:.4}
     <button class="big" id="start">시작</button>
   </div>
   <div id="idleTrain" class="hidden">
-    <div class="quick"><button id="tMinus" aria-label="한 개 빼기">−1</button><button id="tPlus1">+1</button><button id="tPlus5">+5</button></div>
+    <div class="quick"><button id="tMinus" aria-label="한 개 빼기">−1</button><button id="tPlus1">+1</button><button id="tPlus5">+5</button><button id="tReset" aria-label="0으로 되돌리기">초기화</button></div>
     <button class="big" id="tSave">저장</button>
   </div>
 </div>
@@ -191,9 +206,14 @@ ol.ladder.lock{opacity:.4}
   <section class="result">
     <div class="rtop"><div><small>이번 세트 등급</small><b id="rTier"></b></div><button class="ghost" id="brag">뽐내기</button></div>
     <p class="xp" id="rXp"></p>
+    <p class="note" id="rParts"></p>
+    <p class="supply hidden" id="rSupply"></p>
+    <p class="note" id="rPay"></p>
     <div class="tbar"><i id="rBar"></i></div>
     <p id="rNext" class="note"></p>
+    <p class="note hidden" id="rCheck">확인 권장 · 최근 4주에 5개 넘게 올랐어요. 박자를 지켰다면 그대로 두세요</p>
     <div id="rNew" class="newb"></div>
+    <div class="nudge hidden" id="rNudge"><span>로그인하면 이 기록이 순위에 올라가요</span><button class="kakao" id="rLogin">카카오 로그인</button></div>
   </section>
   <button class="big" id="again">다시 시작</button>
 </div>
@@ -511,6 +531,7 @@ function halt() {
 function setCue(t, c) { const el = $('cue'); el.textContent = t; el.className = 'cue ' + c; }
 function setFig(top) { $('fig').classList.toggle('top', top); }
 function render() { $('num').textContent = count; }
+const suggestNow = () => PU.trainSuggest(PU.scoreHistory(hist, ropts())); // 훈련 권장 개수(최고 − 2, 측정 전이면 0)
 function show(v) {
   view = v;
   for (const [id, name] of [['vIdle', 'idle'], ['vRun', 'run'], ['vStopped', 'stopped'], ['vDone', 'done']]) $(id).classList.toggle('hidden', v !== name);
@@ -523,8 +544,9 @@ function show(v) {
   if (v === 'stopped') setCue('중단됨 · 개수를 확인하고 완료를 눌러 주세요', '');
   const train = cfg.mode === 'train';
   $('idleTest').classList.toggle('hidden', train); $('idleTrain').classList.toggle('hidden', !train);
-  document.querySelector('.modes').classList.toggle('hidden', going);
-  if (v === 'idle') setCue(train ? '내려올 때 2초 천천히. 세트가 끝나면 개수를 넣어 주세요' : '시작을 누르면 10초 준비 뒤에 시작해요', '');
+  document.querySelector('.modes').classList.toggle('hidden', going); $('today').classList.toggle('hidden', going);
+  const sg = v === 'idle' && train ? suggestNow() : 0;
+  if (v === 'idle') setCue(train ? (sg > 0 ? `오늘 권장 ${sg}개 · −/+로 고쳐서 저장` : '세트가 끝나면 개수를 넣어 주세요') : '시작을 누르면 10초 준비 뒤에 시작해요', '');
   render();
 }
 function fmtDate(ts) {
@@ -557,7 +579,7 @@ function drawCfg() {
 
 /* 버튼 */
 $('start').onclick = () => { count = 0; offset = 0; capCount = 0; begin(); };
-$('again').onclick = () => { count = 0; offset = 0; capCount = 0; begin(); };
+$('again').onclick = () => { if (cfg.mode === 'train') { count = suggestNow(); show('idle'); return; } count = 0; offset = 0; capCount = 0; begin(); };
 $('stop').onclick = () => { halt(); capCount = Math.max(capCount, count); show('stopped'); };
 $('minus').onclick = () => { if (count > 0) { count--; render(); } };
 $('plus').onclick = () => { if (count < capCount) { count++; render(); } else toast('박자가 센 개수까지만 올릴 수 있어요'); };
@@ -570,6 +592,8 @@ $('tSave').onclick = () => { if (count > 0 || !have.first) finish('train'); else
 $('tMinus').onclick = () => { if (count > 0) { count--; render(); } };
 $('tPlus1').onclick = () => { count++; render(); };
 $('tPlus5').onclick = () => { count += 5; render(); };
+$('tReset').onclick = () => { count = 0; render(); };
+$('rLogin').onclick = () => $('login').onclick();
 function finish(mode) {
   const at = Date.now(), test = mode === 'test', before = PU.scoreHistory(hist, ropts());
   const rec = { id: PU.uuid(), at, n: count, up: test ? runCfg.up : cfg.up, down: test ? runCfg.down : cfg.down, mode };
@@ -580,6 +604,9 @@ function finish(mode) {
   const c = { n: count, up: rec.up, down: rec.down, at, prevBest: row.prevBest, test, mode, si: row.si, challenge: !!rec.challenge, st: statsOf(hist, at) };
   const got = newBadges(c, have); got.forEach(id => have[id] = at); store.set('pu.badges', have);
   last = Object.assign({ got, row, near: PU.nearMiss(sc, row), label: PU.statusOf(sc).label, opened: sc.unlocked > before.unlocked && PU.STATUSES[sc.unlocked - 1].open ? PU.STATUSES[sc.unlocked - 1].name : '' }, c);
+  last.id = rec.id; last.nudge = !PUSync.user && store.get('pu.nudge', '') !== dayKey(at); // 로그인 권유는 하루 한 번
+  if (last.nudge) store.set('pu.nudge', dayKey(at));
+  if (row.supplyPending && PUSync.user) { last.opening = true; openSupply(row.day).then(() => { if (last) last.opening = false; if (view === 'done') showResult(); }); } // 오늘 처음 문턱을 넘음: 보급 상자 열기
   drawHist(); drawGame(); drawCfg(); showResult(); show('done'); setCue(`오늘 ${count}개 기록했어요`, 'up');
   // 입대는 무조건 먼저 축하하고, 진급은 가장 높은 계급으로 이어서 축하
   const rank = ['k14', 'k11', 'k8', 'k5', 'r18', 'r15', 'r12', 'r9', 'r6', 'r3'].find(id => got.includes(id));
@@ -615,16 +642,46 @@ $('cOk').onclick = closeCele;
 $('cele').onclick = e => { if (e.target === $('cele')) closeCele(); };
 function showResult() {
   if (!last) return;
-  const r = last.row, ok = last.test && r.si >= 0 && !last.challenge;
-  $('rXp').textContent = r.capped ? '경험치 0 · 오늘 3세트를 다 채웠어요' : `+${r.xp} XP`;
-  $('rNext').textContent = last.near;
+  const sc = PU.scoreHistory(hist, ropts()), r = sc.rows.find(x => x.h.id === last.id) || last.row, h = r.h, R = PU.RULE_V2;
+  last.row = r;
+  const rec = hist.find(x => x.id === last.id), xp = rec && rec.sxp != null ? rec.sxp : r.xp; // 서버가 계산한 값이 오면 그것으로
+  const meas = last.test && r.si >= 0 && !last.challenge, ok = meas;
+  $('rXp').textContent = r.sick ? '경험치 0 · 부상 휴가 중이에요'
+    : r.capped ? `경험치 0 · ${r.weekFull ? '이번 주' : '오늘'} 경험치는 다 찼어요${meas ? '. 최고 기록은 그대로 적립돼요' : ''}` : `+${xp} XP`;
+  $('rParts').textContent = r.capped || r.sick ? '' : [`세트 +${r.base}`, r.lotx && `보급 +${r.lotx}`, r.pbx && `측정 적립 지급 +${r.pbx}`, r.chx && `박자 도전 +${r.chx}`].filter(Boolean).join(' · ');
+  const sup = r.lotx > 0 || r.supplyPending;
+  $('rSupply').textContent = r.supplyPending && last.opening ? '보급 상자를 여는 중…' : PU.supplyLine(sc, r.day);
+  $('rSupply').classList.toggle('hidden', !sup); $('rSupply').classList.toggle('big25', r.lotx === 25);
+  let pay = '';
+  if (meas && !r.capped && !r.sick) {
+    const credit = r.gain + (r.recent ? R.recentBonus : 0), left = Math.max(0, R.measureWeekCap - sc.rows.filter(x => x.wk === r.wk).reduce((a, x) => a + x.pbx, 0));
+    const lead = r.recent ? '4주 최고 경신!' : r.targetHit ? `최고 +${h.n - r.prevBest}개` : '';
+    if (credit > 0 || r.pbx > 0) pay = [lead, credit > 0 ? `적립 ${credit}` : ''].filter(Boolean).join(', ') + ` → 지급 ${r.pbx} (이번 주 남은 지급 ${left})`;
+    else if (sc.pending > 0) pay = `적립 ${sc.pending} XP 남음, 최고−${R.payWithin}개 이상 측정하면 받아요`;
+  }
+  $('rPay').textContent = pay;
+  const sg = PU.trainSuggest(sc);
+  $('rNext').textContent = PU.nearMiss(sc, r) + (!last.test && !r.capped && sg > 0 ? ` · 근력엔 권장 ${sg}개` : '');
+  $('rCheck').classList.toggle('hidden', !r.flag); // 확인 권장: 본인 화면에만 보인다
+  $('rNudge').classList.toggle('hidden', !last.nudge);
   $('rNew').innerHTML = last.got.map(id => `<span>${BADGES.find(b => b.id === id).name}</span>`).join('') + (last.opened ? `<span>${last.opened} 박자 해금</span>` : '');
   $('rBar').parentElement.classList.toggle('hidden', !ok);
   if (!last.test) { $('rTier').textContent = `훈련 ${last.n}개`; return; }
   if (!ok) { $('rTier').textContent = `${last.n}개${last.challenge ? ' · 박자 도전' : ''}`; return; }
-  const s = PU.STATUSES[r.si], ri = PU.rankIdx(r.si, last.n), nx = s.ranks[ri + 1], lo = ri >= 0 ? s.ranks[ri][0] : 0;
-  $('rTier').textContent = `${last.n}개 · ${ri >= 0 ? s.ranks[ri][1] : s.name + ' 입소 대기'}`;
+  const st = PU.STATUSES[r.si], ri = PU.rankIdx(r.si, last.n), nx = st.ranks[ri + 1], lo = ri >= 0 ? st.ranks[ri][0] : 0;
+  $('rTier').textContent = `${last.n}개 · ${ri >= 0 ? st.ranks[ri][1] : st.name + ' 입소 대기'}`;
   $('rBar').style.width = (nx ? Math.max(0, (last.n - lo) / (nx[0] - lo)) * 100 : 100) + '%';
+}
+// 오늘 보급 열기: 서버가 그날 처음이면 추첨해 고정한다(오프라인이면 못 열고 「연결되면 열려요」로 남는다)
+async function openSupply(day) {
+  if (!PUSync.user || SUPPLY[day] != null) return;
+  const uid = PUSync.user.id;
+  try {
+    const v = await PUSync.drawSupply(day);
+    if (!PUSync.user || PUSync.user.id !== uid || !Number.isFinite(v)) return;
+    SUPPLY[day] = v; store.set('pu.supply', SUPPLY);
+  } catch (e) { return; }
+  drawGame();
 }
 function drawGame() {
   const now = Date.now(), st = statsOf(hist, now), o = ropts(), sc = PU.scoreHistory(hist, o), hb = PU.hobongOf(sc, leaves, now, o), bd = PU.badgeOf(sc, leaves, now, o), ss = PU.statusOf(sc);
@@ -658,9 +715,16 @@ function drawGame() {
   const today = dayKey(now), act = sick.some(x => PU.sickDays([x], HOL).has(today)), yr = today.slice(0, 4), used = sick.some(x => x && String(x.start).slice(0, 4) === yr);
   $('sickBtn').textContent = act ? '끝내기' : '시작하기';
   $('sickNote').textContent = act ? `부상 휴가 중 · 평일 최대 ${PU.SICK_WEEKDAYS}일` : used ? '올해는 이미 썼어요 · 1년에 한 번' : `1년에 한 번 · 평일 최대 ${PU.SICK_WEEKDAYS}일`;
-  const gap = st.lastTest ? Math.floor((now - st.lastTest) / 864e5) : -1;
-  const msg = gap >= 7 ? `마지막 측정이 ${gap}일 전이에요. 측정 모드로 계급을 다시 확인해 보세요.` : (!st.tests && st.sets ? '아직 측정 기록이 없어요. 측정 모드로 계급을 매겨 보세요.' : '');
-  $('due').textContent = msg; $('due').classList.toggle('hidden', !msg || view === 'run');
+  drawToday(now, sc);
+}
+// 오늘 카드: 오늘 할 일(+●○○)·최근 성취·다음 목표·보급 줄, 그 아래 오늘 n/3세트 · 이번 주 n/5일
+function drawToday(now, sc) {
+  const o = ropts(), plan = PU.todayPlan(hist, now, o), R = PU.RULE_V2;
+  $('tPlan').textContent = plan.text + (plan.kind === 'sick' || plan.kind === 'weekFull' ? '' : ' ' + plan.dots);
+  const ach = PU.recentAchievement(have, now); $('tAchRow').classList.toggle('hidden', !ach); if (ach) $('tAch').textContent = `${ach.when} · ${ach.name}`;
+  const g = PU.nextGoal(sc); $('tGoal').textContent = g.text; $('tBar').style.width = g.pct + '%';
+  const sl = PU.supplyLine(sc, dayKey(now)); $('tSupply').textContent = sl; $('tSupply').classList.toggle('big25', /\+25/.test(sl));
+  $('tCount').textContent = `오늘 ${PU.todaySets(hist, now, o)}/${R.dailySets}세트 · 이번 주 ${PU.weekDaysUsed(hist, now, o)}/${R.weekDays}일`;
 }
 /* 최근 4주 차트: 막대 = 하루 합계, 점 = 그날 측정 최고. 같은 축(개수) 하나 */
 const WD = ['일', '월', '화', '수', '목', '금', '토'], md = d => `${Number(d.slice(5, 7))}.${Number(d.slice(8))}`;
@@ -711,7 +775,7 @@ document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => { setTa
 function setMode(m) {
   cfg.mode = m; store.set('pu.cfg2', cfg);
   $('mTest').setAttribute('aria-pressed', m === 'test'); $('mTrain').setAttribute('aria-pressed', m === 'train');
-  if (view === 'idle' || view === 'done') { count = 0; show('idle'); }
+  if (view === 'idle' || view === 'done') { count = m === 'train' ? suggestNow() : 0; show('idle'); }
   drawCfg();
 }
 $('mTest').onclick = () => setMode('test');
@@ -924,24 +988,42 @@ async function syncAll() {
     leaves = Array.from(new Set(leaves.filter(d => !lvNo.includes(d)).concat(lv))).sort(); store.set('pu.leaves', leaves);
     // 계산 자료: 공휴일·부상 휴가·보급(이번 주와 지난 28일)·운영 설정. 하나가 실패해도 나머지는 반영한다(지난 값은 휴대폰에 남아 있다)
     const now = Date.now(), today = dayKey(now), from = [PU.weekStart(now), PU.addDays(today, -28)].sort()[0];
-    const [hol, sk, sup, conf] = await Promise.allSettled([PUSync.pullHolidays(), PUSync.pullSick(), PUSync.supplyDays(from), PUSync.appConfig()]);
+    const [hol, sk, sup, conf, pf] = await Promise.allSettled([PUSync.pullHolidays(), PUSync.pullSick(), PUSync.supplyDays(from), PUSync.appConfig(), PUSync.pullProfile()]);
     if (!same()) return;
     if (hol.status === 'fulfilled') { HOL.clear(); hol.value.forEach(d => HOL.add(d)); store.set('pu.hol', [...HOL]); }
     if (sk.status === 'fulfilled') { sick = sk.value; store.set('pu.sick', sick); }
     if (sup.status === 'fulfilled') { SUPPLY = Object.assign({}, SUPPLY, sup.value); store.set('pu.supply', SUPPLY); }
     if (conf.status === 'fulfilled') { TRIAL = conf.value.trial; store.set('pu.trial', TRIAL); }
+    if (pf.status === 'fulfilled' && pf.value && profile) Object.assign(profile, pf.value); // 호봉·출석·계급은 서버 값
+    // 오늘 보급 문턱을 넘었는데 값을 모르면(오프라인에서 한 세트) 지금 연다
+    if ((PU.scoreHistory(hist, Object.assign(ropts(), { collectSupplyDays: true })).supplyDays || []).includes(today) && SUPPLY[today] == null) await openSupply(today);
+    if (!same()) return;
     // 계급 이름·호봉·휘장(profiles)은 서버가 계산해 쓴다 — 여기서 올리지 않는다
     backfillRanks(hist, have); store.set('pu.badges', have);
     const bad = PU.invalidSets(hist, uid).length, closed = plan.closed.length, failed = pushed.failed.length;
     setSyncNote([bad && `올릴 수 없는 기록 ${bad}세트(개수 100 초과 등)`, closed && `지난주 기록 ${closed}세트는 마감되어 올리지 못했어요`,
       failed && `서버가 기록 ${failed}세트를 받지 않았어요(코드 ${pushed.failed[0].error.code})`,
       lvNo.length && `휴가권 ${lvNo.length}장은 지난 날짜라 올리지 못했어요`].filter(Boolean).join(' · '));
+    const seen = store.get('pu.closedN', 0); // 마감돼 못 올린 지난주 기록은 개수가 바뀔 때 한 번만 알린다(로컬 기록은 지우지 않는다)
+    if (closed !== seen) { store.set('pu.closedN', closed); if (closed) toast(`지난주 기록 ${closed}세트는 마감되어 올리지 못했어요`); }
+    if (pushed.ok.length) { clearTimeout(refreshTimer); refreshTimer = setTimeout(() => refreshServer(uid), 3500); } // 올린 직후엔 rescore가 아직일 수 있어 늦게 한 번 더
     drawHist(); drawGame(); drawCfg(); drawBoard();
   } catch (e) {
     const kind = PU.syncErrorKind(e), n = plan ? plan.push.length : PU.mine(hist, uid).filter(h => !h.owner).length;
     setSyncNote(kind === 'server' ? `서버가 기록을 거부했어요(코드 ${e.code})` : `동기화 대기 ${n}세트 · 연결되면 다시 올려요`);
   }
   finally { syncing = false; if (pending) { pending = false; syncSoon(); } }
+}
+// 서버가 계산한 값(세트 xp·프로필의 호봉·출석)을 다시 받는다
+let refreshTimer = 0;
+async function refreshServer(uid) {
+  try {
+    const [rows, pf] = await Promise.all([PUSync.pullSets(), PUSync.pullProfile()]);
+    if (!PUSync.user || PUSync.user.id !== uid) return;
+    if (PU.setServerXp(hist, rows)) store.set('pu.hist', hist);
+    if (pf && profile) Object.assign(profile, pf);
+    drawGame(); if (view === 'done') showResult(); drawBoard();
+  } catch (e) {}
 }
 function syncSoon() { clearTimeout(syncTimer); syncTimer = setTimeout(() => { if (PUSync.user && !loginDone) afterLogin(); else syncAll(); }, 500); } // 프로필을 못 불러온 상태면 그것부터 다시
 async function drawBoard() {
