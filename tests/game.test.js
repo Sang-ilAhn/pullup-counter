@@ -319,8 +319,76 @@ test('hobongOf: 휴가권 1장 = 평일 5일', () => {
   assert.equal(hb.missed, 6);
 });
 
-test('hobongOf: 경험치 100마다 1호봉', () => {
-  assert.equal(PU.hobongOf({ rows: one.rows, xpTotal: 250 }, [], noon(2026, 12, 22)).hobong, 3);
+test('hobongOf: 300 XP = 2호봉, 299 = 1호봉', () => {
+  assert.equal(PU.hobongOf({ rows: one.rows, xpTotal: 300 }, [], noon(2026, 12, 22)).hobong, 2);
+  assert.equal(PU.hobongOf({ rows: one.rows, xpTotal: 299 }, [], noon(2026, 12, 22)).hobong, 1);
+  assert.equal(PU.hobongOf({ rows: [], xpTotal: 900 }, [], noon(2026, 12, 22)).hobong, 4);
+});
+
+// 12-21(월) 뒤 평일 10일(12-22~1-4)에 n개 세트를 하는 기록. now = 1-5 정오라 1-4까지 센다
+const dailySets = (n, days) => days.map((d, i) => ({ id: 'd' + i, at: PU.kts(d, 9, 0), n, up: 1.5, down: 1.5, mode: 'train' }));
+const WD = ['2026-12-22', '2026-12-23', '2026-12-24', '2026-12-25', '2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01', '2027-01-04'];
+
+test('hobongOf: 0개 세트만 있는 날은 운동한 날이 아니다(평일 10일이면 감봉 1)', () => {
+  const first = { id: 'f', at: PU.kts('2026-12-21', 9, 0), n: 5, up: 1.5, down: 1.5, mode: 'train' };
+  const now = noon(2027, 1, 5);
+  const zero = PU.hobongOf(PU.scoreHistory([first].concat(dailySets(0, WD))), [], now);
+  assert.equal(zero.penalties, 1);
+  assert.equal(zero.missed, 0); // 10번째 날에 감봉하고 다시 센다
+  const one1 = PU.hobongOf(PU.scoreHistory([first].concat(dailySets(1, WD))), [], now);
+  assert.equal(one1.penalties, 0);
+  assert.equal(one1.missed, 0);
+});
+
+test('hobongOf: 공휴일은 쉰 날로 세지 않는다', () => {
+  const first = PU.scoreHistory([{ id: 'f', at: PU.kts('2026-12-21', 9, 0), n: 5, up: 1.5, down: 1.5, mode: 'train' }]);
+  const now = noon(2027, 1, 5);
+  assert.equal(PU.hobongOf(first, [], now).penalties, 1);
+  const hb = PU.hobongOf(first, [], now, { holidays: new Set(['2026-12-25']) });
+  assert.equal(hb.penalties, 0);
+  assert.equal(hb.missed, 9);
+});
+
+test('hobongOf: 휴가권 5일에도 공휴일은 안 세어 다음 평일까지 쉬는 날이 된다', () => {
+  const off = PU.leaveDays(['2026-12-28'], new Set(['2026-12-30']));
+  assert.deepEqual(Array.from(off).sort(), ['2026-12-28', '2026-12-29', '2026-12-31', '2027-01-01', '2027-01-04']);
+});
+
+test('hobongOf: 부상 휴가는 감봉 계산에서 빼고 31일째부터 다시 센다', () => {
+  const first = PU.scoreHistory([{ id: 'f', at: PU.kts('2026-12-21', 9, 0), n: 5, up: 1.5, down: 1.5, mode: 'train' }]);
+  const sick = [{ start: '2026-12-22', end: null }]; // 평일 30일 = 2027-02-01(월)까지
+  const a = PU.hobongOf(first, [], noon(2027, 1, 20), { sick });
+  assert.deepEqual([a.penalties, a.missed, a.warn], [0, 0, false]);
+  const b = PU.hobongOf(first, [], noon(2027, 2, 12), { sick }); // 2-2~2-11 평일 8일
+  assert.deepEqual([b.penalties, b.missed, b.warn], [0, 8, true]);
+  const c = PU.hobongOf(first, [], noon(2027, 2, 17), { sick }); // 2-2~2-16 평일 11일 → 10일째에 감봉
+  assert.deepEqual([c.penalties, c.missed], [1, 1]);
+  assert.equal(PU.hobongOf(first, [], noon(2027, 2, 17)).penalties, 4); // 부상 휴가가 없었다면 평일 41일 → 감봉 4
+});
+
+test('hobongOf: 근속 줄(5호봉마다)과 별(25호봉마다, 별이 생기면 줄은 0부터)', () => {
+  const at = hb => PU.hobongOf({ rows: [], xpTotal: (hb - 1) * 300 }, [], noon(2027, 1, 5));
+  assert.deepEqual([at(1), at(4), at(5), at(24)].map(x => [x.stripes, x.stars]), [[0, 0], [0, 0], [1, 0], [4, 0]]);
+  assert.deepEqual([at(25), at(29), at(30), at(50)].map(x => [x.stripes, x.stars]), [[0, 1], [0, 1], [1, 1], [0, 2]]);
+});
+
+/* 28일 휘장: 최근 28일 평일 중 휴가·공휴일·부상 휴가를 뺀 날이 분모 */
+const attend = k => { const days = []; for (let d = '2027-01-04'; days.length < k; d = PU.addDays(d, 1)) if (!PU.isWeekend(d)) days.push(d); return PU.scoreHistory(dailySets(1, days)); };
+const NOW_B = noon(2027, 1, 29); // 최근 28일(1-2~1-29) 평일 20일
+
+test('badgeOf: 40·60·80·100%는 동·은·금·개근, 40% 미만은 -', () => {
+  const lab = k => PU.badgeOf(attend(k), [], NOW_B);
+  assert.deepEqual([lab(7), lab(8), lab(12), lab(16), lab(20)].map(b => [b.att, b.den, b.label]),
+    [[7, 20, '-'], [8, 20, '동'], [12, 20, '은'], [16, 20, '금'], [20, 20, '개근']]);
+});
+
+test('badgeOf: 휴가권·공휴일·부상 휴가는 분모에서 뺀다, 분모가 8일 미만이면 휴가', () => {
+  const sc = attend(0);
+  assert.deepEqual(PU.badgeOf(sc, ['2027-01-11'], NOW_B), { att: 0, den: 15, label: '-' });                        // 휴가권 1장 = 평일 5일
+  assert.equal(PU.badgeOf(sc, [], NOW_B, { holidays: new Set(['2027-01-04', '2027-01-05']) }).den, 18);
+  assert.deepEqual(PU.badgeOf(attend(5), [], NOW_B, { sick: [{ start: '2027-01-11', end: null }] }), { att: 5, den: 5, label: '휴가' }); // 부상 휴가 30일이 창을 덮음
+  const late = PU.badgeOf(attend(5), [], NOW_B, { sick: [{ start: '2026-12-07', end: null }] }); // 1-15까지 부상 휴가, 31일째부터 다시 센다
+  assert.deepEqual(late, { att: 0, den: 10, label: '-' });
 });
 
 test('leavesLeft: 한 달 2장, 다음 달로 안 넘어감', () => {

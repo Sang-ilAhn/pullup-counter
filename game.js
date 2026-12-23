@@ -194,25 +194,41 @@ function statusOf(sc) {
 }
 function challengeGoal(sc) { const st = statusOf(sc); return st.si < 0 ? 3 : STATUSES[st.si].ranks[st.ri][0]; }
 
-/* 호봉 — 설계 3.2절 */
+/* 호봉·감봉 — 설계 3절. 운동한 날 = 1개 이상 세트가 있는 날. 공휴일·휴가권·부상 휴가 날은 쉰 날로 세지 않는다 */
 const LEAVE_DAYS = 5, PENALTY_DAYS = 10, WARN_DAYS = 7, LEAVES_PER_MONTH = 2;
-function leaveDays(leaves) {
+function leaveDays(leaves, hol) {
   const off = new Set();
-  leaves.forEach(k => { let d = k, c = 0; while (c < LEAVE_DAYS) { if (!isWeekend(d)) { off.add(d); c++; } d = addDays(d, 1); } });
+  (leaves || []).forEach(k => { let d = k, c = 0; while (c < LEAVE_DAYS) { if (!kweekend(d) && !(hol && hol.has(d))) { off.add(d); c++; } d = kadd(d, 1); } });
   return off;
 }
-function hobongOf(sc, leaves, now) {
-  const out = { hobong: Math.max(1, 1 + Math.floor(sc.xpTotal / 100)), missed: 0, warn: false, penalties: 0 };
-  if (!sc.rows.length) return out;
-  const days = new Set(sc.rows.map(r => dayKey(r.h.at))), off = leaveDays(leaves || []), today = dayKey(now);
-  let d = dayKey(sc.rows[0].h.at), missed = 0, pen = 0;
-  while (d < today) { // 오늘은 아직 끝나지 않았으므로 어제까지 센다
-    if (days.has(d)) missed = 0;
-    else if (!isWeekend(d) && !off.has(d) && ++missed >= PENALTY_DAYS) { pen++; missed = 0; }
-    d = addDays(d, 1);
+// opts: holidays(Set), sick([{start,end}])
+function hobongOf(sc, leaves, now, opts = {}) {
+  const hol = opts.holidays || null;
+  const out = { hobong: Math.max(1, 1 + Math.floor(sc.xpTotal / HOBONG_XP)), missed: 0, warn: false, penalties: 0 };
+  const act = sc.rows.filter(r => r.h.n > 0);
+  if (act.length) {
+    const days = new Set(act.map(r => kday(r.h.at))), off = leaveDays(leaves, hol), sick = sickDays(opts.sick, hol), today = kday(now);
+    let d = kday(act[0].h.at), missed = 0, pen = 0;
+    while (d < today) { // 오늘은 아직 끝나지 않았으므로 어제까지 센다
+      if (days.has(d)) missed = 0;
+      else if (!kweekend(d) && !off.has(d) && !sick.has(d) && !(hol && hol.has(d)) && ++missed >= PENALTY_DAYS) { pen++; missed = 0; }
+      d = kadd(d, 1);
+    }
+    if (days.has(today)) missed = 0;
+    Object.assign(out, { hobong: Math.max(1, out.hobong - pen), missed, warn: missed >= WARN_DAYS, penalties: pen });
   }
-  if (days.has(today)) missed = 0;
-  return { hobong: Math.max(1, 1 + Math.floor(sc.xpTotal / 100) - pen), missed, warn: missed >= WARN_DAYS, penalties: pen };
+  out.stripes = Math.floor(out.hobong / 5) % 5; out.stars = Math.floor(out.hobong / 25); // 5호봉마다 줄, 25호봉마다 별(별이 생기면 줄은 0부터)
+  return out;
+}
+// 28일 휘장(표시 전용): 최근 28일 평일 중 휴가·공휴일·부상 휴가를 뺀 날이 분모, 실제로 세트를 한 날이 분자
+function badgeOf(sc, leaves, now, opts = {}) {
+  const hol = opts.holidays || null, off = leaveDays(leaves, hol), sick = sickDays(opts.sick, hol);
+  const days = new Set(sc.rows.filter(r => r.h.n > 0).map(r => kday(r.h.at)));
+  let d = kadd(kday(now), -27), den = 0, att = 0;
+  for (let i = 0; i < 28; i++, d = kadd(d, 1)) { if (kweekend(d) || off.has(d) || sick.has(d) || (hol && hol.has(d))) continue; den++; if (days.has(d)) att++; }
+  if (den < 8) return { att, den, label: '휴가' };
+  const r = att / den;
+  return { att, den, label: r >= 1 ? '개근' : r >= 0.8 ? '금' : r >= 0.6 ? '은' : r >= 0.4 ? '동' : '-' };
 }
 function leavesLeft(leaves, now) { const m = dayKey(now).slice(0, 7); return Math.max(0, LEAVES_PER_MONTH - leaves.filter(k => k.startsWith(m)).length); }
 
@@ -367,7 +383,7 @@ function backfillRanks(hist, have) {
 const api = { PREP, eventAt, koNum, dayKey, TIERS, tierOf, statsOf, BADGES, newBadges, backfillRanks,
   addDays, isWeekend, weekStart, parseDay, kts, ddiff, STATUSES, isTest, rankIdx, unlockedCount, beatStatus,
   RULE_V2, DAILY_CAP, XP_CAP, HOBONG_XP, SICK_WEEKDAYS, sickDays, scoreHistory, statusOf, challengeGoal,
-  LEAVE_DAYS, PENALTY_DAYS, WARN_DAYS, LEAVES_PER_MONTH, leaveDays, hobongOf, leavesLeft,
+  LEAVE_DAYS, PENALTY_DAYS, WARN_DAYS, LEAVES_PER_MONTH, leaveDays, hobongOf, badgeOf, leavesLeft,
   nearMiss, boardGap, uuid, ensureIds, parseExport, mergeHist,
   validSet, mine, planPush, invalidSets, markOwned, forget, dropOthers, staleLink, syncErrorKind, cut12, loginStep };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.PU = api;
