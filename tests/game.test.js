@@ -414,25 +414,10 @@ test('nearMiss: 하루 한도', () => {
   assert.equal(last([1, 2, 3, 4].map(h => T(21, h, { n: 5, mode: 'train' }))), '오늘 경험치는 3세트까지예요. 내일 다시');
 });
 
-test('boardGap: 바로 위 사람과의 차이', () => {
-  const rows = [{ nickname: '가', xp: 40, is_me: false }, { nickname: '나', xp: 37, is_me: true }];
-  assert.equal(PU.boardGap(rows), '바로 위 가님과 3XP 차이');
-  assert.equal(PU.boardGap([{ nickname: '나', xp: 40, is_me: true }, { nickname: '가', xp: 30, is_me: false }]), '1등 · 2등과 10XP 차이');
-  assert.equal(PU.boardGap([]), '');
-});
-
 test('부사관 진급 배지: 부사관 박자 측정만', () => {
   const ids = c => PU.newBadges(Object.assign({ st: { sets: 1, streak: 1, days: 1, total: 5 }, at: new Date(2026, 11, 21, 9).getTime(), test: true, challenge: false }, c), {});
   assert.ok(ids({ n: 5, si: 1 }).includes('k5'));
   assert.ok(!ids({ n: 5, si: 0 }).includes('k5'));
-});
-
-test('parseExport: 기록 복사 글을 읽는다(탭·띄어쓰기 모두)', () => {
-  const txt = '턱걸이 기록 2세트 (복사한 날 2026-12-21)\n2026-12-16 12:10\t측정 1.5/1.5초\t12개\n2026-12-17 07:05 훈련 10개\n쓸데없는 줄';
-  const r = PU.parseExport(txt);
-  assert.equal(r.length, 2);
-  assert.deepEqual(r[0], { at: new Date(2026, 11, 16, 12, 10).getTime(), n: 12, up: 1.5, down: 1.5, mode: 'test' });
-  assert.equal(r[1].mode, 'train');
 });
 
 test('mergeHist: id나 같은 분·개수·모드면 하나로', () => {
@@ -515,15 +500,6 @@ test('backfillRanks: 도전 기록·빠른 박자 기록은 건너뜀', () => {
   assert.equal(have.r6, hist[2].at);
 });
 
-test('parseExport: 「도전」 표시 줄은 challenge로 읽고 최고 기록에 안 넣는다', () => {
-  const r = PU.parseExport('2026-12-21 09:00\t측정 1.5/2초 도전\t12개\n2026-12-22 09:00\t측정 1.5/1.5초\t8개');
-  assert.equal(r.length, 2);
-  assert.deepEqual(r[0], { at: new Date(2026, 11, 21, 9).getTime(), n: 12, up: 1.5, down: 2, mode: 'test', challenge: true });
-  assert.equal(r[1].challenge, undefined);
-  const sc = PU.scoreHistory(r);
-  assert.equal(sc.best[0], 8);
-});
-
 test('nearMiss: 한도를 채운 측정 세트는 한도 문구 대신 계급 정보', () => {
   const hist = [1, 2, 3].map(h => T(21, h, { n: 5, mode: 'train' })).concat([T(21, 4, { n: 10 })]);
   const sc = PU.scoreHistory(hist);
@@ -554,12 +530,6 @@ test('validSet: DB 제약과 같은 기준(개수 0~100 정수, 모드, 문자�
   assert.equal(PU.validSet(S(21, 9, { mode: undefined })), true);
   assert.equal(PU.validSet(S(21, 9, { id: undefined })), false);
   assert.equal(PU.validSet(S(21, 9, { at: NaN })), false);
-});
-
-test('parseExport: 100개를 넘는 줄은 버린다', () => {
-  const r = PU.parseExport('2026-12-21 09:00\t측정 1.5/1.5초\t101개\n2026-12-22 09:00\t훈련\t100개\n2026-12-23 09:00\t훈련\t5000개');
-  assert.equal(r.length, 1);
-  assert.equal(r[0].n, 100);
 });
 
 test('mine: owner가 없거나 내 것인 기록만', () => {

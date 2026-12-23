@@ -199,7 +199,7 @@ function statusOf(sc) {
 function challengeGoal(sc) { const st = statusOf(sc); return st.si < 0 ? 3 : STATUSES[st.si].ranks[st.ri][0]; }
 
 /* 호봉·감봉 — 설계 3절. 운동한 날 = 1개 이상 세트가 있는 날. 공휴일·휴가권·부상 휴가 날은 쉰 날로 세지 않는다 */
-const LEAVE_DAYS = 5, PENALTY_DAYS = 10, WARN_DAYS = 7, LEAVES_PER_MONTH = 2;
+const LEAVE_DAYS = 5, PENALTY_DAYS = 10, WARN_DAYS = 7, LEAVES_PER_MONTH = 2, STRIPE_EVERY = 5, STAR_EVERY = 25;
 function leaveDays(leaves, hol) {
   const off = new Set();
   (leaves || []).forEach(k => { let d = k, c = 0; while (c < LEAVE_DAYS) { if (!kweekend(d) && !(hol && hol.has(d))) { off.add(d); c++; } d = kadd(d, 1); } });
@@ -221,7 +221,7 @@ function hobongOf(sc, leaves, now, opts = {}) {
     if (days.has(today)) missed = 0;
     Object.assign(out, { hobong: Math.max(1, out.hobong - pen), missed, warn: missed >= WARN_DAYS, penalties: pen });
   }
-  out.stripes = Math.floor(out.hobong / 5) % 5; out.stars = Math.floor(out.hobong / 25); // 5호봉마다 줄, 25호봉마다 별(별이 생기면 줄은 0부터)
+  out.stripes = Math.floor(out.hobong / STRIPE_EVERY) % (STAR_EVERY / STRIPE_EVERY); out.stars = Math.floor(out.hobong / STAR_EVERY); // 5호봉마다 줄, 25호봉마다 별(별이 생기면 줄은 0부터)
   return out;
 }
 // 28일 휘장(표시 전용): 최근 28일 평일 중 휴가·공휴일·부상 휴가를 뺀 날이 분모, 실제로 세트를 한 날이 분자
@@ -260,11 +260,121 @@ function nearMiss(sc, row) {
   if (ns && ns.open && sc.unlocked > row.si + 1 && row.prevBest < s.ranks[s.ranks.length - 1][0]) return `${ns.name} 박자(${ns.up}/${ns.down}초)가 열렸어요`;
   return `${s.name} 최고 계급이에요`;
 }
+/* 화면용 판단 — UI 설계 3·4·5·6·15절. 모두 순수 함수 */
+// 오늘 경험치가 쌓인 세트: 1개 이상, 부상 휴가 날이 아니고 하루 3세트·주 5일 한도에 안 걸린 세트(규칙과 같은 기준으로 scoreHistory 결과를 쓴다)
+function todaySets(hist, now, opts = {}) {
+  const today = kday(now);
+  return scoreHistory(hist, opts).rows.filter(r => r.day === today && r.h.n > 0 && !r.sick && !r.capped).length;
+}
+// 이번 주(월~일) 경험치를 받은 날 수(최대 5)
+function weekDaysUsed(hist, now, opts = {}) {
+  const wk = weekStart(now);
+  return new Set(scoreHistory(hist, opts).rows.filter(r => r.wk === wk && r.h.n > 0 && !r.sick && !r.weekFull).map(r => r.day)).size;
+}
+// 훈련 권장 개수 = max(1, 현재 신분 최고 − 2). 측정 기록이 없으면 0
+function trainSuggest(sc) {
+  const st = statusOf(sc), b = sc.best[st.si >= 0 ? st.si : 0];
+  return b > 0 ? Math.max(1, b - 2) : 0;
+}
+const TEST_REVIEW_DAYS = 7;
+// 오늘 할 일: first(측정 전) / test(마지막 측정 7일 이상) / train / sick(부상 휴가 중 측정 권유 대신)
+function todayPlan(hist, now, opts = {}) {
+  const sc = scoreHistory(hist, opts), today = kday(now);
+  const sets = sc.rows.filter(r => r.day === today && r.h.n > 0 && !r.sick && !r.capped).length;
+  const tests = hist.filter(h => isTest(h) && h.n > 0);
+  const lastTest = tests.reduce((a, h) => Math.max(a, h.at), 0);
+  let kind = 'train', text;
+  if (!sc.best.some(b => b > 0)) { kind = 'first'; text = '측정 모드로 첫 세트를 해 보세요 · 계급이 매겨져요'; }
+  else if (ddiff(kday(lastTest), today) >= TEST_REVIEW_DAYS) { kind = 'test'; text = '이번 주 측정해 보세요'; }
+  if (kind !== 'train' && sickDays(opts.sick, opts.holidays || null).has(today)) { kind = 'sick'; text = '부상 휴가 중에는 측정을 권하지 않아요'; }
+  if (kind === 'train') text = sets >= RULE_V2.dailySets ? '오늘 경험치 다 채웠어요' : `훈련 ${trainSuggest(sc)}개 × ${RULE_V2.dailySets}세트`;
+  return { kind, text, done: sets >= RULE_V2.dailySets, sets, dots: '●'.repeat(sets) + '○'.repeat(Math.max(0, RULE_V2.dailySets - sets)) };
+}
+// 오늘의 보급 줄. supplyKnown=false(오프라인·로그인 전)이면 평일 보급 값은 확정 전이라 「연결되면 열려요」
+function supplyLine(sc, day, supplyKnown) {
+  const rows = sc.rows.filter(r => r.day === day), got = rows.find(r => r.lotx > 0), pending = rows.some(r => r.supplyPending);
+  if (got && (isWeekend(day) || supplyKnown !== false)) return got.lotx === 25 ? '오늘은 보급의 날! +25' : `오늘의 보급 +${got.lotx} 받음`;
+  if (got || pending) return '보급 상자는 연결되면 열려요';
+  return `오늘의 보급: ${sc.best[0] > 0 ? Math.min(RULE_V2.supplyNeed, sc.best[0]) : RULE_V2.supplyNeed}개 채우면 열려요`;
+}
+// 다음 목표 {text, pct(0~100)}
+function nextGoal(sc) {
+  const st = statusOf(sc), pct = (v, lo, hi) => Math.max(0, Math.min(100, Math.round((v - lo) / (hi - lo) * 100)));
+  if (st.si < 0) { const [m, name] = STATUSES[0].ranks[0]; return { text: `${name}까지 ${m - sc.best[0]}개`, pct: pct(sc.best[0], 0, m) }; }
+  const s = STATUSES[st.si], rk = s.ranks, b = sc.best[st.si], next = STATUSES[st.si + 1], last = rk.length - 1;
+  if (st.ri < last) {
+    const nx = rk[st.ri + 1];
+    return { text: `${nx[1]}까지 ${nx[0] - b}개` + (st.ri + 1 === last && next && next.open ? ` · ${nx[0]}개면 ${next.name} 박자가 열려요` : ''), pct: pct(b, rk[st.ri][0], nx[0]) };
+  }
+  if (next && next.open && sc.unlocked > st.si + 1) { const [m, name] = next.ranks[0], nb = sc.best[st.si + 1]; return { text: `${name}까지 ${m - nb}개 · ${next.name} 박자`, pct: pct(nb, 0, m) }; }
+  return { text: `${rk[last][1]} 달성 · 다음은 🔒 ???`, pct: 100 };
+}
+const BADGE_PRIORITY = ['k14', 'k11', 'k8', 'k5', 'r18', 'r15', 'r12', 'r10', 'r9', 'r6', 'r3', 'pb', 'tempo', 't1000', 't500', 't100', 's7', 's3', 'd10', 'dawn', 'first'];
+const RECENT_BADGE_DAYS = 7;
+// 최근 7일(KST 날짜 기준, 7일 전 포함) 안에 딴 가장 새 배지. have = {배지id: 딴 시각}
+function recentAchievement(have, now) {
+  const today = kday(now), prio = id => { const i = BADGE_PRIORITY.indexOf(id); return i < 0 ? 99 : i; };
+  let pick = null;
+  BADGES.forEach(b => {
+    const ts = have && have[b.id]; if (!ts) return;
+    const ago = Math.max(0, ddiff(kday(ts), today)); if (ago > RECENT_BADGE_DAYS) return;
+    if (!pick || ts > pick.ts || (ts === pick.ts && prio(b.id) < prio(pick.id))) pick = { id: b.id, name: b.name, ts, ago };
+  });
+  return pick && { id: pick.id, name: pick.name, when: pick.ago === 0 ? '오늘' : pick.ago === 1 ? '어제' : `${pick.ago}일 전` };
+}
+// 순위표 줄 고르기. 입력은 서버 leaderboard 행(정렬은 서버가 한다 — 다시 정렬하지 않는다). rank = 나보다 경험치가 많은 사람 수 + 1(같은 경험치는 같은 순위)
+const BOARD_ALL = 10;
+function boardRows(rows) {
+  const n = rows.length; if (!n) return [];
+  const ranked = rows.map(r => ({ ...r, rank: 1 + rows.filter(o => o.xp > r.xp).length, tie: rows.filter(o => o.xp === r.xp).length > 1 }));
+  if (n <= BOARD_ALL) return ranked;
+  const keep = new Set([0, 1, 2]), me = rows.findIndex(r => r.is_me);
+  if (me >= 0) for (let i = me - 2; i <= me + 2; i++) if (i >= 0 && i < n) keep.add(i);
+  const out = []; let prev = -1;
+  ranked.forEach((r, i) => { if (!keep.has(i)) return; if (i > prev + 1) out.push({ gap: true }); out.push(r); prev = i; });
+  if (prev < n - 1) out.push({ gap: true });
+  return out;
+}
+// 순위표 아래 한 줄(전체 행을 넣는다)
 function boardGap(rows) {
-  const i = rows.findIndex(r => r.is_me);
-  if (i < 0) return '';
-  if (i === 0) return rows.length > 1 ? `1등 · 2등과 ${rows[0].xp - rows[1].xp}XP 차이` : '1등';
-  return `바로 위 ${rows[i - 1].nickname}님과 ${rows[i - 1].xp - rows[i].xp}XP 차이`;
+  const i = rows.findIndex(r => r.is_me); if (i < 0) return '';
+  const me = rows[i], higher = rows.filter(r => r.xp > me.xp), others = rows.filter((r, j) => j !== i);
+  if (higher.length) return `한 칸 위까지 ${Math.min(...higher.map(r => r.xp)) - me.xp} XP`; // 같은 경험치는 건너뛰고 더 높은 사람과 비교
+  if (others.some(r => r.xp === me.xp)) return '공동 1위예요';
+  return others.length ? `1위예요 · 2위와 ${me.xp - Math.max(...others.map(r => r.xp))} XP 차이` : '1위예요';
+}
+// 최근 days일(오늘 포함, 오래된 날부터): total = 1개 이상 세트의 개수 합, best = 도전이 아닌 측정 최고(없으면 null)
+function chartDays(hist, now, days = 28) {
+  const today = kday(now), by = {};
+  hist.forEach(h => { if (h.n > 0) (by[kday(h.at)] || (by[kday(h.at)] = [])).push(h); });
+  const out = [];
+  for (let i = days - 1; i >= 0; i--) {
+    const day = kadd(today, -i), list = by[day] || [], tests = list.filter(h => isTest(h) && !h.challenge);
+    out.push({ day, total: list.reduce((a, h) => a + h.n, 0), best: tests.length ? Math.max(...tests.map(h => h.n)) : null });
+  }
+  return out;
+}
+// 「?」 안내 문구. 숫자는 RULE_V2·상수에서 넣는다(문구와 규칙이 따로 놀지 않게). 문구 출처: RULE_V2 설계 2-4절
+function helpText(key) {
+  const R = RULE_V2, E = STATUSES[0], N = STATUSES[1], hd = n => (n === 10 ? '열흘' : `${n}일`), wk = d => d / 7;
+  const supply = `오늘의 보급: 그날 한 개수가 ${R.supplyNeed}개(내 최고가 ${R.supplyNeed}개보다 적으면 내 최고)에 닿으면 ${R.supply.map(([, v]) => '+' + v).join(', ')} 중 하나. 그날 처음 연 사람이 상자를 열고, 그날 운동한 사람은 모두 같은 보급을 받아요. +${Math.max(...R.supply.map(([, v]) => v))}는 평일 ${R.pity}일 안에 꼭 한 번 와요. 평일 ${R.returnGap}일 이상 쉬고 돌아온 날은 최소 +${R.returnMin}(${wk(R.returnEvery)}주에 1번).`;
+  const hobong = lead => `${HOBONG_XP} XP마다 ${lead}. 평일 ${hd(PENALTY_DAYS)} 꽉 채우면 약 1호봉, 평일 ${hd(PENALTY_DAYS)} 쉬면 1호봉 감봉이에요(${WARN_DAYS}일째에 미리 알려 드려요).`;
+  const t = {
+    rank: `측정 모드로 잰 한 세트 최고 개수로 정해져요. ${E.name} 박자(올라가기 ${E.up}초·내려오기 ${E.down}초)로 ${E.ranks.map(([m, nm]) => `${m}개 ${nm}`).join(', ')}. ${E.ranks[E.ranks.length - 1][1]}이 되면 ${N.name} 박자(내려오기 ${N.down}초)가 열려요. 훈련 모드 세트는 계급에 들어가지 않아요. 한 번 오른 계급은 내려가지 않아요.`,
+    hobong: `${hobong('1호봉 올라요')} 쉬어야 할 때는 휴가권을 쓰세요. ${STRIPE_EVERY}호봉마다 줄이 하나, ${STAR_EVERY}호봉마다 별이 하나 붙어요.`,
+    leave: `한 달에 ${LEAVES_PER_MONTH}장. 1장을 쓰면 그날부터 평일 ${LEAVE_DAYS}일은 호봉이 깎이는 날로 세지 않아요.`,
+    sick: `부상 휴가는 1년에 한 번, 평일 최대 ${SICK_WEEKDAYS}일까지 쓸 수 있어요. 쉬는 동안 호봉이 깎이지 않고 휘장 계산에서도 빠지지만, 경험치도 쌓이지 않아요. 부상 휴가 중에는 측정을 권하지 않아요.`,
+    board: `이번 주(월~일) 경험치 순서예요. 하루 ${R.dailySets}세트, 한 주 ${R.weekDays}일까지 들어가요. 이번 주 기록이 있는 사람만 보여요. 경험치가 같으면 같은 순위이고, 그 주에 먼저 도달한 사람이 위에 보여요.`,
+    supply,
+    xp: ['경험치는 이렇게 쌓여요',
+      `1. 세트 하나 = 개수만큼 경험치, ${R.setRepsMax}개까지. 측정이든 훈련이든 같아요. 하루 ${R.dailySets}세트, 한 주 ${R.weekDays}일까지 쳐요.`,
+      `2. ${supply}`,
+      `3. 측정으로 최고 기록이 오르면 1개마다 ${Math.round(pbUnit(0))} XP가 적립돼요. 최고가 안 올라도 최근 ${wk(R.recentDays)}주 최고를 넘으면 ${R.recentBonus} XP가 적립돼요(${wk(R.recentEvery)}주에 1번). 적립은 최고−${R.payWithin}개 이상 한 측정에서 한 주 ${R.measureWeekCap}까지 받아요.`,
+      `4. 박자 도전(내려오기 +${R.chalTempo}초로 지금 계급 개수)에 성공하면 주 1회 +${R.chal}.`,
+      `5. ${hobong('1호봉')}`,
+      '', '계급은 실력, 근속은 꾸준함이에요. 둘은 따로 셉니다.'].join('\n')
+  };
+  return t[key] || '';
 }
 
 /* 기록 id·옮기기 */
@@ -273,18 +383,6 @@ function uuid() {
   return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); });
 }
 function ensureIds(hist) { let n = 0; hist.forEach(h => { if (!h.id) { h.id = uuid(); n++; } }); return n; }
-// 「기록 복사」 글: YYYY-MM-DD HH:MM  (측정 a/b초[ 도전] | 훈련)  N개
-function parseExport(text) {
-  const out = [], re = /^(\d{4})-(\d{2})-(\d{2})\s+(\d{1,2}):(\d{2})\s+(?:측정\s+([\d.]+)\/([\d.]+)초(\s+도전)?|(훈련))\s+(\d+)개\s*$/;
-  text.split(/\r?\n/).forEach(line => {
-    const m = line.trim().match(re); if (!m) return;
-    if (+m[10] > 100) return; // 서버 제약(0~100)을 넘는 줄은 읽지 않는다
-    const at = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]).getTime();
-    if (m[9]) out.push({ at, n: +m[10], up: 1.5, down: 1.5, mode: 'train' });
-    else { const h = { at, n: +m[10], up: +m[6], down: +m[7], mode: 'test' }; if (m[8]) h.challenge = true; out.push(h); } // 도전은 목표(target)를 몰라 보너스 없이 읽는다
-  });
-  return out;
-}
 const minuteKey = h => Math.floor(h.at / 60000) + '|' + h.n + '|' + (h.mode || 'test');
 // id가 있는 기록은 id로만 판정하고, 분 단위 비교는 id 없는 기록(붙여넣은 옛 기록)에만 쓴다
 function mergeHist(base, extra) {
@@ -393,7 +491,8 @@ const api = { PREP, eventAt, koNum, dayKey, TIERS, tierOf, statsOf, BADGES, newB
   addDays, isWeekend, weekStart, parseDay, kts, ddiff, STATUSES, isTest, rankIdx, beatStatus,
   RULE_V2, DAILY_CAP, XP_CAP, HOBONG_XP, SICK_WEEKDAYS, sickDays, scoreHistory, statusOf, challengeGoal,
   LEAVE_DAYS, PENALTY_DAYS, WARN_DAYS, LEAVES_PER_MONTH, leaveDays, hobongOf, badgeOf, leavesLeft,
-  nearMiss, boardGap, uuid, ensureIds, parseExport, mergeHist,
+  nearMiss, boardGap, uuid, ensureIds, mergeHist,
+  todaySets, weekDaysUsed, trainSuggest, todayPlan, supplyLine, nextGoal, recentAchievement, boardRows, chartDays, helpText,
   validSet, mine, planPush, invalidSets, markOwned, forget, dropOthers, staleLink, syncErrorKind, cut12, loginStep };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.PU = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
