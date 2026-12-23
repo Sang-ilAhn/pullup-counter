@@ -302,11 +302,12 @@ function todayPlan(hist, now, opts = {}) {
   else if (kind === 'train') text = done ? '오늘 경험치 다 채웠어요' : `훈련 ${trainSuggest(sc)}개 × ${RULE_V2.dailySets}세트`;
   return { kind, text, done, sets, dots: '●'.repeat(sets) + '○'.repeat(Math.max(0, RULE_V2.dailySets - sets)) };
 }
-// 오늘의 보급 줄. supplyKnown=false(오프라인·로그인 전)이면 평일 보급 값은 확정 전이라 「연결되면 열려요」(생략하면 아는 것으로 본다)
+// 오늘의 보급 줄. 상태 인자: false(오프라인)이면 평일 보급 값은 확정 전이라 「연결되면 열려요」, 'login'(로그인 전)이면 「로그인하면 열려요」(생략하면 아는 것으로 본다)
 function supplyLine(sc, day, supplyKnown) {
+  const closed = supplyKnown === 'login' ? '보급 상자는 로그인하면 열려요' : '보급 상자는 연결되면 열려요';
   const rows = sc.rows.filter(r => r.day === day), got = rows.find(r => r.lotx > 0), pending = rows.some(r => r.supplyPending);
-  if (got && (isWeekend(day) || supplyKnown !== false)) return got.lotx === 25 ? '오늘은 보급의 날! +25' : `오늘의 보급 +${got.lotx} 받음`;
-  if (got || pending) return '보급 상자는 연결되면 열려요';
+  if (got && (isWeekend(day) || (supplyKnown !== false && supplyKnown !== 'login'))) return got.lotx === 25 ? '오늘은 보급의 날! +25' : `오늘의 보급 +${got.lotx} 받음`;
+  if (got || pending) return closed;
   const st = dayState(sc, day), none = '오늘은 보급이 없어요 · ';
   if (st.sick) return none + '부상 휴가 중';
   if (st.weekFull) return none + '이번 주 경험치는 다 찼어요';
@@ -381,7 +382,7 @@ function helpText(key) {
     rank: `측정 모드로 잰 한 세트 최고 개수로 정해져요. ${E.name} 박자(올라가기 ${E.up}초·내려오기 ${E.down}초)로 ${E.ranks.map(([m, nm]) => `${m}개 ${nm}`).join(', ')}. ${E.ranks[E.ranks.length - 1][1]}이 되면 ${N.name} 박자(내려오기 ${N.down}초)가 열려요. 훈련 모드 세트는 계급에 들어가지 않아요. 한 번 오른 계급은 내려가지 않아요.`,
     hobong: `${hobong('1호봉 올라요')} 쉬어야 할 때는 휴가권을 쓰세요. 근속 각인판 빛이 ${HOBONG_TIERS[2][0]}호봉 은빛, ${HOBONG_TIERS[1][0]}호봉 금빛, ${HOBONG_TIERS[0][0]}호봉 붉은 빛으로 바뀌어요.`,
     leave: `한 달에 ${LEAVES_PER_MONTH}장. 1장을 쓰면 그날부터 평일 ${LEAVE_DAYS}일은 호봉이 깎이는 날로 세지 않아요.`,
-    sick: `부상 휴가는 1년에 한 번, 평일 최대 ${SICK_WEEKDAYS}일까지 쓸 수 있어요. 쉬는 동안 호봉이 깎이지 않고 출석 엠블럼 계산에서도 빠져요. 세트 경험치·보급은 없어요(측정 최고와 적립은 남아요). 부상 휴가 중에는 측정을 권하지 않아요.`,
+    sick: `부상 휴가는 1년에 한 번, 평일 최대 ${SICK_WEEKDAYS}일까지 쓸 수 있어요. 쉬는 동안 호봉이 깎이지 않고 출석 엠블럼 계산에서도 빠져요. 세트 경험치·보급은 없어요(측정 최고와 적립은 남아요). 부상 휴가 중에는 측정을 권하지 않아요. 끝내기를 누르면 오늘까지 쉬고 내일부터 다시 경험치를 받아요.`,
     board: `이번 주(월~일) 경험치 순서예요. 하루 ${R.dailySets}세트, 한 주 ${R.weekDays}일까지 들어가요. 이번 주 기록이 있는 사람만 보여요. 경험치가 같으면 같은 순위이고, 그 주에 먼저 도달한 사람이 위에 보여요.`,
     supply,
     xp: ['경험치는 이렇게 쌓여요',

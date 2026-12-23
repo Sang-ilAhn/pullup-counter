@@ -190,7 +190,7 @@ describe('rescore DB 통합(PGlite)', { skip }, () => {
   test('트리거: xp만 고치면 부르지 않고, 다른 열을 고치거나 지우면 그 사람만 한 번', async () => {
     const [{ id }] = await q('select id::text as id from public.sets where user_id = $1 order by at limit 1', [U1]);
     let c0 = await calls();
-    await db.query('update public.sets set xp = xp + 1 where id = $1', [id]);
+    await db.query('update public.sets set xp = case when xp is null or xp >= 60 then 0 else xp + 1 end where id = $1', [id]); // 범위(0~60)를 넘지 않게 — 보급 +25를 뽑은 세트는 xp가 60일 수 있다
     assert.equal(await calls(), c0, 'xp만 바뀐 갱신');
     await db.query('update public.sets set n = n where id = $1', [id]);
     assert.equal(await calls(), c0, '값이 그대로인 갱신');
@@ -203,6 +203,17 @@ describe('rescore DB 통합(PGlite)', { skip }, () => {
     assert.equal(await calls(), c0 + 1);
     const last = (await q('select body from net.calls order by id desc limit 1'))[0].body;
     assert.deepEqual(last, { user_id: U1 });
+  });
+
+  test('새 세트의 xp는 null(계산 전)이고 null을 허용한다 — 0 XP로 보이지 않게(검토 I2)', async () => {
+    await db.exec('begin');
+    try {
+      await db.query(`insert into public.sets (id, user_id, at, mode, n, up, down) values ('bbbbbbbb-0000-4000-8000-0000000000aa', $1, now() - interval '1 minute', 'train', 5, 1.5, 1.5)`, [U1]);
+      const [{ xp }] = await q(`select xp from public.sets where id = 'bbbbbbbb-0000-4000-8000-0000000000aa'`);
+      assert.equal(xp, null);
+      await db.query(`update public.sets set xp = null where id = 'bbbbbbbb-0000-4000-8000-0000000000aa'`); // null로 되돌려도 제약에 걸리지 않는다
+      await assert.rejects(db.query(`update public.sets set xp = 61 where id = 'bbbbbbbb-0000-4000-8000-0000000000aa'`), /sets_xp_range/);
+    } finally { await db.exec('rollback'); }
   });
 
   test('호출 경로가 실패해도 클라이언트의 기록 저장은 성공한다(경고만)', async () => {

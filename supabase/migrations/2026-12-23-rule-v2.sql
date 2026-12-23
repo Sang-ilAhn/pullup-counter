@@ -243,7 +243,8 @@ revoke insert, update, delete on public.profiles from authenticated;
 grant insert (id, nickname), update (nickname) on public.profiles to authenticated;
 
 -- ───────────────────────── 5. sets ─────────────────────────
--- xp: 서버(rescore)만 쓴다. 한 세트 최대 5 + 30 + 25 = 60. 클라이언트는 xp를 보내지 않으므로 기본값 0.
+-- xp: 서버(rescore)만 쓴다. 한 세트 최대 5 + 30 + 25 = 60. 클라이언트는 xp를 보내지 않으므로 기본값 null = 「아직 계산 전」
+-- (0과 구분한다 — 계산 전인 세트를 0 XP로 보이지 않게. 화면은 null이면 자기 계산값을 유지한다. 합계는 null을 건너뛴다)
 do $$
 declare c record;
 begin
@@ -256,7 +257,8 @@ begin
   end loop;
 end $$;
 alter table public.sets add constraint sets_xp_range check (xp between 0 and 60);
-alter table public.sets alter column xp set default 0;
+alter table public.sets alter column xp drop not null;
+alter table public.sets alter column xp drop default;   -- 기본값 null (다시 실행해도 안전)
 alter table public.sets add column if not exists created_at timestamptz not null default now();
 
 -- sets_guard:

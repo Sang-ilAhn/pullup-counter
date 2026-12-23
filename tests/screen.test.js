@@ -143,6 +143,15 @@ test('supplyLine: 오늘 보급을 받을 수 없는 날은 이유와 함께 알
   assert.equal(line([1, 2, 3].map(h => S('2027-01-12', 4, 'train', { hh: h })), '2027-01-12'), '오늘의 보급 +10 받음'); // 3세트를 써도 받았으면 받음이 먼저
 });
 
+test('supplyLine: 로그인 전이면 「로그인하면 열려요」, 오프라인이면 「연결되면 열려요」', () => {
+  const day = '2027-01-05'; // 화요일
+  const sc = PU.scoreHistory([S(day, 8)], {});
+  assert.equal(PU.supplyLine(sc, day, 'login'), '보급 상자는 로그인하면 열려요');
+  assert.equal(PU.supplyLine(sc, day, false), '보급 상자는 연결되면 열려요');
+  assert.equal(PU.supplyLine(sc, day), '보급 상자는 연결되면 열려요');
+  assert.equal(PU.supplyLine(PU.scoreHistory([S('2027-01-09', 8)], {}), '2027-01-09', 'login'), '오늘의 보급 +10 받음'); // 주말은 서버 없이 확정
+});
+
 test('supplyLine: 주말 보급은 +10 고정이라 연결과 무관', () => {
   const day = '2027-01-09';
   assert.equal(PU.supplyLine(PU.scoreHistory([S(day, 8)], {}), day, false), '오늘의 보급 +10 받음');
@@ -288,7 +297,7 @@ test('helpText: 계급', () => {
 test('helpText: 호봉·휴가권·부상 휴가·순위', () => {
   assert.equal(PU.helpText('hobong'), '300 XP마다 1호봉 올라요. 평일 열흘 꽉 채우면 약 1호봉, 평일 10일을 쉬면 1호봉 감봉이에요(평일 7일을 쉬면 미리 알려 드려요). 쉬어야 할 때는 휴가권을 쓰세요. 근속 각인판 빛이 10호봉 은빛, 25호봉 금빛, 50호봉 붉은 빛으로 바뀌어요.');
   assert.equal(PU.helpText('leave'), '한 달에 2장. 1장을 쓰면 그날부터 평일 5일은 호봉이 깎이는 날로 세지 않아요.');
-  assert.equal(PU.helpText('sick'), '부상 휴가는 1년에 한 번, 평일 최대 30일까지 쓸 수 있어요. 쉬는 동안 호봉이 깎이지 않고 출석 엠블럼 계산에서도 빠져요. 세트 경험치·보급은 없어요(측정 최고와 적립은 남아요). 부상 휴가 중에는 측정을 권하지 않아요.');
+  assert.equal(PU.helpText('sick'), '부상 휴가는 1년에 한 번, 평일 최대 30일까지 쓸 수 있어요. 쉬는 동안 호봉이 깎이지 않고 출석 엠블럼 계산에서도 빠져요. 세트 경험치·보급은 없어요(측정 최고와 적립은 남아요). 부상 휴가 중에는 측정을 권하지 않아요. 끝내기를 누르면 오늘까지 쉬고 내일부터 다시 경험치를 받아요.');
   assert.equal(PU.helpText('board'), '이번 주(월~일) 경험치 순서예요. 하루 3세트, 한 주 5일까지 들어가요. 이번 주 기록이 있는 사람만 보여요. 경험치가 같으면 같은 순위이고, 그 주에 먼저 도달한 사람이 위에 보여요.');
 });
 test('helpText: 오늘의 보급·경험치(RULE_V2 설계 2-4)', () => {
