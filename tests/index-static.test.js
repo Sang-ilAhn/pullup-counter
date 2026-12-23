@@ -63,3 +63,36 @@ test('설정 시트로 옮긴 것: 별명·로그아웃·기록 모두 지우기
 test('옛 요약(연속 칸)·details 설정·도움말은 없다', () => {
   assert.ok(!ids.has('sStreak')); assert.ok(!ids.has('setBox')); assert.ok(!ids.has('help'));
 });
+
+/* 엠블럼(UI 설계 16절): emblemSvg·plateSvg 코드를 꺼내 node에서 실행해 본다 */
+const PU = require('../game.js');
+const emblemSrc = html.slice(html.indexOf('let svgSeq = 0;'), html.indexOf('// 서버가 계산한 값(profiles.hobong'));
+const E = new Function('PU', emblemSrc + '\nreturn { emblemSvg, plateSvg, rankMark };')(PU);
+
+test('엠블럼: 출석 6종과 각인판 4단계 색', () => {
+  for (const l of ['-', '동', '은', '금', '개근', '휴가']) assert.match(E.emblemSvg(l, 44), /<svg /, l);
+  assert.match(E.emblemSvg('휴가', 44), /휴가/);
+  assert.match(E.emblemSvg('개근', 44), /#ff4a3a/); // 붉은 광륜
+  assert.doesNotMatch(E.emblemSvg('동', 44), /<g transform/); // 동은 날개 없음
+  assert.match(E.emblemSvg('금', 44), /<g transform/);
+  const glow = { 3: '#ff9a52', 12: '#b9c8e0', 25: '#ffd65c', 52: '#ff4a3a' };
+  for (const [n, c] of Object.entries(glow)) assert.ok(E.plateSvg(Number(n), 52).includes(`stroke="${c}"`), n);
+  assert.match(E.plateSvg(6, 52), /근속/); assert.doesNotMatch(E.plateSvg(6, 26), />근속</); // 작게 그리면 숫자만
+});
+
+test('엠블럼: 그라데이션·필터 id는 호출마다 달라 한 화면에 여럿 있어도 겹치지 않는다', () => {
+  const all = [E.emblemSvg('금', 44), E.emblemSvg('금', 26), E.emblemSvg('개근', 26), E.plateSvg(12, 52), E.plateSvg(12, 26)].join('');
+  const idsFound = [...all.matchAll(/\sid="([^"]+)"/g)].map(m => m[1]);
+  assert.equal(new Set(idsFound).size, idsFound.length);
+  for (const m of all.matchAll(/url\(#([^)]+)\)/g)) assert.ok(idsFound.includes(m[1]), m[1]); // 참조한 id는 모두 정의돼 있다
+});
+
+test('병 계급장: 이병 1 ~ 병장 4 작대기, 훈련병·부사관은 글자만', () => {
+  assert.equal([...E.rankMark('이병').matchAll(/<rect/g)].length, 1);
+  assert.equal([...E.rankMark('병장').matchAll(/<rect/g)].length, 4);
+  assert.equal(E.rankMark('훈련병'), ''); assert.equal(E.rankMark('하사'), '');
+});
+
+test('줄·별(stripes·stars) 표시는 화면에서 쓰지 않는다', () => {
+  assert.doesNotMatch(html, /\.stripes|\.stars|▮/);
+});

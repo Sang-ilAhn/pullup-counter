@@ -25,7 +25,8 @@ body.notabs main{padding-bottom:max(20px,env(safe-area-inset-bottom))}
 header{display:flex;justify-content:space-between;align-items:center;gap:12px}
 h1{font-size:20px;margin:0;font-weight:800;letter-spacing:-.01em;white-space:nowrap}
 .hr{display:flex;align-items:center;gap:8px}
-.chip{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:4px 12px;font-size:14px;font-weight:700;white-space:nowrap}
+.chip{display:inline-flex;align-items:center;gap:6px;background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:2px 4px 2px 12px;font-size:14px;font-weight:700;white-space:nowrap}
+.gem{display:inline-grid;place-items:center;flex:none;background:#10131a;border-radius:50%;overflow:hidden;vertical-align:middle}
 .hbtn{min-height:40px;padding:0 14px;font-size:14px;font-weight:700;background:var(--ink);color:var(--bg);border-radius:999px;white-space:nowrap}
 .trial{margin:8px 0 0;padding:6px 12px;border-radius:10px;font-size:13px;font-weight:700;background:light-dark(#fff3cd,#3a3216);color:light-dark(#7a5b00,#f2d675)}
 .stage{position:relative;margin:14px 0 12px;background:var(--panel);border:1px solid var(--line);border-radius:22px;padding:18px 18px 14px;display:grid;grid-template-columns:minmax(0,1fr) 108px;gap:8px;align-items:center}
@@ -82,10 +83,9 @@ ol.steps{list-style:decimal;padding-left:22px}ol.steps li{display:list-item;bord
 .rtop b{font-size:26px;font-weight:800}.rtop .ghost{padding:0 18px}
 .tbar{height:10px;background:var(--line);border-radius:5px;overflow:hidden;margin:10px 0 2px}.tbar i{display:block;height:100%;background:var(--red)}
 .newb{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}.newb span{background:var(--ink);color:var(--bg);border-radius:999px;padding:4px 12px;font-size:14px;font-weight:700}
-.idcard{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr) minmax(0,1fr);background:var(--panel);border:1px solid var(--line);border-radius:18px;margin:14px 0 12px;text-align:center}
-.idcard>div{padding:12px 6px}.idcard>div+div{border-left:1px solid var(--line)}
-.idcard small{display:block;color:var(--soft);font-size:12px}.idcard b{display:block;font-size:19px;line-height:1.5;font-weight:800;white-space:nowrap}
-.idcard .mk{color:var(--red);letter-spacing:.05em}
+.idcard{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:var(--panel);border:1px solid var(--line);border-radius:18px;margin:14px 0 12px;text-align:center}
+.idcard>div{padding:10px 6px;display:flex;flex-direction:column;align-items:center;gap:4px}.idcard>div+div{border-left:1px solid var(--line)}
+.idcard small{display:block;color:var(--soft);font-size:12px}.idcard b{display:block;font-size:17px;line-height:1.3;font-weight:800;white-space:nowrap}
 .mine{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;text-align:center}
 .mine small{display:block;color:var(--soft);font-size:13px}.mine b{font:800 26px/1.1 "Barlow Condensed",system-ui,sans-serif}
 .mine div:nth-child(2) b,.mine div:nth-child(3) b{font:800 18px/1.6 -apple-system,"Apple SD Gothic Neo",system-ui,sans-serif}
@@ -334,6 +334,60 @@ let histAll = false;
 let capCount = 0; // 중단 화면에서 +로 올릴 수 있는 한도 = 박자가 센 개수(중단 시점 count의 최댓값)
 let runCfg = { up: cfg.up, down: cfg.down, chal: false }, leaves = store.get('pu.leaves', []);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+/* 엠블럼: 출석(28일 평일 출석률, 육각 보석)·근속 각인판. 모양·색은 design/_build/render_badges.py의 crest()·plate()와 같다.
+   밝은 테마에서도 빛이 보이게 어두운 바탕(#10131a)의 원형 칩에 담는다. 그라데이션·필터 id는 호출마다 새로 만든다(한 화면에 여럿) */
+let svgSeq = 0;
+const HEX = 'M90 44 L119.4 61 V95 L90 112 L60.6 95 V61 Z';
+const WING_S = 'M60 72 C48 64 36 62 26 64 C34 70 40 74 44 78 C36 80 30 84 26 90 C36 90 46 88 60 86 Z';
+const WING_B = 'M60 66 C42 54 22 50 4 54 C18 62 28 68 34 74 C22 74 12 78 4 86 C20 86 32 86 42 84 C34 90 28 98 24 108 C40 100 50 94 60 88 Z';
+// 출석 라벨 → [그라데이션 시작, 끝, 속 육각, 테두리, 날개, 날개 색, 광륜]
+const CRESTS = {
+  '동': ['#ffb47a', '#8f3c12', '#c5612a', '#ffd2ad'],
+  '은': ['#f2f7ff', '#6d7d97', '#a9b8d0', '#ffffff', WING_S, '#c9d4e6'],
+  '금': ['#fff3b0', '#c48a10', '#f0c240', '#fff7d6', WING_B, '#f0c75a'],
+  '개근': ['#ffd7a0', '#c48a10', '#ff3b2e', '#fff2c2', WING_B, '#ffd65c', '#ff4a3a']
+};
+const PLATE_GLOW = { copper: '#ff9a52', silver: '#b9c8e0', gold: '#ffd65c', red: '#ff4a3a' };
+const gem = (inner, w, h, label) => `<span class="gem" role="img" aria-label="${label}" style="width:${w}px;height:${h}px">${inner}</span>`;
+// label: 출석 라벨('-'·동·은·금·개근·휴가), size: 높이(px). 가로는 날개 때문에 1.2배
+function emblemSvg(label, size) {
+  const id = 'em' + (++svgSeq), w = Math.round(size * 1.2), c = CRESTS[label], open = `<svg viewBox="0 0 180 150" style="width:${w}px;height:${size}px">`;
+  if (!c) {
+    const rest = label === '휴가';
+    return gem(`${open}<path d="${HEX}" fill="none" stroke="${rest ? '#6b7384' : '#3a4152'}" stroke-width="3" stroke-dasharray="7 5"/>` +
+      (rest ? '<text x="90" y="86" text-anchor="middle" font-family="-apple-system,\'Apple SD Gothic Neo\',\'Noto Sans KR\',sans-serif" font-weight="700" font-size="22" fill="#9aa4b5">휴가</text>' : '') + '</svg>', w, size, rest ? '출석 휴가' : '출석 없음');
+  }
+  const [c1, c2, core, edge, wing, wingf, halo] = c;
+  const wg = wing ? `<path d="${wing}" fill="${wingf}" opacity="0.95"/><g transform="translate(180 0) scale(-1 1)"><path d="${wing}" fill="${wingf}" opacity="0.95"/></g>` : '';
+  const hl = halo ? `<circle cx="90" cy="78" r="62" fill="none" stroke="${halo}" stroke-width="4" opacity="0.85" filter="url(#f${id})"/>` : '';
+  return gem(`${open}<defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${c1}"/><stop offset="100%" stop-color="${c2}"/></linearGradient>` +
+    `<filter id="f${id}" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>` +
+    `${hl}${wg}<path d="${HEX}" fill="url(#${id})" stroke="${edge}" stroke-width="2.5" filter="url(#f${id})"/>` +
+    `<path d="M90 58 L107 68 V88 L90 98 L73 88 V68 Z" fill="${core}" opacity="0.9"/>` +
+    `<path d="M90 44 L90 58 M119.4 61 L107 68 M119.4 95 L107 88 M90 112 L90 98 M60.6 95 L73 88 M60.6 61 L73 68" stroke="${edge}" stroke-width="1.5" opacity="0.8"/>` +
+    '<path d="M76 64 L90 56 L98 61 L82 70 Z" fill="#ffffff" opacity="0.45"/></svg>', w, size, '출석 ' + label);
+}
+// n: 호봉, size: 지름(px). 40 미만이면 「근속」 글자를 빼고 숫자만 키운다
+function plateSvg(n, size) {
+  const id = 'pl' + (++svgSeq), glow = PLATE_GLOW[PU.hobongTier(n)], t = String(n), small = size < 40;
+  const fs = small ? (t.length >= 3 ? 30 : t.length === 2 ? 40 : 46) : (t.length >= 3 ? 28 : 36);
+  return gem(`<svg viewBox="0 0 100 100" style="width:${size}px;height:${size}px"><defs><filter id="${id}" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>` +
+    `<path d="M50 6 L88 28 V72 L50 94 L12 72 V28 Z" fill="#10131a" stroke="${glow}" stroke-width="3" filter="url(#${id})"/>` +
+    `<path d="M50 14 L81 32 V68 L50 86 L19 68 V32 Z" fill="none" stroke="${glow}" stroke-width="1" opacity="0.5"/>` +
+    (small ? '' : `<text x="50" y="36" text-anchor="middle" font-family="-apple-system,'Apple SD Gothic Neo','Noto Sans KR',sans-serif" font-weight="700" font-size="9" fill="${glow}">근속</text>`) +
+    `<text x="50" y="${small ? 65 : 69}" text-anchor="middle" font-family="'Barlow Condensed','Arial Narrow',sans-serif" font-weight="800" font-size="${fs}" fill="#ffffff" filter="url(#${id})">${t}</text></svg>`, size, size, `근속 ${n}호봉`);
+}
+// 병 계급장: 작대기(이병 1 ~ 병장 4). 훈련병·부사관 이상은 글자만
+const BARS = { '이병': 1, '일병': 2, '상병': 3, '병장': 4 };
+function rankMark(label) {
+  const n = BARS[label]; if (!n) return '';
+  const h = 4, gap = 2.5, tot = n * h + (n - 1) * gap, y0 = (24 - tot) / 2;
+  return `<svg viewBox="0 0 28 24" aria-hidden="true" style="width:34px;height:29px;display:block;margin:0 auto">` +
+    Array.from({ length: n }, (_, i) => `<rect x="2" y="${y0 + i * (h + gap)}" width="24" height="${h}" rx="1.5" fill="currentColor"/>`).join('') + '</svg>';
+}
+// 서버가 계산한 값(profiles.hobong·badge)이 있으면 로그인 상태에서는 그것을 먼저 보인다
+const shownHobong = local => (PUSync.user && profile && profile.hobong != null ? Number(profile.hobong) : local);
+const shownBadge = local => (PUSync.user && profile && profile.badge ? profile.badge : local);
 if (PU.ensureIds(hist)) store.set('pu.hist', hist);
 
 /* 소리 */
@@ -574,13 +628,14 @@ function showResult() {
 }
 function drawGame() {
   const now = Date.now(), st = statsOf(hist, now), o = ropts(), sc = PU.scoreHistory(hist, o), hb = PU.hobongOf(sc, leaves, now, o), bd = PU.badgeOf(sc, leaves, now, o), ss = PU.statusOf(sc);
-  $('chip').textContent = `${ss.label} · 근속 ${hb.hobong}`; $('trial').classList.toggle('hidden', !TRIAL);
-  // 세 칸 신분증: 계급 │ 근속(줄 ▮ 5호봉마다, 별 ★ 25호봉마다) │ 휘장(최근 28일 출석)
-  $('idCard').innerHTML = `<div><small>계급</small><b>${ss.label}</b></div>` +
-    `<div><small>근속</small><b>${hb.hobong}호봉${hb.stars || hb.stripes ? ` <span class="mk">${'★'.repeat(hb.stars)}${'▮'.repeat(hb.stripes)}</span>` : ''}</b></div>` +
-    `<div><small>휘장 · 28일</small><b>${bd.label === '-' ? '없음' : bd.label}</b></div>`;
+  const hbN = shownHobong(hb.hobong), bdL = shownBadge(bd.label);
+  $('chip').innerHTML = `${ss.label} · ${plateSvg(hbN, 26)}`; $('trial').classList.toggle('hidden', !TRIAL);
+  // 세 칸 신분증: 계급장 │ 근속 각인판 │ 출석 엠블럼(28일)
+  $('idCard').innerHTML = `<div><small>계급</small>${rankMark(ss.label) || '<span style="height:29px"></span>'}<b>${ss.label}</b></div>` +
+    `<div><small>근속</small>${plateSvg(hbN, 52)}<b>${hbN}호봉</b></div>` +
+    `<div><small>출석 · 28일</small>${emblemSvg(bdL, 44)}<b>${bdL === '-' ? '없음' : bdL}</b></div>`;
   $('sBest').textContent = sc.best[Math.max(0, ss.si)]; $('sTier').textContent = ss.label;
-  $('sHobong').textContent = hb.hobong + '호봉'; $('sXp').textContent = sc.xpTotal;
+  $('sHobong').textContent = hbN + '호봉'; $('sXp').textContent = sc.xpTotal;
   drawChart(now);
   // 신분 사다리: 장교·장성은 이름·박자·계급을 숨기고 한 줄만
   $('ladders').innerHTML = PU.STATUSES.map((s, i) => {

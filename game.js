@@ -226,6 +226,9 @@ function hobongOf(sc, leaves, now, opts = {}) {
   out.stripes = Math.floor(out.hobong / STRIPE_EVERY) % (STAR_EVERY / STRIPE_EVERY); out.stars = Math.floor(out.hobong / STAR_EVERY); // 5호봉마다 줄, 25호봉마다 별(별이 생기면 줄은 0부터)
   return out;
 }
+// 근속 각인판 단계(표시 전용): 1~9 구리, 10~24 은, 25~49 금, 50 이상 빨강
+const HOBONG_TIERS = [[50, 'red'], [25, 'gold'], [10, 'silver'], [1, 'copper']];
+function hobongTier(n) { const t = HOBONG_TIERS.find(([from]) => n >= from); return t ? t[1] : 'copper'; }
 // 28일 휘장(표시 전용): 최근 28일 평일 중 휴가·공휴일·부상 휴가를 뺀 날이 분모, 실제로 세트를 한 날이 분자
 function badgeOf(sc, leaves, now, opts = {}) {
   const hol = opts.holidays || null, off = leaveDays(leaves, hol), sick = sickDays(opts.sick, hol);
@@ -376,9 +379,9 @@ function helpText(key) {
   const hobong = lead => `${HOBONG_XP} XP마다 ${lead}. 평일 ${hd(FULL_DAYS_PER_HOBONG)} 꽉 채우면 약 1호봉, 평일 ${PENALTY_DAYS}일을 쉬면 1호봉 감봉이에요(평일 ${WARN_DAYS}일을 쉬면 미리 알려 드려요).`;
   const t = {
     rank: `측정 모드로 잰 한 세트 최고 개수로 정해져요. ${E.name} 박자(올라가기 ${E.up}초·내려오기 ${E.down}초)로 ${E.ranks.map(([m, nm]) => `${m}개 ${nm}`).join(', ')}. ${E.ranks[E.ranks.length - 1][1]}이 되면 ${N.name} 박자(내려오기 ${N.down}초)가 열려요. 훈련 모드 세트는 계급에 들어가지 않아요. 한 번 오른 계급은 내려가지 않아요.`,
-    hobong: `${hobong('1호봉 올라요')} 쉬어야 할 때는 휴가권을 쓰세요. ${STRIPE_EVERY}호봉마다 줄이 하나 붙고, ${STAR_EVERY}호봉이 되면 줄이 별 하나로 바뀌어요.`,
+    hobong: `${hobong('1호봉 올라요')} 쉬어야 할 때는 휴가권을 쓰세요. 근속 각인판 빛이 ${HOBONG_TIERS[2][0]}호봉 은빛, ${HOBONG_TIERS[1][0]}호봉 금빛, ${HOBONG_TIERS[0][0]}호봉 붉은 빛으로 바뀌어요.`,
     leave: `한 달에 ${LEAVES_PER_MONTH}장. 1장을 쓰면 그날부터 평일 ${LEAVE_DAYS}일은 호봉이 깎이는 날로 세지 않아요.`,
-    sick: `부상 휴가는 1년에 한 번, 평일 최대 ${SICK_WEEKDAYS}일까지 쓸 수 있어요. 쉬는 동안 호봉이 깎이지 않고 휘장 계산에서도 빠져요. 세트 경험치·보급은 없어요(측정 최고와 적립은 남아요). 부상 휴가 중에는 측정을 권하지 않아요.`,
+    sick: `부상 휴가는 1년에 한 번, 평일 최대 ${SICK_WEEKDAYS}일까지 쓸 수 있어요. 쉬는 동안 호봉이 깎이지 않고 출석 엠블럼 계산에서도 빠져요. 세트 경험치·보급은 없어요(측정 최고와 적립은 남아요). 부상 휴가 중에는 측정을 권하지 않아요.`,
     board: `이번 주(월~일) 경험치 순서예요. 하루 ${R.dailySets}세트, 한 주 ${R.weekDays}일까지 들어가요. 이번 주 기록이 있는 사람만 보여요. 경험치가 같으면 같은 순위이고, 그 주에 먼저 도달한 사람이 위에 보여요.`,
     supply,
     xp: ['경험치는 이렇게 쌓여요',
@@ -525,7 +528,7 @@ function backfillRanks(hist, have) {
 const api = { PREP, eventAt, koNum, dayKey, TIERS, tierOf, statsOf, BADGES, newBadges, backfillRanks,
   addDays, isWeekend, weekStart, parseDay, kts, ddiff, STATUSES, isTest, rankIdx, beatStatus,
   RULE_V2, DAILY_CAP, XP_CAP, HOBONG_XP, SICK_WEEKDAYS, sickDays, scoreHistory, statusOf, challengeGoal,
-  LEAVE_DAYS, PENALTY_DAYS, WARN_DAYS, LEAVES_PER_MONTH, leaveDays, hobongOf, badgeOf, leavesLeft,
+  LEAVE_DAYS, PENALTY_DAYS, WARN_DAYS, LEAVES_PER_MONTH, leaveDays, hobongOf, hobongTier, badgeOf, leavesLeft,
   nearMiss, boardGap, uuid, ensureIds, mergeHist,
   FULL_DAYS_PER_HOBONG, todaySets, weekDaysUsed, trainSuggest, todayPlan, supplyLine, nextGoal, recentAchievement, boardRows, chartDays, helpText,
   validSet, mine, weekClosed, uploadable, planPush, setServerXp, invalidSets, markOwned, forget, dropOthers, staleLink, syncErrorKind, cut12, loginStep };
