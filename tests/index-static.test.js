@@ -113,3 +113,15 @@ test('동기화 뒤 서버 값(프로필 호봉·출석, 세트 xp)을 다시 �
   assert.match(html, /refreshServer/); assert.match(html, /PUSync\.pullProfile\(\)/); assert.match(html, /pu\.closedN/);
   assert.match(html, /shownHobong/); assert.match(html, /shownBadge/);
 });
+
+test('순위 탭: 제목·? 시트·로그인 전 카드·공동 순위 줄·기준 문구', () => {
+  const board = html.slice(html.indexOf('id="pBoard"'), html.indexOf('id="pUnit"'));
+  assert.match(board, /이번 주 경험치 순위/);
+  assert.match(board, /data-q="board"/);
+  assert.match(board, /동료와 이번 주 경험치를 겨뤄 보세요/);
+  for (const id of ['auth', 'login', 'nickBox', 'linkBox', 'board', 'boardGap', 'boardNote', 'wk']) assert.ok(board.includes(`id="${id}"`), id);
+  assert.match(html, /PU\.boardRows\(rows\)\.map\(boardLi\)/);
+  assert.match(html, /<small>공동<\/small>/); // 같은 경험치는 같은 순위(공동)
+  assert.match(html, /plateSvg\(r\.hobong[\s\S]{0,60}emblemSvg\(r\.badge/); // 줄마다 근속 각인판·출석 엠블럼
+  assert.match(html, /경험치 규칙 시범 운영 중 — 확정 전/);
+});
