@@ -47,7 +47,8 @@
         "s03": 15
       },
       "xpTotal": 85,
-      "pending": 90
+      "pending": 90,
+      "hobong": 1
     }
   },
   {
@@ -94,7 +95,8 @@
         "s03": 15
       },
       "xpTotal": 110,
-      "pending": 200
+      "pending": 200,
+      "hobong": 1
     }
   },
   {
@@ -158,7 +160,8 @@
         "s05": 45
       },
       "xpTotal": 70,
-      "pending": 90
+      "pending": 90,
+      "hobong": 1
     }
   },
   {
@@ -243,7 +246,8 @@
         "s07": 0
       },
       "xpTotal": 75,
-      "pending": 0
+      "pending": 0,
+      "hobong": 1
     }
   },
   {
@@ -298,7 +302,8 @@
         "s04": 12
       },
       "xpTotal": 61,
-      "pending": 70
+      "pending": 70,
+      "hobong": 1
     }
   },
   {
@@ -355,7 +360,8 @@
         "s04": 45
       },
       "xpTotal": 155,
-      "pending": 90
+      "pending": 90,
+      "hobong": 1
     }
   },
   {
@@ -392,7 +398,8 @@
         "s02": 20
       },
       "xpTotal": 35,
-      "pending": 0
+      "pending": 0,
+      "hobong": 1
     }
   },
   {
@@ -431,7 +438,8 @@
         "s02": 15
       },
       "xpTotal": 30,
-      "pending": 0
+      "pending": 0,
+      "hobong": 1
     }
   },
   {
@@ -467,7 +475,8 @@
         "s02": 5
       },
       "xpTotal": 35,
-      "pending": 0
+      "pending": 0,
+      "hobong": 1
     }
   },
   {
@@ -501,7 +510,8 @@
         "s02": 15
       },
       "xpTotal": 30,
-      "pending": 0
+      "pending": 0,
+      "hobong": 1
     }
   },
   {
@@ -1757,7 +1767,105 @@
         "c05": 25
       },
       "xpTotal": 125,
-      "pending": 90
+      "pending": 90,
+      "hobong": 1
+    }
+  },
+  {
+    "name": "보급 대기: 서버 값을 모르면 0 XP, 서버에 물을 날짜는 평일 보급 문턱을 넘은 날만",
+    "hist": [
+      {
+        "id": "m01",
+        "at": 1799031600000,
+        "n": 8,
+        "up": 1.5,
+        "down": 1.5,
+        "mode": "train"
+      },
+      {
+        "id": "m02",
+        "at": 1799118000000,
+        "n": 3,
+        "up": 1.5,
+        "down": 1.5,
+        "mode": "train"
+      },
+      {
+        "id": "m03",
+        "at": 1799204400000,
+        "n": 3,
+        "up": 1.5,
+        "down": 1.5,
+        "mode": "train"
+      },
+      {
+        "id": "m04",
+        "at": 1799204400000,
+        "n": 3,
+        "up": 1.5,
+        "down": 1.5,
+        "mode": "train"
+      },
+      {
+        "id": "m05",
+        "at": 1799463600000,
+        "n": 8,
+        "up": 1.5,
+        "down": 1.5,
+        "mode": "train"
+      }
+    ],
+    "supply": {},
+    "holidays": [],
+    "leaves": [],
+    "sick": [],
+    "now": 1799550000000,
+    "expect": {
+      "xpBySet": {
+        "m01": 5,
+        "m02": 3,
+        "m03": 3,
+        "m04": 3,
+        "m05": 15
+      },
+      "xpTotal": 29,
+      "pending": 0,
+      "hobong": 1,
+      "supplyDays": [
+        "2027-01-04",
+        "2027-01-06"
+      ]
+    }
+  },
+  {
+    "name": "보급 값이 문자열(\"15\")로 와도 숫자로 처리",
+    "hist": [
+      {
+        "id": "m01",
+        "at": 1799031600000,
+        "n": 8,
+        "up": 1.5,
+        "down": 1.5,
+        "mode": "train"
+      }
+    ],
+    "supply": {
+      "2027-01-04": "15"
+    },
+    "holidays": [],
+    "leaves": [],
+    "sick": [],
+    "now": 1799118000000,
+    "expect": {
+      "xpBySet": {
+        "m01": 20
+      },
+      "xpTotal": 20,
+      "pending": 0,
+      "hobong": 1,
+      "supplyDays": [
+        "2027-01-04"
+      ]
     }
   }
 ]

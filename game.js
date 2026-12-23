@@ -30,28 +30,24 @@ const kweek = d => kadd(d, -((kdow(d) + 6) % 7));
 const ddiff = (a, b) => Math.round((dms(b) - dms(a)) / DAY_MS);
 const kts = (d, hh = 12, mm = 30) => dms(d) - H9 + (hh * 60 + mm) * 60000; // KST d hh:mm의 시각
 const khour = ts => Math.floor((((ts + H9) % DAY_MS) + DAY_MS) % DAY_MS / 3600e3);
-const dayKey = kday, addDays = kadd, isWeekend = kweekend, parseDay = dms;
+const dayKey = kday, addDays = kadd, isWeekend = kweekend;
+// parseDay: 날짜 키 → 그날 UTC 자정. 날짜 계산 전용이며 실제 시각(KST 0시)이 아니므로 시각으로 쓰지 말 것(시각은 kts)
+const parseDay = dms;
 const weekStart = ts => kweek(kday(ts));
 
 /* 신분과 계급 — 설계 2절. open:false는 보여 주기만 한다 */
 const STATUSES = [
-  { id: 'enl', name: '병', up: 1.5, down: 1.5, hold: 0, coef: 1, open: true,
+  { id: 'enl', name: '병', up: 1.5, down: 1.5, hold: 0, open: true,
     ranks: [[3, '훈련병'], [6, '이병'], [9, '일병'], [12, '상병'], [15, '병장']] },
-  { id: 'nco', name: '부사관', up: 1.5, down: 3, hold: 0, coef: 1.5, open: true,
+  { id: 'nco', name: '부사관', up: 1.5, down: 3, hold: 0, open: true,
     ranks: [[5, '하사'], [8, '중사'], [11, '상사'], [14, '원사']] },
-  { id: 'off', name: '장교', up: 1.5, down: 3, hold: 1, coef: 2, open: false, // coef 2: 보여 주기 — 열 때 다시 정함
+  { id: 'off', name: '장교', up: 1.5, down: 3, hold: 1, open: false,
     ranks: [[4, '소위'], [6, '중위'], [8, '대위'], [10, '소령'], [12, '중령'], [14, '대령']] },
-  { id: 'gen', name: '장성', up: 1.5, down: 3, hold: 1, coef: 2, open: false, // coef 2: 보여 주기 — 열 때 다시 정함
+  { id: 'gen', name: '장성', up: 1.5, down: 3, hold: 1, open: false,
     ranks: [[16, '준장'], [18, '소장'], [20, '중장'], [22, '대장']] }
 ];
 const isTest = h => (h.mode || 'test') === 'test';
 function rankIdx(si, n) { let r = -1; STATUSES[si].ranks.forEach(([m], i) => { if (n >= m) r = i; }); return r; }
-// 앞 신분의 마지막 계급을 달면 다음 신분이 열린다
-function unlockedCount(best) {
-  let u = 1;
-  while (u < STATUSES.length) { const pr = STATUSES[u - 1].ranks; if (best[u - 1] >= pr[pr.length - 1][0]) u++; else break; }
-  return u;
-}
 // 세트 박자가 충족하는 가장 높은 열린 신분. 없으면 -1
 function beatStatus(h, unlocked) {
   for (let i = Math.min(unlocked, STATUSES.length) - 1; i >= 0; i--) {
@@ -87,11 +83,16 @@ const DAILY_CAP = RULE_V2.dailySets, XP_CAP = 60, HOBONG_XP = RULE_V2.hobongXp, 
 const topTh = si => { const r = STATUSES[si].ranks; return r[r.length - 1][0]; };
 const pbUnit = si => { const r = STATUSES[si].ranks; return RULE_V2.rankStep / (r[1][0] - r[0][0]); };
 const sameTempoPrev = si => si > 0 && STATUSES[si].up === STATUSES[si - 1].up && STATUSES[si].down === STATUSES[si - 1].down && (STATUSES[si].hold || 0) === (STATUSES[si - 1].hold || 0);
+// 같은 시각이면 id 순. localeCompare는 기기 언어에 따라 순서가 달라지므로 코드 단위 비교를 쓴다(Deno 서버와 같음)
+const cmpId = (x, y) => { const a = String(x || ''), b = String(y || ''); return a < b ? -1 : a > b ? 1 : 0; };
 function weekdaysBetween(prev, day, hol) { let n = 0, d = kadd(prev, 1); while (d < day) { if (!kweekend(d) && !(hol && hol.has(d))) n++; d = kadd(d, 1); } return n; }
 // 부상 휴가 날 집합: 시작일부터 평일(공휴일 제외) 30일째까지(중간의 주말·공휴일 포함). end가 있으면 그날까지, 없으면 30일
+const validDay = d => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && Number.isFinite(dms(d)) && kday(dms(d)) === d;
 function sickDays(sick, hol) {
   const out = new Set();
-  (sick || []).forEach(s => {
+  (Array.isArray(sick) ? sick : []).forEach(s => {
+    // 잘못된 항목(start 없음·날짜 형식 틀림, end가 있는데 틀림)은 무시하고 계속 계산한다
+    if (!s || !validDay(s.start) || (s.end != null && s.end !== '' && !validDay(s.end))) return;
     let d = s.start, c = 0;
     while (c < SICK_WEEKDAYS && (!s.end || d <= s.end)) { out.add(d); if (!kweekend(d) && !(hol && hol.has(d))) c++; d = kadd(d, 1); }
   });
@@ -101,8 +102,8 @@ function sickDays(sick, hol) {
 // 참조 구현(rules_final.js)은 올라가기도 +0.5초를 요구하지만, 기존 앱·12-21 설계 3.4절과 같이 내려오기만 +0.5초로 정했다(2026-12-23 결정) — 참조 구현과 다른 점은 이것뿐이다
 function chalCheck(h, best, unlockedN) {
   const st = statusOf({ best, unlocked: unlockedN }), cs = STATUSES[st.si < 0 ? 0 : st.si], goal = st.si < 0 ? 3 : STATUSES[st.si].ranks[st.ri][0];
-  const tempo = h.up >= cs.up && h.down >= cs.down + RULE_V2.chalTempo && (h.hold || 0) >= cs.hold;
-  return { ok: tempo && h.n >= goal, tempo, goal };
+  const upOk = h.up >= cs.up, downOk = h.down >= cs.down + RULE_V2.chalTempo, tempo = upOk && downOk && (h.hold || 0) >= cs.hold;
+  return { ok: tempo && h.n >= goal, tempo, upOk, downOk, goal };
 }
 /* opts: supplyOf(day) — 서버가 정한 평일 보급 값(모르면 undefined → 그 세트 lotx 0, row.supplyPending)
  *       holidays(Set), sick([{start,end}]) — 부상 휴가 날의 세트는 xp 0(기록·최고에는 반영)
@@ -110,7 +111,7 @@ function chalCheck(h, best, unlockedN) {
  *       hobongAt(day, xpSoFar) — 장교 해금 판정용(장교가 잠긴 지금은 쓰이지 않음) */
 function scoreHistory(hist, opts = {}) {
   const R = RULE_V2, hol = opts.holidays || null, sickSet = sickDays(opts.sick, hol), supplyDays = [];
-  const list = hist.slice().sort((a, b) => (a.at - b.at) || String(a.id || '').localeCompare(String(b.id || '')));
+  const list = hist.slice().sort((a, b) => (a.at - b.at) || cmpId(a.id, b.id));
   const NS = STATUSES.length, best = Array(NS).fill(0), meas = STATUSES.map(() => []);
   let pool = 0, paid = 0, xpTotal = 0, flags = 0, offPerm = false;
   const perDay = {}, dayReps = {}, wkDays = {}, supplied = new Set(), chalWeek = new Set(), weekPaid = {};
@@ -120,6 +121,7 @@ function scoreHistory(hist, opts = {}) {
     while (u < NS) {
       if (best[u - 1] < topTh(u - 1)) break;
       if (STATUSES[u].id === 'off' && !offPerm) {
+        // 정본은 「그 세트 시각까지의 경험치·감봉」. 지금은 감봉을 빼고 센다(장교가 잠겨 있어 무해) — Task 6에서 hobongAt(감봉 포함)을 넘긴다
         const hb = opts.hobongAt ? opts.hobongAt(day, xpTotal) : 1 + Math.floor(xpTotal / R.hobongXp);
         if (hb < R.officerHobong) break; offPerm = true;
       }
@@ -174,7 +176,8 @@ function scoreHistory(hist, opts = {}) {
         supplied.add(day);
         const weekend = kweekend(day);
         if (!weekend) supplyDays.push(day);
-        const v = weekend ? R.weekendSupply : (opts.supplyOf && !opts.collectSupplyDays ? opts.supplyOf(day) : undefined);
+        const raw = weekend ? R.weekendSupply : (opts.supplyOf && !opts.collectSupplyDays ? opts.supplyOf(day) : undefined);
+        const v = raw == null || raw === '' ? NaN : Number(raw); // 서버가 "15"처럼 문자열로 줘도 숫자로 받는다
         if (Number.isFinite(v)) lotx = v; else supplyPending = true; // 서버 값을 아직 모름: 0으로 두고 표시만 한다
         if (prevActive && weekdaysBetween(prevActive, day, hol) >= R.returnGap && (!lastReturn || ddiff(lastReturn, day) >= R.returnEvery)) { if (!supplyPending) lotx = Math.max(lotx, R.returnMin); lastReturn = day; }
       }
@@ -182,7 +185,7 @@ function scoreHistory(hist, opts = {}) {
     }
     xpTotal += xp;
     return { h, day, wk, si, prevBest, capped, dayFull, weekFull, sick, targetHit: plain && counts && h.n > prevBest, flag, recent, gain, xp, base, pbx, lotx, chx, supplyPending,
-      chalOk: chal ? chal.ok : false, goal: chal ? chal.goal : 0, chalTempo: chal ? chal.tempo : false };
+      chalOk: chal ? chal.ok : false, goal: chal ? chal.goal : 0, chalTempo: chal ? chal.tempo : false, chalUpOk: chal ? chal.upOk : false, chalDownOk: chal ? chal.downOk : false };
   });
   const out = { rows, best, unlocked: unlocked(curDay), xpTotal, pending: pool - paid, flags };
   if (opts.collectSupplyDays) out.supplyDays = supplyDays;
@@ -225,8 +228,13 @@ function hobongOf(sc, leaves, now, opts = {}) {
 function badgeOf(sc, leaves, now, opts = {}) {
   const hol = opts.holidays || null, off = leaveDays(leaves, hol), sick = sickDays(opts.sick, hol);
   const days = new Set(sc.rows.filter(r => r.h.n > 0).map(r => kday(r.h.at)));
-  let d = kadd(kday(now), -27), den = 0, att = 0;
-  for (let i = 0; i < 28; i++, d = kadd(d, 1)) { if (kweekend(d) || off.has(d) || sick.has(d) || (hol && hol.has(d))) continue; den++; if (days.has(d)) att++; }
+  const today = kday(now);
+  let d = kadd(today, -27), den = 0, att = 0;
+  for (let i = 0; i < 28; i++, d = kadd(d, 1)) {
+    if (kweekend(d) || off.has(d) || sick.has(d) || (hol && hol.has(d))) continue;
+    if (d === today && !days.has(d)) continue; // 오늘은 오늘 운동했을 때만 분모에 넣는다(운동 전 등급이 떨어져 보이지 않게, 표시 전용)
+    den++; if (days.has(d)) att++;
+  }
   if (den < 8) return { att, den, label: '휴가' };
   const r = att / den;
   return { att, den, label: r >= 1 ? '개근' : r >= 0.8 ? '금' : r >= 0.6 ? '은' : r >= 0.4 ? '동' : '-' };
@@ -239,8 +247,8 @@ function nearMiss(sc, row) {
   if (row.capped && !isTest(h)) return row.dayFull ? '오늘 경험치는 3세트까지예요. 내일 다시' : '이번 주 경험치는 5일까지예요. 다음 주에 다시'; // 측정 세트는 계급 정보를 보여 준다(한도는 rXp가 말함)
   if (!isTest(h)) return '경험치는 5개면 다 차요';
   if (h.challenge) {
-    if (row.chalOk) return `박자 도전 성공 (목표 ${row.goal}개)`;
-    if (!row.chalTempo) return '박자 도전은 내려오기를 0.5초 늦춰야 해요';
+    if (row.chalOk) return row.chx > 0 ? `박자 도전 성공 (목표 ${row.goal}개)` : '이번 주 도전 보너스는 이미 받았어요'; // 같은 주 둘째 도전·한도에 걸린 세트는 조건은 맞아도 보너스가 없다
+    if (!row.chalTempo) return !row.chalUpOk && !row.chalDownOk ? '올라가기는 신분 박자로 지키고 내려오기는 0.5초 늦춰야 해요' : !row.chalUpOk ? '올라가기를 신분 박자로 지켜야 해요' : !row.chalDownOk ? '박자 도전은 내려오기를 0.5초 늦춰야 해요' : '박자 도전 박자를 지키지 못했어요';
     return `${h.n}개째에서 놓침, ${row.goal - h.n}개 차이`;
   }
   if (row.si < 0) return '박자가 1.5초보다 빨라 계급에는 넣지 않았어요';
@@ -382,7 +390,7 @@ function backfillRanks(hist, have) {
 }
 
 const api = { PREP, eventAt, koNum, dayKey, TIERS, tierOf, statsOf, BADGES, newBadges, backfillRanks,
-  addDays, isWeekend, weekStart, parseDay, kts, ddiff, STATUSES, isTest, rankIdx, unlockedCount, beatStatus,
+  addDays, isWeekend, weekStart, parseDay, kts, ddiff, STATUSES, isTest, rankIdx, beatStatus,
   RULE_V2, DAILY_CAP, XP_CAP, HOBONG_XP, SICK_WEEKDAYS, sickDays, scoreHistory, statusOf, challengeGoal,
   LEAVE_DAYS, PENALTY_DAYS, WARN_DAYS, LEAVES_PER_MONTH, leaveDays, hobongOf, badgeOf, leavesLeft,
   nearMiss, boardGap, uuid, ensureIds, parseExport, mergeHist,

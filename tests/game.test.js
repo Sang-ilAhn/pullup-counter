@@ -71,12 +71,6 @@ test('rankIdx: 신분별 계급', () => {
   assert.equal(PU.rankIdx(1, 8), 1);   // 중사
 });
 
-test('unlockedCount: 병장 15 → 부사관, 원사 14 → 장교', () => {
-  assert.equal(PU.unlockedCount([14, 0, 0, 0]), 1);
-  assert.equal(PU.unlockedCount([15, 0, 0, 0]), 2);
-  assert.equal(PU.unlockedCount([15, 14, 0, 0]), 3);
-});
-
 test('beatStatus: 박자로 신분 판정, 잠긴 신분과 장교는 제외', () => {
   const s = (up, down, hold) => ({ up, down, hold, mode: 'test' });
   assert.equal(PU.beatStatus(s(1.5, 1.5), 1), 0);
@@ -376,7 +370,7 @@ test('hobongOf: 근속 줄(5호봉마다)과 별(25호봉마다, 별이 생기�
 
 /* 28일 휘장: 최근 28일 평일 중 휴가·공휴일·부상 휴가를 뺀 날이 분모 */
 const attend = k => { const days = []; for (let d = '2027-01-04'; days.length < k; d = PU.addDays(d, 1)) if (!PU.isWeekend(d)) days.push(d); return PU.scoreHistory(dailySets(1, days)); };
-const NOW_B = noon(2027, 1, 29); // 최근 28일(1-2~1-29) 평일 20일
+const NOW_B = noon(2027, 1, 30); // 토요일 — 최근 28일(1-3~1-30) 평일 20일, 오늘은 분모와 무관
 
 test('badgeOf: 40·60·80·100%는 동·은·금·개근, 40% 미만은 -', () => {
   const lab = k => PU.badgeOf(attend(k), [], NOW_B);
@@ -644,4 +638,87 @@ test('staleLink: 연결 표시가 지금 로그인한 계정(또는 로그아웃
   assert.equal(PU.staleLink(U1, U1), 'keep');
   assert.equal(PU.staleLink(U1, U2), 'drop');
   assert.equal(PU.staleLink(U1, null), 'drop'); // 세션이 복구되지 않은 채 연결 표시만 남음
+});
+
+/* 리뷰 반영 시험(2단계 검토) */
+test('부상 휴가 날은 경험치 날(주 5일)을 소모하지 않는다', () => {
+  const days = ['2027-01-04', '2027-01-05', '2027-01-06', '2027-01-07', '2027-01-08', '2027-01-09', '2027-01-10'];
+  const sc = PU.scoreHistory(days.map(d => V(d, 8)), Object.assign({ sick: [{ start: '2027-01-04', end: '2027-01-05' }] }, SUP10));
+  assert.deepEqual(sc.rows.map(r => r.sick), [true, true, false, false, false, false, false]);
+  assert.deepEqual(sc.rows.map(r => r.weekFull), [false, false, false, false, false, false, false]); // 휴가 뒤 5일(수~일)이 모두 경험치 날
+  assert.deepEqual(sc.rows.map(r => r.xp), [0, 0, 15, 15, 15, 15, 15]);
+});
+
+test('보급 값을 모르는 복귀일: lotx 0, 그래도 복귀 보급 1회는 쓴 것으로 센다', () => {
+  const hist = [V('2027-01-04', 8), V('2027-01-08', 8), V('2027-01-15', 8)];
+  const sc = PU.scoreHistory(hist, { supplyOf: d => (d === '2027-01-08' ? undefined : 10) });
+  assert.deepEqual(sc.rows.map(r => [r.lotx, !!r.supplyPending]), [[10, false], [0, true], [10, false]]); // 1-15는 28일 안이라 복귀 +15 없음
+  assert.equal(sc.rows[1].xp, 5);
+});
+
+test('4주 최고 경신 창 경계: 27일 전 기준은 창 안, 28일 전은 창 밖', () => {
+  const run = last => PU.scoreHistory([V('2026-11-30', 15, 'test'), V('2026-12-28', 12, 'test'), V(last, 13, 'test')]).rows[2].recent;
+  assert.equal(run('2027-01-24'), true);  // 12-28 + 27일 → 12가 창 안, 13 > 12
+  assert.equal(run('2027-01-25'), false); // 12-28 + 28일 → 창이 비어 해당 없음
+});
+
+test('휘장 분모 8일 경계: 8일이면 등급, 7일이면 휴가', () => {
+  const sc = attend(20), weekdays = [];
+  for (let d = '2027-01-04'; d <= '2027-01-29'; d = PU.addDays(d, 1)) if (!PU.isWeekend(d)) weekdays.push(d);
+  assert.deepEqual(PU.badgeOf(sc, [], NOW_B, { holidays: new Set(weekdays.slice(0, 12)) }), { att: 8, den: 8, label: '개근' });
+  assert.deepEqual(PU.badgeOf(sc, [], NOW_B, { holidays: new Set(weekdays.slice(0, 13)) }), { att: 7, den: 7, label: '휴가' });
+});
+
+test('휘장: 오늘은 오늘 운동했을 때만 분모에 넣는다', () => {
+  const FRI = noon(2027, 1, 29); // 금요일, 창 평일 20일(오늘 포함)
+  assert.deepEqual(PU.badgeOf(attend(19), [], FRI), { att: 19, den: 19, label: '개근' }); // 오늘 전까지 다 했고 아직 안 한 날: 95%가 아니라 개근
+  assert.deepEqual(PU.badgeOf(attend(20), [], FRI), { att: 20, den: 20, label: '개근' }); // 오늘 한 뒤: 분모에 들어옴
+  assert.deepEqual(PU.badgeOf(attend(18), [], FRI), { att: 18, den: 19, label: '금' });   // 어제를 빠뜨림 + 오늘 아직: 18/19
+});
+
+test('장교 해금: 원사(부사관 14) AND 20호봉이어야 하고, 한 번 열리면 영구', () => {
+  const hist = [V('2027-01-04', 15, 'test'), V('2027-01-11', 14, 'test', { down: 3 }), V('2027-01-18', 5, 'test'), V('2027-01-25', 5)]; // 측정 세트에서만 해금을 판정한다
+  assert.equal(PU.scoreHistory(hist).unlocked, 2); // 원사까지 가도 근속 1호봉
+  assert.equal(PU.scoreHistory(hist, { hobongAt: () => 19 }).unlocked, 2);
+  assert.equal(PU.scoreHistory(hist, { hobongAt: () => 20 }).unlocked, 3);
+  assert.equal(PU.scoreHistory(hist, { hobongAt: day => (day === '2027-01-18' ? 20 : 1) }).unlocked, 3); // 한 번 열린 뒤 호봉이 내려가도 유지
+  const noNco = [V('2027-01-04', 15, 'test'), V('2027-01-11', 13, 'test', { down: 3 })];
+  assert.equal(PU.scoreHistory(noNco, { hobongAt: () => 20 }).unlocked, 2); // 원사 미달
+});
+
+test('nearMiss 도전: 같은 주 둘째 도전은 이미 받았다고, 박자 실패는 실제 원인을 말한다', () => {
+  const c = (d, o) => T(d, 9, Object.assign({ n: 5, challenge: true, down: 2 }, o));
+  const msgs = hist => { const sc = PU.scoreHistory(hist); return sc.rows.map(r => PU.nearMiss(sc, r)); };
+  assert.deepEqual(msgs([c(21), c(22)]), ['박자 도전 성공 (목표 3개)', '이번 주 도전 보너스는 이미 받았어요']);
+  assert.equal(msgs([c(21, { up: 1 })])[0], '올라가기를 신분 박자로 지켜야 해요');
+  assert.equal(msgs([c(21, { down: 1.5 })])[0], '박자 도전은 내려오기를 0.5초 늦춰야 해요');
+  assert.equal(msgs([c(21, { up: 1, down: 1.5 })])[0], '올라가기는 신분 박자로 지키고 내려오기는 0.5초 늦춰야 해요');
+  // 하루 한도에 걸린 도전 세트(조건은 맞음)
+  const full = [1, 2, 3].map(h => T(21, h, { n: 5, mode: 'train' })).concat([T(21, 4, { n: 5, challenge: true, down: 2 })]);
+  assert.equal(msgs(full)[3], '이번 주 도전 보너스는 이미 받았어요');
+});
+
+test('같은 시각이면 id 코드 순으로 정렬(기기 언어와 무관, 대소문자 구분)', () => {
+  const at = PU.kts('2027-01-04', 9, 0), mk = id => ({ id, at, n: 3, up: 1.5, down: 1.5, mode: 'train' });
+  assert.deepEqual(PU.scoreHistory([mk('b'), mk('B'), mk('a'), mk('A')]).rows.map(r => r.h.id), ['A', 'B', 'a', 'b']);
+});
+
+test('supplyOf가 "15"처럼 문자열을 줘도 숫자로 받고, 빈 문자열·null은 모르는 값으로 본다', () => {
+  const lot = v => PU.scoreHistory([V('2027-01-04', 8)], { supplyOf: () => v }).rows[0];
+  assert.equal(lot('15').lotx, 15);
+  assert.equal(lot('15').xp, 20);
+  assert.equal(lot(15).lotx, 15);
+  for (const bad of ['', null, undefined, 'abc', NaN]) { const r = lot(bad); assert.deepEqual([r.lotx, r.supplyPending], [0, true]); }
+});
+
+test('opts.sick가 잘못돼도 그 항목만 무시하고 계속 계산한다', () => {
+  const bad = [null, {}, { end: '2027-01-06' }, { start: 'abc' }, { start: '2027-13-40' }, { start: '2027-1-5' }, { start: 20270105 },
+    { start: '2027-01-05', end: 'xx' }, { start: '2027-01-11', end: '2027-01-11' }];
+  assert.deepEqual(Array.from(PU.sickDays(bad)), ['2027-01-11']);
+  assert.equal(PU.sickDays('x').size, 0);
+  assert.equal(PU.sickDays(undefined).size, 0);
+  const sc = PU.scoreHistory([V('2027-01-11', 8), V('2027-01-12', 8)], Object.assign({ sick: bad }, SUP10));
+  assert.deepEqual(sc.rows.map(r => r.sick), [true, false]);
+  assert.equal(PU.hobongOf(sc, [], noon(2027, 1, 13), { sick: bad }).hobong, 1);
+  assert.deepEqual(PU.badgeOf(sc, [], noon(2027, 1, 13), { sick: bad }), { att: 1, den: 18, label: '-' }); // 1-11만 부상 휴가, 오늘(1-13)은 아직 안 함
 });
