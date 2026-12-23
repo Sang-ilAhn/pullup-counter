@@ -51,7 +51,7 @@ button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 .modes button{background:transparent;font-weight:800;min-height:44px;border-radius:11px}
 .modes button[aria-pressed=true]{background:var(--panel);box-shadow:0 1px 0 var(--line)}
 .due{margin:10px 2px 0;font-size:15px;font-weight:700;color:var(--red)}
-.quick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:10px}
+.quick{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:10px}
 .quick button{font-size:30px;font-weight:800;min-height:72px;background:var(--panel);border:1px solid var(--line)}
 details{margin-top:18px;border-top:1px solid var(--line);padding-top:6px}
 summary{min-height:44px;display:flex;align-items:center;font-weight:700;cursor:pointer}
@@ -136,7 +136,7 @@ ol.ladder.lock{opacity:.4}
     <button class="big" id="start">시작</button>
   </div>
   <div id="idleTrain" class="hidden">
-    <div class="quick"><button id="tMinus" aria-label="한 개 빼기">−1</button><button id="tPlus1">+1</button><button id="tPlus5">+5</button></div>
+    <div class="quick"><button id="tMinus" aria-label="한 개 빼기">−1</button><button id="tPlus1">+1</button><button id="tPlus5">+5</button><button id="tZero" aria-label="0으로 초기화" style="font-size:20px">초기화</button></div>
     <button class="big" id="tSave">저장</button>
   </div>
 </div>
@@ -441,6 +441,7 @@ $('tSave').onclick = () => { if (count > 0 || !have.first) finish('train'); else
 $('tMinus').onclick = () => { if (count > 0) { count--; render(); } };
 $('tPlus1').onclick = () => { count++; render(); };
 $('tPlus5').onclick = () => { count += 5; render(); };
+$('tZero').onclick = () => { count = 0; render(); };
 function finish(mode) {
   const at = Date.now(), test = mode === 'test', before = PU.scoreHistory(hist);
   const rec = { id: PU.uuid(), at, n: count, up: test ? runCfg.up : cfg.up, down: test ? runCfg.down : cfg.down, mode };
