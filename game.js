@@ -187,7 +187,7 @@ function scoreHistory(hist, opts = {}) {
     return { h, day, wk, si, prevBest, capped, dayFull, weekFull, sick, targetHit: plain && counts && h.n > prevBest, flag, recent, gain, xp, base, pbx, lotx, chx, supplyPending,
       chalOk: chal ? chal.ok : false, goal: chal ? chal.goal : 0, chalTempo: chal ? chal.tempo : false, chalUpOk: chal ? chal.upOk : false, chalDownOk: chal ? chal.downOk : false };
   });
-  const out = { rows, best, unlocked: unlocked(curDay), xpTotal, pending: pool - paid, flags };
+  const out = { rows, best, unlocked: unlocked(curDay), xpTotal, pending: pool - paid, flags, sickSet, wkDays, perDay }; // 뒤의 세 값은 화면용 판단(dayState)이 같은 기준으로 쓴다
   if (opts.collectSupplyDays) out.supplyDays = supplyDays;
   return out;
 }
@@ -200,6 +200,8 @@ function challengeGoal(sc) { const st = statusOf(sc); return st.si < 0 ? 3 : STA
 
 /* 호봉·감봉 — 설계 3절. 운동한 날 = 1개 이상 세트가 있는 날. 공휴일·휴가권·부상 휴가 날은 쉰 날로 세지 않는다 */
 const LEAVE_DAYS = 5, PENALTY_DAYS = 10, WARN_DAYS = 7, LEAVES_PER_MONTH = 2, STRIPE_EVERY = 5, STAR_EVERY = 25;
+// 도움말 「평일 열흘 꽉 채우면 약 1호봉」의 근거: 하루 세트 경험치(3세트 × 5) + 평균 보급(약 12) ≈ 27, 열흘이면 약 270 ≈ HOBONG_XP. 규칙을 바꾸면 이 기준일수도 다시 정한다(시험이 어긋남을 잡는다)
+const FULL_DAYS_PER_HOBONG = 10;
 function leaveDays(leaves, hol) {
   const off = new Set();
   (leaves || []).forEach(k => { let d = k, c = 0; while (c < LEAVE_DAYS) { if (!kweekend(d) && !(hol && hol.has(d))) { off.add(d); c++; } d = kadd(d, 1); } });
@@ -261,6 +263,11 @@ function nearMiss(sc, row) {
   return `${s.name} 최고 계급이에요`;
 }
 /* 화면용 판단 — UI 설계 3·4·5·6·15절. 모두 순수 함수 */
+// 그날(세트가 없어도) 경험치를 받을 수 있는 날인지 — scoreHistory와 같은 기준: 부상 휴가 날 / 주 5일이 찼고 그날이 그 안에 없음 / 하루 3세트를 다 씀
+function dayState(sc, day) {
+  const wd = (sc.wkDays || {})[kweek(day)], sick = !!sc.sickSet && sc.sickSet.has(day);
+  return { sick, weekFull: !sick && !!wd && wd.size >= RULE_V2.weekDays && !wd.has(day), dayFull: !sick && ((sc.perDay || {})[day] || 0) >= RULE_V2.dailySets };
+}
 // 오늘 경험치가 쌓인 세트: 1개 이상, 부상 휴가 날이 아니고 하루 3세트·주 5일 한도에 안 걸린 세트(규칙과 같은 기준으로 scoreHistory 결과를 쓴다)
 function todaySets(hist, now, opts = {}) {
   const today = kday(now);
@@ -277,24 +284,30 @@ function trainSuggest(sc) {
   return b > 0 ? Math.max(1, b - 2) : 0;
 }
 const TEST_REVIEW_DAYS = 7;
-// 오늘 할 일: first(측정 전) / test(마지막 측정 7일 이상) / train / sick(부상 휴가 중 측정 권유 대신)
+// 「측정 있음·마지막 측정」의 한 기준: 도전이 아니고 1개 이상이며 계급이 매겨지는 박자(si ≥ 0)의 측정 세트. 부상 휴가 날 측정도 포함(기록·최고에는 들어가므로)
+const measuredRows = sc => sc.rows.filter(r => r.si >= 0 && !r.h.challenge && r.h.n > 0);
+// 오늘 할 일: first(측정 전) / test(마지막 측정 7일 이상) / train / sick(부상 휴가 날) / weekFull(주 5일이 찼고 오늘이 그 안에 없음)
 function todayPlan(hist, now, opts = {}) {
-  const sc = scoreHistory(hist, opts), today = kday(now);
+  const sc = scoreHistory(hist, opts), today = kday(now), stt = dayState(sc, today);
   const sets = sc.rows.filter(r => r.day === today && r.h.n > 0 && !r.sick && !r.capped).length;
-  const tests = hist.filter(h => isTest(h) && h.n > 0);
-  const lastTest = tests.reduce((a, h) => Math.max(a, h.at), 0);
-  let kind = 'train', text;
-  if (!sc.best.some(b => b > 0)) { kind = 'first'; text = '측정 모드로 첫 세트를 해 보세요 · 계급이 매겨져요'; }
+  const measured = measuredRows(sc), lastTest = measured.reduce((a, r) => Math.max(a, r.h.at), 0);
+  let kind = 'train', text, done = sets >= RULE_V2.dailySets;
+  if (!measured.length) { kind = 'first'; text = '측정 모드로 첫 세트를 해 보세요 · 계급이 매겨져요'; }
   else if (ddiff(kday(lastTest), today) >= TEST_REVIEW_DAYS) { kind = 'test'; text = '이번 주 측정해 보세요'; }
-  if (kind !== 'train' && sickDays(opts.sick, opts.holidays || null).has(today)) { kind = 'sick'; text = '부상 휴가 중에는 측정을 권하지 않아요'; }
-  if (kind === 'train') text = sets >= RULE_V2.dailySets ? '오늘 경험치 다 채웠어요' : `훈련 ${trainSuggest(sc)}개 × ${RULE_V2.dailySets}세트`;
-  return { kind, text, done: sets >= RULE_V2.dailySets, sets, dots: '●'.repeat(sets) + '○'.repeat(Math.max(0, RULE_V2.dailySets - sets)) };
+  if (stt.sick) { text = kind === 'train' ? '부상 휴가 중이에요 · 무리하지 마세요' : '부상 휴가 중에는 측정을 권하지 않아요'; kind = 'sick'; done = true; }
+  else if (kind === 'train' && stt.weekFull) { kind = 'weekFull'; text = '이번 주 경험치는 다 찼어요'; done = true; } // 측정 권유(first·test)는 기록·적립에 쓰이므로 그대로 둔다
+  else if (kind === 'train') text = done ? '오늘 경험치 다 채웠어요' : `훈련 ${trainSuggest(sc)}개 × ${RULE_V2.dailySets}세트`;
+  return { kind, text, done, sets, dots: '●'.repeat(sets) + '○'.repeat(Math.max(0, RULE_V2.dailySets - sets)) };
 }
-// 오늘의 보급 줄. supplyKnown=false(오프라인·로그인 전)이면 평일 보급 값은 확정 전이라 「연결되면 열려요」
+// 오늘의 보급 줄. supplyKnown=false(오프라인·로그인 전)이면 평일 보급 값은 확정 전이라 「연결되면 열려요」(생략하면 아는 것으로 본다)
 function supplyLine(sc, day, supplyKnown) {
   const rows = sc.rows.filter(r => r.day === day), got = rows.find(r => r.lotx > 0), pending = rows.some(r => r.supplyPending);
   if (got && (isWeekend(day) || supplyKnown !== false)) return got.lotx === 25 ? '오늘은 보급의 날! +25' : `오늘의 보급 +${got.lotx} 받음`;
   if (got || pending) return '보급 상자는 연결되면 열려요';
+  const st = dayState(sc, day), none = '오늘은 보급이 없어요 · ';
+  if (st.sick) return none + '부상 휴가 중';
+  if (st.weekFull) return none + '이번 주 경험치는 다 찼어요';
+  if (st.dayFull) return none + '오늘 경험치 세트를 다 썼어요';
   return `오늘의 보급: ${sc.best[0] > 0 ? Math.min(RULE_V2.supplyNeed, sc.best[0]) : RULE_V2.supplyNeed}개 채우면 열려요`;
 }
 // 다음 목표 {text, pct(0~100)}
@@ -326,7 +339,8 @@ function recentAchievement(have, now) {
 const BOARD_ALL = 10;
 function boardRows(rows) {
   const n = rows.length; if (!n) return [];
-  const ranked = rows.map(r => ({ ...r, rank: 1 + rows.filter(o => o.xp > r.xp).length, tie: rows.filter(o => o.xp === r.xp).length > 1 }));
+  const xs = rows.map(r => Number(r.xp)); // 서버가 문자열로 줘도 숫자로 비교한다
+  const ranked = rows.map((r, i) => ({ ...r, xp: xs[i], rank: 1 + xs.filter(x => x > xs[i]).length, tie: xs.filter(x => x === xs[i]).length > 1 }));
   if (n <= BOARD_ALL) return ranked;
   const keep = new Set([0, 1, 2]), me = rows.findIndex(r => r.is_me);
   if (me >= 0) for (let i = me - 2; i <= me + 2; i++) if (i >= 0 && i < n) keep.add(i);
@@ -338,10 +352,10 @@ function boardRows(rows) {
 // 순위표 아래 한 줄(전체 행을 넣는다)
 function boardGap(rows) {
   const i = rows.findIndex(r => r.is_me); if (i < 0) return '';
-  const me = rows[i], higher = rows.filter(r => r.xp > me.xp), others = rows.filter((r, j) => j !== i);
-  if (higher.length) return `한 칸 위까지 ${Math.min(...higher.map(r => r.xp)) - me.xp} XP`; // 같은 경험치는 건너뛰고 더 높은 사람과 비교
-  if (others.some(r => r.xp === me.xp)) return '공동 1위예요';
-  return others.length ? `1위예요 · 2위와 ${me.xp - Math.max(...others.map(r => r.xp))} XP 차이` : '1위예요';
+  const xs = rows.map(r => Number(r.xp)), mine = xs[i], higher = xs.filter(x => x > mine), others = xs.filter((x, j) => j !== i);
+  if (higher.length) return `한 칸 위까지 ${Math.min(...higher) - mine} XP`; // 같은 경험치는 건너뛰고 더 높은 사람과 비교
+  if (others.some(x => x === mine)) return '공동 1위예요';
+  return others.length ? `1위예요 · 2위와 ${mine - Math.max(...others)} XP 차이` : '1위예요';
 }
 // 최근 days일(오늘 포함, 오래된 날부터): total = 1개 이상 세트의 개수 합, best = 도전이 아닌 측정 최고(없으면 null)
 function chartDays(hist, now, days = 28) {
@@ -357,13 +371,14 @@ function chartDays(hist, now, days = 28) {
 // 「?」 안내 문구. 숫자는 RULE_V2·상수에서 넣는다(문구와 규칙이 따로 놀지 않게). 문구 출처: RULE_V2 설계 2-4절
 function helpText(key) {
   const R = RULE_V2, E = STATUSES[0], N = STATUSES[1], hd = n => (n === 10 ? '열흘' : `${n}일`), wk = d => d / 7;
-  const supply = `오늘의 보급: 그날 한 개수가 ${R.supplyNeed}개(내 최고가 ${R.supplyNeed}개보다 적으면 내 최고)에 닿으면 ${R.supply.map(([, v]) => '+' + v).join(', ')} 중 하나. 그날 처음 연 사람이 상자를 열고, 그날 운동한 사람은 모두 같은 보급을 받아요. +${Math.max(...R.supply.map(([, v]) => v))}는 평일 ${R.pity}일 안에 꼭 한 번 와요. 평일 ${R.returnGap}일 이상 쉬고 돌아온 날은 최소 +${R.returnMin}(${wk(R.returnEvery)}주에 1번).`;
-  const hobong = lead => `${HOBONG_XP} XP마다 ${lead}. 평일 ${hd(PENALTY_DAYS)} 꽉 채우면 약 1호봉, 평일 ${hd(PENALTY_DAYS)} 쉬면 1호봉 감봉이에요(${WARN_DAYS}일째에 미리 알려 드려요).`;
+  const top = Math.max(...R.supply.map(([, v]) => v));
+  const supply = `오늘의 보급: 그날 한 개수가 ${R.supplyNeed}개(내 최고가 ${R.supplyNeed}개보다 적으면 내 최고)에 닿으면 ${R.supply.map(([, v]) => '+' + v).join(', ')} 중 하나. 그날 처음 연 사람이 상자를 열고, 그날 운동한 사람은 모두 같은 보급을 받아요. +${top} 없이 평일 ${R.pity}일이 지나면 다음 평일은 꼭 +${top}예요. 평일 ${R.returnGap}일 이상 쉬고 돌아온 날은 최소 +${R.returnMin}(${wk(R.returnEvery)}주에 1번).`;
+  const hobong = lead => `${HOBONG_XP} XP마다 ${lead}. 평일 ${hd(FULL_DAYS_PER_HOBONG)} 꽉 채우면 약 1호봉, 평일 ${PENALTY_DAYS}일을 쉬면 1호봉 감봉이에요(평일 ${WARN_DAYS}일을 쉬면 미리 알려 드려요).`;
   const t = {
     rank: `측정 모드로 잰 한 세트 최고 개수로 정해져요. ${E.name} 박자(올라가기 ${E.up}초·내려오기 ${E.down}초)로 ${E.ranks.map(([m, nm]) => `${m}개 ${nm}`).join(', ')}. ${E.ranks[E.ranks.length - 1][1]}이 되면 ${N.name} 박자(내려오기 ${N.down}초)가 열려요. 훈련 모드 세트는 계급에 들어가지 않아요. 한 번 오른 계급은 내려가지 않아요.`,
-    hobong: `${hobong('1호봉 올라요')} 쉬어야 할 때는 휴가권을 쓰세요. ${STRIPE_EVERY}호봉마다 줄이 하나, ${STAR_EVERY}호봉마다 별이 하나 붙어요.`,
+    hobong: `${hobong('1호봉 올라요')} 쉬어야 할 때는 휴가권을 쓰세요. ${STRIPE_EVERY}호봉마다 줄이 하나 붙고, ${STAR_EVERY}호봉이 되면 줄이 별 하나로 바뀌어요.`,
     leave: `한 달에 ${LEAVES_PER_MONTH}장. 1장을 쓰면 그날부터 평일 ${LEAVE_DAYS}일은 호봉이 깎이는 날로 세지 않아요.`,
-    sick: `부상 휴가는 1년에 한 번, 평일 최대 ${SICK_WEEKDAYS}일까지 쓸 수 있어요. 쉬는 동안 호봉이 깎이지 않고 휘장 계산에서도 빠지지만, 경험치도 쌓이지 않아요. 부상 휴가 중에는 측정을 권하지 않아요.`,
+    sick: `부상 휴가는 1년에 한 번, 평일 최대 ${SICK_WEEKDAYS}일까지 쓸 수 있어요. 쉬는 동안 호봉이 깎이지 않고 휘장 계산에서도 빠져요. 세트 경험치·보급은 없어요(측정 최고와 적립은 남아요). 부상 휴가 중에는 측정을 권하지 않아요.`,
     board: `이번 주(월~일) 경험치 순서예요. 하루 ${R.dailySets}세트, 한 주 ${R.weekDays}일까지 들어가요. 이번 주 기록이 있는 사람만 보여요. 경험치가 같으면 같은 순위이고, 그 주에 먼저 도달한 사람이 위에 보여요.`,
     supply,
     xp: ['경험치는 이렇게 쌓여요',
@@ -492,7 +507,7 @@ const api = { PREP, eventAt, koNum, dayKey, TIERS, tierOf, statsOf, BADGES, newB
   RULE_V2, DAILY_CAP, XP_CAP, HOBONG_XP, SICK_WEEKDAYS, sickDays, scoreHistory, statusOf, challengeGoal,
   LEAVE_DAYS, PENALTY_DAYS, WARN_DAYS, LEAVES_PER_MONTH, leaveDays, hobongOf, badgeOf, leavesLeft,
   nearMiss, boardGap, uuid, ensureIds, mergeHist,
-  todaySets, weekDaysUsed, trainSuggest, todayPlan, supplyLine, nextGoal, recentAchievement, boardRows, chartDays, helpText,
+  FULL_DAYS_PER_HOBONG, todaySets, weekDaysUsed, trainSuggest, todayPlan, supplyLine, nextGoal, recentAchievement, boardRows, chartDays, helpText,
   validSet, mine, planPush, invalidSets, markOwned, forget, dropOthers, staleLink, syncErrorKind, cut12, loginStep };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.PU = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

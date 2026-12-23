@@ -80,7 +80,33 @@ test('todayPlan: 부상 휴가 중에는 측정을 권하지 않는다', () => {
   const sick = [{ start: '2027-01-12', end: null }];
   assert.equal(PU.todayPlan([], NOW('2027-01-12'), { sick }).text, '부상 휴가 중에는 측정을 권하지 않아요');
   assert.equal(PU.todayPlan([S('2026-12-01', 12, 'test')], NOW('2027-01-12'), { sick }).kind, 'sick');
-  assert.equal(PU.todayPlan([S('2027-01-10', 12, 'test')], NOW('2027-01-12'), { sick }).kind, 'train'); // 훈련 권유는 그대로
+  const train = PU.todayPlan([S('2027-01-10', 12, 'test')], NOW('2027-01-12'), { sick }); // 이미 측정이 있어 훈련 권유였을 날도 휴가
+  assert.deepEqual([train.kind, train.text, train.done], ['sick', '부상 휴가 중이에요 · 무리하지 마세요', true]);
+  assert.equal(PU.todayPlan([S('2027-01-10', 12, 'test')], NOW('2027-01-12'), { sick: [{ start: '2027-01-13', end: null }] }).kind, 'train'); // 내일부터면 오늘은 평소대로
+});
+
+test('todayPlan: 주 5일이 찼고 오늘이 그 안에 없으면 weekFull(오늘이 5일 중 하루면 평소대로)', () => {
+  const days = ['2027-01-04', '2027-01-05', '2027-01-06', '2027-01-07', '2027-01-08'];
+  const full = days.map(d => S(d, 5)).concat([S('2027-01-04', 12, 'test')]); // 마지막 측정이 최근이라 훈련 권유 상태
+  const p = PU.todayPlan(full, NOW('2027-01-09'));
+  assert.deepEqual([p.kind, p.text, p.done, p.sets], ['weekFull', '이번 주 경험치는 다 찼어요', true, 0]);
+  assert.equal(PU.todayPlan(full, NOW('2027-01-08')).kind, 'train');     // 5번째 날 당일(세트 1개)은 아직 그 안
+  assert.notEqual(PU.todayPlan(full, NOW('2027-01-11')).kind, 'weekFull'); // 다음 주 월요일
+  const sixth = PU.todayPlan(full.concat([S('2027-01-09', 5)]), NOW('2027-01-09')); // 6번째 날에 세트를 해도 그대로 가득
+  assert.deepEqual([sixth.kind, sixth.sets], ['weekFull', 0]);
+});
+
+test('todayPlan: 측정 판정은 한 기준(도전·0개·계급 없는 박자 제외, 부상 휴가 날 측정 포함)', () => {
+  const now = NOW('2027-01-12');
+  assert.equal(PU.todayPlan([S('2027-01-10', 12, 'test', { challenge: true, down: 2 })], now).kind, 'first');   // 도전은 측정이 아니다
+  assert.equal(PU.todayPlan([S('2027-01-10', 0, 'test')], now).kind, 'first');                                  // 0개
+  assert.equal(PU.todayPlan([S('2027-01-10', 12, 'test', { up: 1, down: 1 })], now).kind, 'first');             // 병 박자보다 빠르면 계급이 안 매겨짐
+  assert.equal(PU.todayPlan([S('2027-01-10', 12, 'test')], now).kind, 'train');
+  // 마지막 측정도 같은 기준: 7일 전 계급 측정 + 어제 도전·빠른 박자는 마지막 측정이 아님
+  const hist = [S('2027-01-05', 12, 'test'), S('2027-01-11', 12, 'test', { challenge: true, down: 2 }), S('2027-01-11', 12, 'test', { up: 1, down: 1 })];
+  assert.equal(PU.todayPlan(hist, now).kind, 'test');
+  const sick = [{ start: '2027-01-11', end: '2027-01-11' }];                                                  // 부상 휴가 날 측정은 포함
+  assert.equal(PU.todayPlan([S('2027-01-11', 12, 'test')], now, { sick }).kind, 'train');
 });
 
 /* 보급 줄 */
@@ -94,6 +120,27 @@ test('supplyLine: 문턱 안내·받음·보급의 날·연결 전', () => {
   assert.equal(line([S(day, 8)], { supplyOf: () => 25 }, true), '오늘은 보급의 날! +25');
   assert.equal(line([S(day, 8)], {}, false), '보급 상자는 연결되면 열려요');                        // 서버 값을 아직 모름
   assert.equal(line([S(day, 8)], { supplyOf: () => 15 }, false), '보급 상자는 연결되면 열려요');   // 오프라인이면 받은 값도 확정 전
+});
+
+test('supplyLine: supplyKnown을 생략하면 아는 것으로 본다', () => {
+  const day = '2027-01-12';
+  assert.equal(PU.supplyLine(PU.scoreHistory([S(day, 8)], { supplyOf: () => 15 }), day), '오늘의 보급 +15 받음');
+  assert.equal(PU.supplyLine(PU.scoreHistory([S(day, 8)], {}), day), '보급 상자는 연결되면 열려요');
+});
+
+test('supplyLine: 오늘 보급을 받을 수 없는 날은 이유와 함께 알린다', () => {
+  const line = (hist, day, opts = SUP) => PU.supplyLine(PU.scoreHistory(hist, opts), day, true);
+  assert.equal(line([], '2027-01-12', { sick: [{ start: '2027-01-12', end: null } ] }), '오늘은 보급이 없어요 · 부상 휴가 중');
+  assert.equal(line([S('2027-01-12', 8)], '2027-01-12', { sick: [{ start: '2027-01-12', end: null }], supplyOf: () => 15 }), '오늘은 보급이 없어요 · 부상 휴가 중'); // 세트를 해도 휴가 날
+  const days = ['2027-01-04', '2027-01-05', '2027-01-06', '2027-01-07', '2027-01-08'];
+  const full = days.map(d => S(d, 8));
+  assert.equal(line(full, '2027-01-09'), '오늘은 보급이 없어요 · 이번 주 경험치는 다 찼어요');
+  assert.equal(line(full.concat([S('2027-01-09', 8)]), '2027-01-09'), '오늘은 보급이 없어요 · 이번 주 경험치는 다 찼어요');
+  assert.equal(line(full, '2027-01-08'), '오늘의 보급 +10 받음');            // 5번째 날 당일은 보급을 받았다
+  assert.equal(line(full, '2027-01-11'), '오늘의 보급: 6개 채우면 열려요');   // 다음 주는 새로
+  const used = [1, 2, 3].map(h => S('2027-01-12', 1, 'train', { hh: h }));   // 세트 3개를 1개씩 써서 문턱(6) 미달
+  assert.equal(line(used, '2027-01-12'), '오늘은 보급이 없어요 · 오늘 경험치 세트를 다 썼어요');
+  assert.equal(line([1, 2, 3].map(h => S('2027-01-12', 4, 'train', { hh: h })), '2027-01-12'), '오늘의 보급 +10 받음'); // 3세트를 써도 받았으면 받음이 먼저
 });
 
 test('supplyLine: 주말 보급은 +10 고정이라 연결과 무관', () => {
@@ -239,13 +286,13 @@ test('helpText: 계급', () => {
   assert.equal(PU.helpText('rank'), '측정 모드로 잰 한 세트 최고 개수로 정해져요. 병 박자(올라가기 1.5초·내려오기 1.5초)로 3개 훈련병, 6개 이병, 9개 일병, 12개 상병, 15개 병장. 병장이 되면 부사관 박자(내려오기 3초)가 열려요. 훈련 모드 세트는 계급에 들어가지 않아요. 한 번 오른 계급은 내려가지 않아요.');
 });
 test('helpText: 호봉·휴가권·부상 휴가·순위', () => {
-  assert.equal(PU.helpText('hobong'), '300 XP마다 1호봉 올라요. 평일 열흘 꽉 채우면 약 1호봉, 평일 열흘 쉬면 1호봉 감봉이에요(7일째에 미리 알려 드려요). 쉬어야 할 때는 휴가권을 쓰세요. 5호봉마다 줄이 하나, 25호봉마다 별이 하나 붙어요.');
+  assert.equal(PU.helpText('hobong'), '300 XP마다 1호봉 올라요. 평일 열흘 꽉 채우면 약 1호봉, 평일 10일을 쉬면 1호봉 감봉이에요(평일 7일을 쉬면 미리 알려 드려요). 쉬어야 할 때는 휴가권을 쓰세요. 5호봉마다 줄이 하나 붙고, 25호봉이 되면 줄이 별 하나로 바뀌어요.');
   assert.equal(PU.helpText('leave'), '한 달에 2장. 1장을 쓰면 그날부터 평일 5일은 호봉이 깎이는 날로 세지 않아요.');
-  assert.equal(PU.helpText('sick'), '부상 휴가는 1년에 한 번, 평일 최대 30일까지 쓸 수 있어요. 쉬는 동안 호봉이 깎이지 않고 휘장 계산에서도 빠지지만, 경험치도 쌓이지 않아요. 부상 휴가 중에는 측정을 권하지 않아요.');
+  assert.equal(PU.helpText('sick'), '부상 휴가는 1년에 한 번, 평일 최대 30일까지 쓸 수 있어요. 쉬는 동안 호봉이 깎이지 않고 휘장 계산에서도 빠져요. 세트 경험치·보급은 없어요(측정 최고와 적립은 남아요). 부상 휴가 중에는 측정을 권하지 않아요.');
   assert.equal(PU.helpText('board'), '이번 주(월~일) 경험치 순서예요. 하루 3세트, 한 주 5일까지 들어가요. 이번 주 기록이 있는 사람만 보여요. 경험치가 같으면 같은 순위이고, 그 주에 먼저 도달한 사람이 위에 보여요.');
 });
 test('helpText: 오늘의 보급·경험치(RULE_V2 설계 2-4)', () => {
-  const supply = '오늘의 보급: 그날 한 개수가 6개(내 최고가 6개보다 적으면 내 최고)에 닿으면 +10, +15, +25 중 하나. 그날 처음 연 사람이 상자를 열고, 그날 운동한 사람은 모두 같은 보급을 받아요. +25는 평일 20일 안에 꼭 한 번 와요. 평일 3일 이상 쉬고 돌아온 날은 최소 +15(4주에 1번).';
+  const supply = '오늘의 보급: 그날 한 개수가 6개(내 최고가 6개보다 적으면 내 최고)에 닿으면 +10, +15, +25 중 하나. 그날 처음 연 사람이 상자를 열고, 그날 운동한 사람은 모두 같은 보급을 받아요. +25 없이 평일 20일이 지나면 다음 평일은 꼭 +25예요. 평일 3일 이상 쉬고 돌아온 날은 최소 +15(4주에 1번).';
   assert.equal(PU.helpText('supply'), supply);
   assert.equal(PU.helpText('xp'), [
     '경험치는 이렇게 쌓여요',
@@ -253,9 +300,25 @@ test('helpText: 오늘의 보급·경험치(RULE_V2 설계 2-4)', () => {
     '2. ' + supply,
     '3. 측정으로 최고 기록이 오르면 1개마다 10 XP가 적립돼요. 최고가 안 올라도 최근 4주 최고를 넘으면 30 XP가 적립돼요(4주에 1번). 적립은 최고−2개 이상 한 측정에서 한 주 30까지 받아요.',
     '4. 박자 도전(내려오기 +0.5초로 지금 계급 개수)에 성공하면 주 1회 +10.',
-    '5. 300 XP마다 1호봉. 평일 열흘 꽉 채우면 약 1호봉, 평일 열흘 쉬면 1호봉 감봉이에요(7일째에 미리 알려 드려요).',
+    '5. 300 XP마다 1호봉. 평일 열흘 꽉 채우면 약 1호봉, 평일 10일을 쉬면 1호봉 감봉이에요(평일 7일을 쉬면 미리 알려 드려요).',
     '',
     '계급은 실력, 근속은 꾸준함이에요. 둘은 따로 셉니다.'
   ].join('\n'));
   assert.equal(PU.helpText('없는 키'), '');
+});
+
+test('도움말 「열흘 꽉 채우면 약 1호봉」의 근거: 하루 세트 경험치 + 평균 보급으로 열흘을 채우면 호봉 경험치와 15% 안', () => {
+  const R = PU.RULE_V2, avgSupply = R.supply.reduce((a, [p, v]) => a + p * v, 0), perDay = R.dailySets * R.setRepsMax + avgSupply;
+  assert.ok(Math.abs(PU.FULL_DAYS_PER_HOBONG * perDay - PU.HOBONG_XP) / PU.HOBONG_XP < 0.15, `열흘 ${PU.FULL_DAYS_PER_HOBONG * perDay} XP vs ${PU.HOBONG_XP}`);
+});
+
+test('recentAchievement: 미래 시각(기기 시계 어긋남)은 오늘로 본다', () => {
+  assert.deepEqual(PU.recentAchievement({ r6: PU.kts('2027-01-13', 9, 0) }, NOW('2027-01-12')), { id: 'r6', name: '이병 진급', when: '오늘' });
+});
+
+test('boardRows·boardGap: 경험치가 문자열("40")로 와도 숫자로 비교', () => {
+  const rows = [{ xp: '100' }, { xp: '9', is_me: true }, { xp: '9' }, { xp: '10' }];
+  assert.deepEqual(PU.boardRows(rows).map(r => [r.xp, r.rank, r.tie]), [[100, 1, false], [9, 3, true], [9, 3, true], [10, 2, false]]);
+  assert.equal(PU.boardGap(rows), '한 칸 위까지 1 XP'); // 문자열 비교였다면 '9' > '10'
+  assert.equal(PU.boardGap([{ xp: '40', is_me: true }, { xp: '9' }]), '1위예요 · 2위와 31 XP 차이');
 });
