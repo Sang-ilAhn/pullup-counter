@@ -117,17 +117,24 @@ test('박자 도전: 주 1회만 보너스, 최고 기록에는 안 들어감', 
   assert.equal(PU.scoreHistory([c('2027-01-05')], SUP10).best[0], 0);
 });
 
-test('측정 보너스 지급은 사람 단위 한 주 30까지(부사관 10 + 병 16)', () => {
-  const sc = PU.scoreHistory([V('2027-01-04', 15, 'test'), V('2027-01-11', 10, 'test', { down: 3 }), V('2027-01-12', 16, 'test')], SUP10);
-  assert.deepEqual(sc.rows.filter(r => r.wk === '2027-01-11').map(r => r.pbx), [30, 0]);
+test('측정 보너스 지급은 사람 단위 한 주 30까지(부사관 5→10 + 병 15→16)', () => {
+  // 신분마다 첫 측정은 기준선(적립 0)이라 앞 주에 병 15·부사관 5를 먼저 깔고, 다음 주에 두 신분 모두 경신한다
+  const sc = PU.scoreHistory([V('2027-01-04', 15, 'test'), V('2027-01-05', 5, 'test', { down: 3 }), V('2027-01-11', 10, 'test', { down: 3 }), V('2027-01-12', 16, 'test')], SUP10);
+  assert.deepEqual(sc.rows.slice(0, 2).map(r => r.gain), [0, 0]); // 기준선
+  assert.deepEqual(sc.rows.slice(2).map(r => r.gain), [50, 10]);
+  assert.deepEqual(sc.rows.filter(r => r.wk === '2027-01-11').map(r => r.pbx), [30, 0]); // 부사관이 30을 다 받아 병은 0
+  assert.equal(sc.pending, 30); // 적립 60 − 지급 30
 });
 
 test('4번째 세트는 0 XP지만 최고 기록은 적립되고 다음 날 지급된다', () => {
-  const sc = PU.scoreHistory([V('2027-01-04', 5), V('2027-01-04', 5), V('2027-01-04', 5), V('2027-01-04', 12, 'test'), V('2027-01-05', 10, 'test')], SUP10);
-  assert.equal(sc.rows[3].xp, 0);
-  assert.equal(sc.rows[3].capped, true);
-  assert.equal(sc.rows[3].gain, 120);
-  assert.equal(sc.rows[4].pbx, 30); // 최고(12) − 2 = 10 이상이라 지급
+  // 앞 주(01-01)에 기준선 측정 8개를 깔아 둔다 — 첫 측정은 적립이 없으므로 4번째 세트의 경신(8→12)이 적립 40
+  const sc = PU.scoreHistory([V('2027-01-01', 8, 'test'), V('2027-01-04', 5), V('2027-01-04', 5), V('2027-01-04', 5), V('2027-01-04', 12, 'test'), V('2027-01-05', 10, 'test')], SUP10);
+  assert.equal(sc.rows[0].gain, 0);
+  assert.equal(sc.rows[4].xp, 0);
+  assert.equal(sc.rows[4].capped, true);
+  assert.equal(sc.rows[4].gain, 40);
+  assert.equal(sc.rows[5].pbx, 30); // 최고(12) − 2 = 10 이상이라 지급(적립 40 중 주 한도 30)
+  assert.equal(sc.pending, 10);
 });
 
 test('한 주 7일 운동: 6·7번째 날은 0 XP', () => {
@@ -162,35 +169,38 @@ test('세트 XP: 보급 값이 오면 그 값이 붙고, 문턱 아래 세트에
 });
 
 test('측정 3개 = 3 XP, 경신 적립 30은 주 30까지만 지급', () => {
-  const sc = PU.scoreHistory([T(21, 9, { n: 3 }), T(22, 9, { n: 4 })]);
+  const sc = PU.scoreHistory([T(14, 9, { n: 3 }), T(21, 9, { n: 6 }), T(22, 9, { n: 7 })]); // 첫 측정 3개는 기준선
   assert.equal(sc.rows[0].base, 3);
-  assert.equal(sc.rows[0].gain, 30);
-  assert.equal(sc.rows[0].pbx, 30);
-  assert.equal(sc.rows[1].pbx, 0); // 같은 주 지급 한도 소진
+  assert.equal(sc.rows[0].gain, 0);
+  assert.equal(sc.rows[1].gain, 30);
+  assert.equal(sc.rows[1].pbx, 30);
+  assert.equal(sc.rows[2].pbx, 0); // 같은 주 지급 한도 소진
   assert.equal(sc.pending, 10);    // 둘째 적립 10은 다음 주에
 });
 
-test('경신 적립은 경로와 무관: 10→13 한 번에, 10→11→12→13 네 주에 나눠도 총 130', () => {
+test('경신 적립은 경로와 무관: 10→13 한 번에, 10→11→12→13 세 주에 나눠도 총 30(첫 측정 10은 기준선)', () => {
   const total = sc => sc.rows.reduce((a, r) => a + r.gain, 0);
   const paid = sc => sc.rows.reduce((a, r) => a + r.pbx, 0) + sc.pending;
   const once = PU.scoreHistory([V('2027-01-04', 10, 'test'), V('2027-01-11', 13, 'test')]);
   const split = PU.scoreHistory([V('2027-01-04', 10, 'test'), V('2027-01-11', 11, 'test'), V('2027-01-18', 12, 'test'), V('2027-01-25', 13, 'test')]);
-  assert.equal(total(once), 130); assert.equal(total(split), 130);
-  assert.equal(paid(once), 130); assert.equal(paid(split), 130);
+  assert.equal(once.rows[0].gain, 0); assert.equal(split.rows[0].gain, 0);
+  assert.equal(total(once), 30); assert.equal(total(split), 30);
+  assert.equal(paid(once), 30); assert.equal(paid(split), 30);
 });
 
-test('인정 상한: 병 측정 20개도 적립은 18개까지(180)', () => {
-  const r = PU.scoreHistory([V('2027-01-04', 20, 'test')]).rows[0];
-  assert.equal(r.gain, 180);
+test('인정 상한: 병 측정 20개도 적립은 18개까지(기준선 3 → 20이면 (18−3)×10 = 150)', () => {
+  assert.equal(PU.scoreHistory([V('2027-01-04', 3, 'test'), V('2027-01-11', 20, 'test')]).rows[1].gain, 150);
+  assert.equal(PU.scoreHistory([V('2027-01-04', 18, 'test'), V('2027-01-11', 20, 'test')]).rows[1].gain, 0); // 18 위로는 적립 없음
 });
 
 test('4주 최고 경신: 평생 15·최근 28일 12·오늘 13 → 30 적립, 28일 안에 다시 하면 0', () => {
   const sc = PU.scoreHistory([V('2026-11-30', 15, 'test'), V('2026-12-28', 12, 'test'), V('2027-01-04', 13, 'test'), V('2027-01-11', 14, 'test')]);
   assert.deepEqual(sc.rows.map(r => r.recent), [false, false, true, false]);
-  assert.deepEqual(sc.rows.map(r => r.gain), [150, 0, 0, 0]);
+  assert.deepEqual(sc.rows.map(r => r.gain), [0, 0, 0, 0]); // 첫 측정(15)은 기준선, 나머지는 평생 최고 아래
   assert.equal(sc.best[0], 15); // 평생 최고는 그대로
-  // 적립: 150 + 30 = 180, 지급 30(11-30주) + 0(12-28: 12 < 13) + 30(01-04주) + 30(01-11주) = 90
-  assert.equal(sc.pending, 90);
+  // 적립은 4주 최고 경신 30 한 번뿐(01-04), 그 주에 바로 지급 30. 01-11(14)은 28일 안이라 적립 0
+  assert.deepEqual(sc.rows.map(r => r.pbx), [0, 0, 30, 0]);
+  assert.equal(sc.pending, 0);
 });
 
 test('확인 권장: 28일 전 기준보다 5개 이상 오른 경신, 첫 측정이 마지막 계급 문턱 이상', () => {
@@ -222,13 +232,15 @@ test('collectSupplyDays: 보급 문턱을 넘은 평일 목록을 모은다(서�
 });
 
 test('부상 휴가: 기간의 세트는 XP 0, 기록·최고에는 들어간다', () => {
-  const sc = PU.scoreHistory([V('2027-01-05', 10, 'test'), V('2027-03-01', 10, 'test')], Object.assign({ sick: [{ start: '2027-01-05', end: null }] }, SUP10));
-  assert.equal(sc.rows[0].sick, true);
-  assert.equal(sc.rows[0].xp, 0);
+  // 휴가 전날 기준선 5개를 깔아 둔다(첫 측정은 적립 없음) → 휴가 중 10개 경신이 적립 50
+  const sc = PU.scoreHistory([V('2027-01-04', 5, 'test'), V('2027-01-05', 10, 'test'), V('2027-03-01', 10, 'test')], Object.assign({ sick: [{ start: '2027-01-05', end: null }] }, SUP10));
+  assert.equal(sc.rows[0].sick, false);
+  assert.equal(sc.rows[1].sick, true);
+  assert.equal(sc.rows[1].xp, 0);
   assert.equal(sc.best[0], 10);
-  assert.equal(sc.rows[0].gain, 100); // 적립은 쌓인다
-  assert.equal(sc.rows[1].sick, false);
-  assert.equal(sc.rows[1].pbx, 30);   // 휴가가 끝난 뒤 첫 측정에서 지급
+  assert.equal(sc.rows[1].gain, 50); // 적립은 쌓인다
+  assert.equal(sc.rows[2].sick, false);
+  assert.equal(sc.rows[2].pbx, 30);   // 휴가가 끝난 뒤 첫 측정에서 지급(적립 50 중 주 한도 30)
 });
 
 test('sickDays: 평일 30일(공휴일 제외)까지, 끝나는 날이 있으면 그날까지', () => {
@@ -248,19 +260,25 @@ test('scoreHistory: 하루 3세트까지만 경험치, 훈련도 개수만큼(5�
   assert.equal(sc.rows[3].capped, true);
 });
 
-test('scoreHistory: 병장 뒤 부사관 박자는 계수 없이 같은 XP, 새 신분 최고로 적립', () => {
-  const sc = PU.scoreHistory([T(21, 9, { n: 15 }), T(28, 9, { n: 5, down: 3 })], SUP10);
+test('scoreHistory: 병장 뒤 부사관 박자는 계수 없이 같은 XP, 새 신분 첫 측정은 기준선·그 뒤 경신부터 적립', () => {
+  const sc = PU.scoreHistory([T(21, 9, { n: 15 }), T(28, 9, { n: 5, down: 3 }), T(29, 9, { n: 8, down: 3 })], SUP10);
   assert.equal(sc.rows[1].si, 1);
   assert.equal(sc.rows[1].base, 5);
-  assert.equal(sc.rows[1].gain, 50);
-  assert.equal(sc.rows[1].xp, 35);
+  assert.equal(sc.rows[1].gain, 0); // 부사관 첫 측정 = 기준선
+  assert.equal(sc.rows[1].xp, 5);
+  assert.equal(sc.rows[2].si, 1);
+  assert.equal(sc.rows[2].base, 5);  // 8개여도 세트 XP는 5까지(계수 없음)
+  assert.equal(sc.rows[2].gain, 30); // 5 → 8
+  assert.equal(sc.rows[2].xp, 5 + 30 + 10);
   assert.equal(sc.unlocked, 2);
 });
 
 test('scoreHistory: 해금 전 부사관 박자는 병으로', () => {
-  const sc = PU.scoreHistory([T(21, 9, { n: 9, down: 3 })]);
-  assert.equal(sc.rows[0].si, 0);
-  assert.equal(sc.rows[0].xp, 5 + 30);
+  const sc = PU.scoreHistory([T(14, 9, { n: 3, down: 3 }), T(21, 9, { n: 9, down: 3 })]);
+  assert.deepEqual(sc.rows.map(r => r.si), [0, 0]);
+  assert.equal(sc.rows[0].gain, 0); // 병으로 센 첫 측정 = 기준선
+  assert.equal(sc.rows[1].xp, 5 + 30); // 3 → 9 = 적립 60, 지급 30
+  assert.equal(sc.best[1], 0);
 });
 
 test('scoreHistory: 빠른 박자는 계급 없음·적립 없음', () => {
@@ -278,8 +296,42 @@ test('scoreHistory: 박자 도전 성공 +10, 최고 기록에는 안 들어감'
 });
 
 test('scoreHistory: 한 세트 최대 60 XP = 개수 5 + 지급 30 + 보급 25', () => {
-  const sc = PU.scoreHistory([T(21, 9, { n: 20 })], { supplyOf: () => 25 });
-  assert.equal(sc.rows[0].xp, PU.XP_CAP);
+  const sc = PU.scoreHistory([T(14, 9, { n: 5 }), T(21, 9, { n: 20 })], { supplyOf: () => 25 }); // 5 → 20 = 적립 130(인정 상한 18), 지급 30
+  assert.equal(sc.rows[1].xp, PU.XP_CAP);
+});
+
+/* 첫 측정은 기준선(2026-12-23 시범 중 변경): 그 신분에서 처음 1개 이상 잰 측정은 적립이 없다 */
+test('첫 측정 12개 = 세트 5(+보급)만, 적립·지급 0', () => {
+  const sc = PU.scoreHistory([V('2027-01-04', 12, 'test')], SUP10);
+  const r = sc.rows[0];
+  assert.equal(r.gain, 0); assert.equal(r.pbx, 0);
+  assert.equal(r.base, 5); assert.equal(r.lotx, 10);
+  assert.equal(r.xp, 15);
+  assert.equal(sc.pending, 0);
+  assert.equal(sc.best[0], 12); // 최고 기록·계급은 그대로 오른다
+  assert.equal(PU.statusOf(sc).label, '상병');
+});
+
+test('다음 날 13개 = 적립 10, 그 주에 바로 지급 10', () => {
+  const sc = PU.scoreHistory([V('2027-01-04', 12, 'test'), V('2027-01-05', 13, 'test')], SUP10);
+  assert.equal(sc.rows[1].gain, 10);
+  assert.equal(sc.rows[1].pbx, 10);
+  assert.equal(sc.rows[1].xp, 5 + 10 + 10); // 세트 5 + 지급 10 + 보급 10
+  assert.equal(sc.pending, 0);
+});
+
+test('0개 측정 뒤 12개도 기준선(적립 0) — 0개는 측정으로 치지 않는다', () => {
+  const sc = PU.scoreHistory([V('2027-01-04', 0, 'test'), V('2027-01-05', 12, 'test')], SUP10);
+  assert.equal(sc.rows[0].gain, 0);
+  assert.equal(sc.rows[1].gain, 0); assert.equal(sc.rows[1].pbx, 0);
+  assert.equal(sc.pending, 0);
+  assert.equal(sc.best[0], 12);
+});
+
+test('새 신분(부사관)의 첫 측정도 기준선, 병 기록은 영향이 없다', () => {
+  const sc = PU.scoreHistory([V('2027-01-04', 15, 'test'), V('2027-01-05', 6, 'test', { down: 3 })], SUP10);
+  assert.deepEqual(sc.rows.map(r => r.si), [0, 1]);
+  assert.deepEqual(sc.rows.map(r => r.gain), [0, 0]);
 });
 
 test('statusOf: 가장 높은 계급을 단 신분', () => {

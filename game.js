@@ -152,7 +152,8 @@ function scoreHistory(hist, opts = {}) {
         else { const old = ms.filter(([d]) => ddiff(d, day) >= R.flagDays); const ref = old.length ? Math.max(...old.map(x => x[1])) : ms[0][1]; flag = h.n - ref >= R.flagRise; }
         const cap = topTh(si) + R.pbAbove, floor = sameTempoPrev(si) ? best[si - 1] : 0;
         const oldL = Math.max(floor, Math.min(best[si], cap)), newL = Math.max(floor, Math.min(h.n, cap));
-        gain = Math.round(Math.max(0, newL - oldL) * pbUnit(si)); pool += gain; best[si] = h.n;
+        // 첫 측정(그 신분에서 처음 1개 이상 잰 기록)은 기준선 — 적립하지 않는다(2026-12-23 사용자: 첫 측정 적립이 주 상한을 채워 그 뒤 PB 보상을 가림)
+        gain = best[si] > 0 ? Math.round(Math.max(0, newL - oldL) * pbUnit(si)) : 0; pool += gain; best[si] = h.n;
       } else {
         const win = ms.filter(([d]) => ddiff(d, day) < R.recentDays);
         if (win.length && h.n > Math.max(...win.map(x => x[1])) && (!lastRecent || ddiff(lastRecent, day) >= R.recentEvery)) { recent = true; lastRecent = day; pool += R.recentBonus; }
@@ -388,7 +389,7 @@ function helpText(key) {
     xp: ['경험치는 이렇게 쌓여요',
       `1. 세트 하나 = 개수만큼 경험치, ${R.setRepsMax}개까지. 측정이든 훈련이든 같아요. 하루 ${R.dailySets}세트, 한 주 ${R.weekDays}일까지 쳐요.`,
       `2. ${supply}`,
-      `3. 측정으로 최고 기록이 오르면 1개마다 ${Math.round(pbUnit(0))} XP가 적립돼요. 최고가 안 올라도 최근 ${wk(R.recentDays)}주 최고를 넘으면 ${R.recentBonus} XP가 적립돼요(${wk(R.recentEvery)}주에 1번). 적립은 최고−${R.payWithin}개 이상 한 측정에서 한 주 ${R.measureWeekCap}까지 받아요.`,
+      `3. 처음 잰 측정은 기준선이에요. 그 뒤 측정으로 최고 기록이 오르면 1개마다 ${Math.round(pbUnit(0))} XP가 적립돼요. 최고가 안 올라도 최근 ${wk(R.recentDays)}주 최고를 넘으면 ${R.recentBonus} XP가 적립돼요(${wk(R.recentEvery)}주에 1번). 적립은 최고−${R.payWithin}개 이상 한 측정에서 한 주 ${R.measureWeekCap}까지 받아요.`,
       `4. 박자 도전(내려오기 +${R.chalTempo}초로 지금 계급 개수)에 성공하면 주 1회 +${R.chal}.`,
       `5. ${hobong('1호봉')}`,
       '', '계급은 실력, 근속은 꾸준함이에요. 둘은 따로 셉니다.'].join('\n')
