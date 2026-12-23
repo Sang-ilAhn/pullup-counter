@@ -537,28 +537,87 @@ test('mine: owner가 없거나 내 것인 기록만', () => {
   assert.deepEqual(PU.mine(hist, U1).map(h => h.id), ['id-21-9', 'id-22-9']);
 });
 
-test('planPush: 서버에 없거나 xp가 다른 내 기록만, 남의 기록은 제외', () => {
+// 동기화 시험의 「지금」: 2026-12-21 주가 아직 열려 있는 때(그 주는 12-29 00:00 KST에 닫힌다). 시험이 실행 날짜에 따라 달라지지 않게 고정한다
+const OPEN_NOW = Date.parse('2026-12-24T12:00:00+09:00');
+
+test('planPush: 서버에 없는 내 기록만 고른다 — xp는 비교하지 않는다(서버가 계산), 남의 기록은 제외', () => {
   const hist = [S(21, 9), S(22, 9, { owner: U1 }), S(23, 9, { owner: U2 }), S(24, 9)];
-  const sc = PU.scoreHistory(PU.mine(hist, U1));
-  const xp = id => sc.rows.find(r => r.h.id === id).xp;
-  const server = [{ id: 'id-21-9', xp: xp('id-21-9') }, { id: 'id-22-9', xp: xp('id-22-9') + 1 }];
-  const plan = PU.planPush(hist, server, U1);
-  assert.deepEqual(plan.map(x => x.h.id), ['id-22-9', 'id-24-9']); // 21일은 xp 같아 제외, 23일은 남의 기록
-  assert.equal(plan[0].xp, xp('id-22-9'));
+  // 서버의 xp가 화면 계산과 달라도(22일 999) 다시 올리지 않는다 — 클라이언트는 xp를 쓸 수 없다
+  const server = [{ id: 'id-21-9', xp: 0 }, { id: 'id-22-9', xp: 999 }];
+  const plan = PU.planPush(hist, server, U1, { now: OPEN_NOW });
+  assert.deepEqual(plan.push.map(h => h.id), ['id-24-9']); // 21·22일은 서버에 있음, 23일은 남의 기록
+  assert.deepEqual(plan.closed, []);
+  assert.ok(!('xp' in plan.push[0]), '올릴 기록에 xp를 붙이지 않는다');
 });
 
-test('planPush: xp는 남의 기록을 빼고 계산한다(하루 3세트 한도에 안 걸림)', () => {
-  const others = [9, 10, 11].map(h => S(21, h, { owner: U2 }));
-  const plan = PU.planPush(others.concat([S(21, 12, { n: 10 })]), [], U1);
-  assert.equal(plan.length, 1);
-  assert.equal(plan[0].xp, 35); // 한도에 안 걸렸다면 세트 5 + 경신 지급 30(보급은 서버 값 전이라 0)
+test('planPush: 올릴 순서는 시각순(같은 시각이면 id 순)이고 기록 객체를 그대로 준다', () => {
+  const a = S(23, 9), b = S(21, 9), c = S(22, 9);
+  const plan = PU.planPush([a, b, c], [], U1, { now: OPEN_NOW });
+  assert.deepEqual(plan.push.map(h => h.id), ['id-21-9', 'id-22-9', 'id-23-9']);
+  assert.equal(plan.push[0], b);
+});
+
+test('planPush: 닫힌 주의 기록은 올리지 않고 closed로 따로 센다(서버가 거부해 묶음 전체가 막히므로)', () => {
+  const hist = [S(21, 9), S(28, 9), S(29, 9)];
+  const now = Date.parse('2026-12-29T09:00:00+09:00'); // 12-21 주는 닫힘, 12-28 주는 열림
+  const plan = PU.planPush(hist, [], U1, { now, createdAt: '2026-12-01T00:00:00+09:00' });
+  assert.deepEqual(plan.push.map(h => h.id), ['id-28-9', 'id-29-9']);
+  assert.deepEqual(plan.closed.map(h => h.id), ['id-21-9']);
+});
+
+test('planPush: 첫 로그인 가져오기 — 프로필 생성 전 기록은 가입 7일 안이면 닫힌 주라도 올린다', () => {
+  const hist = [S(21, 9)];
+  const createdAt = '2026-12-30T10:00:00+09:00';
+  const in6 = Date.parse('2027-01-05T10:00:00+09:00'), in7 = Date.parse('2027-01-06T10:00:00+09:00');
+  assert.deepEqual(PU.planPush(hist, [], U1, { now: in6, createdAt }).push.map(h => h.id), ['id-21-9']);
+  assert.deepEqual(PU.planPush(hist, [], U1, { now: in7, createdAt }).closed.map(h => h.id), ['id-21-9']);
 });
 
 test('planPush: 올릴 수 없는 기록은 목록에서 빼고 invalidSets가 센다', () => {
   const hist = [S(21, 9), S(22, 9, { n: 150 }), S(23, 9, { id: undefined })];
-  assert.deepEqual(PU.planPush(hist, [], U1).map(x => x.h.id), ['id-21-9']);
+  assert.deepEqual(PU.planPush(hist, [], U1, { now: OPEN_NOW }).push.map(h => h.id), ['id-21-9']);
   assert.equal(PU.invalidSets(hist, U1).length, 2);
   assert.equal(PU.invalidSets([S(22, 9, { n: 150, owner: U1 })], U1).length, 0); // 이미 서버에 있는 것은 세지 않음
+});
+
+test('weekClosed: 세트의 KST 주 월요일 + 8일(다음 주 화 00:00 KST)부터 닫힌다 — 기기 시간대와 무관', () => {
+  const monStart = Date.parse('2026-12-21T00:00:00+09:00');      // 12-21 주의 첫 순간
+  const sunEnd = Date.parse('2026-12-27T23:59:59.999+09:00');    // 12-21 주의 마지막 순간
+  const nextMon = Date.parse('2026-12-28T00:00:00+09:00');       // 다음 주의 첫 순간
+  const closes = Date.parse('2026-12-29T00:00:00+09:00');        // 12-21 주가 닫히는 때(화 00:00 KST)
+  assert.equal(PU.weekClosed(monStart, closes - 1), false);
+  assert.equal(PU.weekClosed(monStart, closes), true);
+  assert.equal(PU.weekClosed(sunEnd, closes - 1), false);
+  assert.equal(PU.weekClosed(sunEnd, closes), true);
+  // 월 00:00 KST의 세트는 새 주 — 다음 주 화요일(01-05)까지 열려 있다
+  assert.equal(PU.weekClosed(nextMon, closes), false);
+  assert.equal(PU.weekClosed(nextMon, Date.parse('2027-01-05T00:00:00+09:00') - 1), false);
+  assert.equal(PU.weekClosed(nextMon, Date.parse('2027-01-05T00:00:00+09:00')), true);
+  // UTC로는 일요일 15:00이지만 KST로는 월요일 00:00 — KST 주로 판단한다
+  assert.equal(PU.weekClosed(Date.parse('2026-12-27T15:00:00Z'), closes), false);
+});
+
+test('uploadable: 열린 주는 올림, 닫힌 주는 프로필 생성 전 기록이면서 가입 7일 안일 때만(서버 sets_guard와 같음)', () => {
+  const h = { at: Date.parse('2026-12-22T09:00:00+09:00') };    // 12-21 주(12-29 00:00 KST에 닫힘)
+  const pc = '2026-12-30T10:00:00+09:00', pcMs = Date.parse(pc);
+  assert.equal(PU.uploadable(h, null, Date.parse('2026-12-28T23:00:00+09:00')), true);  // 아직 열림
+  assert.equal(PU.uploadable(h, pc, pcMs + 6 * 864e5), true);                            // 가입 6일째
+  assert.equal(PU.uploadable(h, pc, pcMs + 7 * 864e5 - 1), true);                        // 7일 직전
+  assert.equal(PU.uploadable(h, pc, pcMs + 7 * 864e5), false);                           // 7일이 지남
+  assert.equal(PU.uploadable(h, pcMs, pcMs + 864e5), true);                              // 생성 시각이 숫자여도 같음
+  assert.equal(PU.uploadable(h, null, Date.parse('2026-12-29T00:00:00+09:00')), false);  // 생성 시각 모름 = 예외 없음
+  assert.equal(PU.uploadable(h, 'not-a-date', Date.parse('2026-12-29T00:00:00+09:00')), false);
+  // 프로필을 만든 뒤의 기록은 닫힌 주면 예외가 없다
+  const late = { at: Date.parse('2026-12-24T09:00:00+09:00') };
+  assert.equal(PU.uploadable(late, '2026-12-23T00:00:00+09:00', Date.parse('2026-12-29T00:00:00+09:00')), false);
+});
+
+test('setServerXp: 서버 행의 xp를 같은 id 기록의 sxp로 둔다(화면 계산 xp는 건드리지 않음)', () => {
+  const hist = [S(21, 9), S(22, 9), S(23, 9, { sxp: 3 })];
+  const n = PU.setServerXp(hist, [{ id: 'id-21-9', xp: 7 }, { id: 'id-23-9', xp: '12' }, { id: 'id-99', xp: 5 }, { id: 'id-22-9', xp: null }]);
+  assert.equal(n, 2);
+  assert.equal(hist[0].sxp, 7); assert.equal(hist[2].sxp, 12);
+  assert.ok(!('sxp' in hist[1]), 'xp가 없는 행은 sxp를 만들지 않는다');
 });
 
 test('markOwned: 서버에 있는 id에만 owner를 붙인다', () => {

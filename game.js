@@ -414,10 +414,30 @@ function validSet(h) {
 }
 // owner가 없는(아직 안 올린) 기록과 내 계정 기록만 내 것으로 본다
 const mine = (hist, uid) => hist.filter(h => !h.owner || h.owner === uid);
-// 올릴 {h, xp}: 내 기록으로만 경험치를 다시 매겨, 서버에 없거나 xp가 다른 것
-function planPush(hist, serverRows, uid) {
-  const xpById = new Map(serverRows.map(r => [r.id, r.xp]));
-  return scoreHistory(mine(hist, uid)).rows.filter(r => validSet(r.h) && xpById.get(r.h.id) !== r.xp).map(r => ({ h: r.h, xp: r.xp }));
+// 주 닫힘(서버 sets_guard와 같은 기준): 세트의 KST 주 월요일 + 8일(다음 주 화요일 00:00 KST)부터 그 주 기록은 넣고 고치고 지울 수 없다
+const weekClosed = (at, now) => now >= kts(kadd(weekStart(at), 8), 0, 0);
+// 올릴 수 있는가: 열린 주이거나, 닫힌 주라도 첫 로그인 가져오기(프로필 생성 시각 전 기록이면서 생성 뒤 7일 안)일 때만.
+// 생성 시각을 모르면(null·잘못된 값) 예외를 주지 않는다 — 서버도 프로필이 없으면 거부한다
+function uploadable(h, profileCreatedAt, now) {
+  if (!weekClosed(h.at, now)) return true;
+  const pc = typeof profileCreatedAt === 'number' ? profileCreatedAt : Date.parse(profileCreatedAt);
+  return Number.isFinite(pc) && h.at < pc && now < pc + 7 * DAY_MS;
+}
+// 올릴 기록: 서버에 없는(id 기준) 내 기록 중 서버 제약에 맞는 것. xp는 보내지도 비교하지도 않는다(서버 rescore가 계산).
+// 닫힌 주라 서버가 거부할 기록은 push에서 빼 closed로 돌려준다 — 묶음 하나가 거부되면 같은 묶음의 새 기록도 못 올라가기 때문.
+// opts: now(기본 지금), createdAt(프로필 생성 시각, 첫 로그인 예외 판정). 순서는 시각순(같으면 id)
+function planPush(hist, serverRows, uid, opts = {}) {
+  const now = opts.now != null ? opts.now : Date.now(), have = new Set(serverRows.map(r => r.id)), push = [], closed = [];
+  mine(hist, uid).filter(h => validSet(h) && !have.has(h.id)).sort((a, b) => (a.at - b.at) || cmpId(a.id, b.id))
+    .forEach(h => (uploadable(h, opts.createdAt, now) ? push : closed).push(h));
+  return { push, closed };
+}
+// 서버가 계산한 세트 xp를 같은 id 기록의 sxp로 둔다(바꾼 개수). 화면은 서버 값이 있으면 그것을 먼저 보인다
+function setServerXp(hist, rows) {
+  const m = new Map(); rows.forEach(r => { if (r && r.xp != null && Number.isFinite(Number(r.xp))) m.set(r.id, Number(r.xp)); });
+  let n = 0;
+  hist.forEach(h => { if (m.has(h.id) && h.sxp !== m.get(h.id)) { h.sxp = m.get(h.id); n++; } });
+  return n;
 }
 // 아직 안 올렸는데 서버 제약에 걸려 못 올리는 기록
 function invalidSets(hist, uid) { return mine(hist, uid).filter(h => !h.owner && !validSet(h)); }
@@ -508,6 +528,6 @@ const api = { PREP, eventAt, koNum, dayKey, TIERS, tierOf, statsOf, BADGES, newB
   LEAVE_DAYS, PENALTY_DAYS, WARN_DAYS, LEAVES_PER_MONTH, leaveDays, hobongOf, badgeOf, leavesLeft,
   nearMiss, boardGap, uuid, ensureIds, mergeHist,
   FULL_DAYS_PER_HOBONG, todaySets, weekDaysUsed, trainSuggest, todayPlan, supplyLine, nextGoal, recentAchievement, boardRows, chartDays, helpText,
-  validSet, mine, planPush, invalidSets, markOwned, forget, dropOthers, staleLink, syncErrorKind, cut12, loginStep };
+  validSet, mine, weekClosed, uploadable, planPush, setServerXp, invalidSets, markOwned, forget, dropOthers, staleLink, syncErrorKind, cut12, loginStep };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.PU = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

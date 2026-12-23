@@ -313,11 +313,11 @@ const $ = id => document.getElementById(id);
 const DEF = { up: 1.5, down: 1.5, voice: true, awake: true, mode: 'test', chal: false };
 // 측정 박자는 이 셋만 고른다(조절기 없음). 부사관은 열렸을 때만
 const PRESETS = [{ up: 1.5, down: 1.5, note: '병' }, { up: 2, down: 2, note: '영국 해병대' }, { up: 1.5, down: 3, note: '부사관', need: 2 }];
-const TRIAL = true; // 경험치 규칙 시범 운영 띠(Task 8에서 app_config.trial로 바꾼다)
 const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
 };
+let TRIAL = store.get('pu.trial', true) !== false; // 경험치 규칙 시범 운영 띠 — 로그인 뒤 서버 app_config.trial로 갱신
 // 예전 설정(2초 기본값)은 박자만 빼고 옮김
 const old = store.get('pu.cfg', null);
 let cfg = Object.assign({}, DEF, old ? { voice: old.voice !== false, awake: old.awake !== false } : {}, store.get('pu.cfg2', {}));
@@ -325,9 +325,11 @@ let hist = store.get('pu.hist', []);
 let view = 'idle', count = 0, k = 0, t0 = 0, timer = 0, raf = 0, cur = null, offset = 0;
 let ac = null, wakeLock = null, koVoice = null, voiceOk = true, maleV = null, femaleV = null, ch = null, introTimer = 0;
 const NCO_BADGES = ['k5', 'k8', 'k11', 'k14']; // 부사관 신분이 열려야 딸 수 있는 배지
-const HOL = new Set(); // 공휴일(Task 8에서 서버 값으로 채움)
-let sick = store.get('pu.sick', []); // 부상 휴가 [{start, end}] — 서버 연동은 Task 8
-const ropts = () => ({ sick, holidays: HOL });
+// 서버에서 받는 계산 자료(로그인 뒤 syncAll이 채우고 휴대폰에 남겨 오프라인에서도 쓴다)
+const HOL = new Set(store.get('pu.hol', [])); // 공휴일(감봉·휘장·복귀 보급 판정)
+let sick = store.get('pu.sick', []); // 부상 휴가 [{start, end}] — 서버(sick_leaves)가 정본, 계정마다 다름
+let SUPPLY = store.get('pu.supply', {}); // 이미 뽑힌 평일 보급 {날짜: 값}. 없는 날은 game.js가 「보급 대기」로 0 XP 표시
+const ropts = () => ({ sick, holidays: HOL, supplyOf: d => SUPPLY[d] });
 let histAll = false;
 let capCount = 0; // 중단 화면에서 +로 올릴 수 있는 한도 = 박자가 센 개수(중단 시점 count의 최댓값)
 let runCfg = { up: cfg.up, down: cfg.down, chal: false }, leaves = store.get('pu.leaves', []);
@@ -570,7 +572,6 @@ function showResult() {
   $('rTier').textContent = `${last.n}개 · ${ri >= 0 ? s.ranks[ri][1] : s.name + ' 입소 대기'}`;
   $('rBar').style.width = (nx ? Math.max(0, (last.n - lo) / (nx[0] - lo)) * 100 : 100) + '%';
 }
-function myLabel(sc, hb) { const st = PU.statusOf(sc); return st.si < 0 ? st.label : `${st.label} ${hb.hobong}호봉`; }
 function drawGame() {
   const now = Date.now(), st = statsOf(hist, now), o = ropts(), sc = PU.scoreHistory(hist, o), hb = PU.hobongOf(sc, leaves, now, o), bd = PU.badgeOf(sc, leaves, now, o), ss = PU.statusOf(sc);
   $('chip').textContent = `${ss.label} · 근속 ${hb.hobong}`; $('trial').classList.toggle('hidden', !TRIAL);
@@ -722,12 +723,12 @@ $('shSave').onclick = async () => {
 $('nick').value = store.get('pu.nick', '');
 (async () => { try { dl = await window.claude?.use?.('downloads'); } catch (e) { dl = null; } if (dl) $('shSave').classList.remove('hidden'); })();
 $('histMore').onclick = () => { histAll = true; drawHist(); };
-// 부상 휴가: 서버가 시작·끝을 정한다(1년 1번, 오늘 시작). PUSync.startSick/endSick는 Task 8에서 생긴다
+// 부상 휴가: 서버가 시작·끝을 정한다(1년 1번, 오늘 시작). 끝내기는 그 부상 휴가의 시작일로 행을 집어 end_day만 고친다
 $('sickBtn').onclick = async () => {
   const today = dayKey(Date.now()), act = sick.find(x => PU.sickDays([x], HOL).has(today));
   if (!PUSync.user || !PUSync.startSick || !PUSync.endSick) { toast('로그인하면 쓸 수 있어요'); return; }
   try {
-    if (act) { await PUSync.endSick(today); act.end = today; store.set('pu.sick', sick); toast('부상 휴가를 끝냈어요'); }
+    if (act) { await PUSync.endSick(today, act.start); act.end = today; store.set('pu.sick', sick); toast('부상 휴가를 끝냈어요'); }
     else {
       if (sick.some(x => x && String(x.start).slice(0, 4) === today.slice(0, 4))) { toast('부상 휴가는 1년에 한 번이에요'); return; }
       await PUSync.startSick(today); sick.push({ start: today, end: null }); store.set('pu.sick', sick); toast(`부상 휴가를 시작했어요. 평일 최대 ${PU.SICK_WEEKDAYS}일`);
@@ -813,6 +814,7 @@ function dropAccount() {
   const synced = store.get('pu.linked', null) === curUid; // 연결돼 있었으면 휴가권도 서버에 있다(안 올린 채 나가는 경우엔 남긴다)
   hist = PU.forget(hist, curUid); store.set('pu.hist', hist); store.set('pu.linked', null);
   if (synced) { leaves = []; store.set('pu.leaves', leaves); } // 다시 로그인하면 pullLeaves로 돌아온다
+  sick = []; store.set('pu.sick', sick); // 부상 휴가는 서버에 올라간 것만 있다(로그인해야 시작 가능) — 다시 로그인하면 pullSick으로 돌아온다
   curUid = null; loginDone = false; profile = null; profLoaded = false;
   drawHist(); drawGame(); drawCfg();
 }
@@ -852,25 +854,36 @@ async function syncAll() {
     const same = () => PUSync.user && PUSync.user.id === uid; // 기다리는 사이 로그아웃·계정 바뀜이면 그만둔다
     const rows = await PUSync.pullSets();
     if (!same()) return;
-    hist = PU.mergeHist(hist, rows.map(PUSync.fromRow)); PU.markOwned(hist, rows.map(r => r.id), uid); store.set('pu.hist', hist);
-    plan = PU.planPush(hist, rows, uid);
-    await PUSync.pushSets(plan);
+    hist = PU.mergeHist(hist, rows.map(PUSync.fromRow)); PU.markOwned(hist, rows.map(r => r.id), uid);
+    PU.setServerXp(hist, rows); store.set('pu.hist', hist); // 이미 있던 기록에도 서버 xp(sxp)를 붙인다(mergeHist는 있는 기록을 바꾸지 않음)
+    // xp는 보내지 않는다(서버 rescore가 계산). 닫힌 주라 서버가 거부할 기록은 미리 빼서 센다
+    plan = PU.planPush(hist, rows, uid, { now: Date.now(), createdAt: profile.created_at });
+    const pushed = await PUSync.pushSets(plan.push);
     if (!same()) return;
-    PU.markOwned(hist, plan.map(x => x.h.id), uid); store.set('pu.hist', hist); // 서버에 올라간 것이 확인된 뒤에만 표시
+    PU.markOwned(hist, pushed.ok, uid); store.set('pu.hist', hist); // 서버에 올라간 것이 확인된 뒤에만 표시
     const lv = await PUSync.pullLeaves();
     if (!same()) return;
-    for (const d of leaves) if (!lv.includes(d)) await PUSync.pushLeave(d);
+    const lvNo = []; // 서버가 거부한 휴가권(그날이 지났거나 그달 2장 초과) — 이 휴대폰에서도 지워 서버와 맞춘다
+    for (const d of leaves) if (!lv.includes(d) && !(await PUSync.pushLeave(d))) lvNo.push(d);
     if (!same()) return;
-    leaves = Array.from(new Set(leaves.concat(lv))).sort(); store.set('pu.leaves', leaves);
-    const sc = PU.scoreHistory(PU.mine(hist, uid), ropts()), label = myLabel(sc, PU.hobongOf(sc, leaves, Date.now()));
-    if (!profile || profile.rank_label !== label) { await PUSync.saveProfile({ rank_label: label }); if (same() && profile) profile.rank_label = label; }
+    leaves = Array.from(new Set(leaves.filter(d => !lvNo.includes(d)).concat(lv))).sort(); store.set('pu.leaves', leaves);
+    // 계산 자료: 공휴일·부상 휴가·보급(이번 주와 지난 28일)·운영 설정. 하나가 실패해도 나머지는 반영한다(지난 값은 휴대폰에 남아 있다)
+    const now = Date.now(), today = dayKey(now), from = [PU.weekStart(now), PU.addDays(today, -28)].sort()[0];
+    const [hol, sk, sup, conf] = await Promise.allSettled([PUSync.pullHolidays(), PUSync.pullSick(), PUSync.supplyDays(from), PUSync.appConfig()]);
     if (!same()) return;
+    if (hol.status === 'fulfilled') { HOL.clear(); hol.value.forEach(d => HOL.add(d)); store.set('pu.hol', [...HOL]); }
+    if (sk.status === 'fulfilled') { sick = sk.value; store.set('pu.sick', sick); }
+    if (sup.status === 'fulfilled') { SUPPLY = Object.assign({}, SUPPLY, sup.value); store.set('pu.supply', SUPPLY); }
+    if (conf.status === 'fulfilled') { TRIAL = conf.value.trial; store.set('pu.trial', TRIAL); }
+    // 계급 이름·호봉·휘장(profiles)은 서버가 계산해 쓴다 — 여기서 올리지 않는다
     backfillRanks(hist, have); store.set('pu.badges', have);
-    const bad = PU.invalidSets(hist, uid).length;
-    setSyncNote(bad ? `올릴 수 없는 기록 ${bad}세트(개수 100 초과 등)` : '');
+    const bad = PU.invalidSets(hist, uid).length, closed = plan.closed.length, failed = pushed.failed.length;
+    setSyncNote([bad && `올릴 수 없는 기록 ${bad}세트(개수 100 초과 등)`, closed && `지난주 기록 ${closed}세트는 마감되어 올리지 못했어요`,
+      failed && `서버가 기록 ${failed}세트를 받지 않았어요(코드 ${pushed.failed[0].error.code})`,
+      lvNo.length && `휴가권 ${lvNo.length}장은 지난 날짜라 올리지 못했어요`].filter(Boolean).join(' · '));
     drawHist(); drawGame(); drawCfg(); drawBoard();
   } catch (e) {
-    const kind = PU.syncErrorKind(e), n = plan ? plan.length : PU.mine(hist, uid).filter(h => !h.owner).length;
+    const kind = PU.syncErrorKind(e), n = plan ? plan.push.length : PU.mine(hist, uid).filter(h => !h.owner).length;
     setSyncNote(kind === 'server' ? `서버가 기록을 거부했어요(코드 ${e.code})` : `동기화 대기 ${n}세트 · 연결되면 다시 올려요`);
   }
   finally { syncing = false; if (pending) { pending = false; syncSoon(); } }
