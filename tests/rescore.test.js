@@ -198,6 +198,22 @@ test('비밀 헤더: 같을 때만 통과, 설정이 비어 있으면 무엇이�
   assert.equal(RC.secretOk(null, 'abc123'), false);
   assert.equal(RC.secretOk('', ''), false);
   assert.equal(RC.secretOk(undefined, undefined), false);
+  assert.equal(RC.secretOk('abc1234', 'abc123'), false); // 앞부분이 같고 더 긴 값
+  assert.equal(RC.secretOk('', 'abc123'), false);
+  assert.equal(RC.secretOk(['abc123'], 'abc123'), false);
+});
+test('비밀 헤더: 상수 시간 — 길이로 일찍 끝나는 분기 없이 언제나 설정값 길이만큼 돈다(원문 확인)', () => {
+  const body = String(RC.secretOk).split('\n').slice(1).join('\n'); // 첫 줄(설정값이 비었는지)은 비밀과 무관
+  assert.doesNotMatch(body, /given\.length\s*!==|g\.length\s*!==/);
+  assert.match(body, /for \(let i = 0; i < expected\.length; i\+\+\)/);
+});
+test('game.js 지문: 같은 game.js면 같은 값, 함수 원문이 한 글자라도 다르면 다른 값, CRLF/LF 차이는 같은 값', () => {
+  const a = RC.fingerprint(PU);
+  assert.match(a, /^[0-9a-f]{8}$/);
+  assert.equal(RC.fingerprint(require('../game.js')), a);
+  assert.notEqual(RC.fingerprint(Object.assign({}, PU, { hobongOf: function (sc) { return sc; } })), a);
+  const lf = new Function('return function f(a) {\n  return a;\n}')(), crlf = new Function('return function f(a) {\r\n  return a;\r\n}')();
+  assert.equal(RC.fingerprint(Object.assign({}, PU, { koNum: crlf })), RC.fingerprint(Object.assign({}, PU, { koNum: lf })));
 });
 test('오류 문구: DB 주소·비밀값·접속 문자열을 지운다', () => {
   const url = 'postgresql://postgres.abcd:pa55word@aws-0-ap.pooler.supabase.com:6543/postgres';

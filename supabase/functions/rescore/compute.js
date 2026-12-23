@@ -110,12 +110,25 @@ function parseRequest(body) {
   throw new BadRequest('알 수 없는 요청입니다');
 }
 
-// 비밀 헤더 비교. 설정값이 비어 있으면 무엇이든 거부한다. 길이가 같으면 끝까지 비교(시간 차로 앞부분을 알아내지 못하게)
+// 비밀 헤더 비교(상수 시간). 설정값이 비어 있으면 무엇이든 거부한다(이것은 비밀값이 아니라 설정 상태라 시간 차가 문제 되지 않는다).
+// 받은 값의 길이·내용과 무관하게 언제나 설정값 길이만큼 돌고, 길이 차이도 같은 누산기에 넣는다 —
+// 앞에서 일찍 끝나는 분기가 없으므로 응답 시간으로 비밀값의 앞부분이나 길이를 알아낼 수 없다.
 function secretOk(given, expected) {
-  if (typeof expected !== 'string' || !expected || typeof given !== 'string' || given.length !== expected.length) return false;
-  let d = 0;
-  for (let i = 0; i < expected.length; i++) d |= given.charCodeAt(i) ^ expected.charCodeAt(i);
+  if (typeof expected !== 'string' || !expected) return false;
+  const g = typeof given === 'string' ? given : '';
+  let d = g.length ^ expected.length;
+  for (let i = 0; i < expected.length; i++) d |= (i < g.length ? g.charCodeAt(i) : 0) ^ expected.charCodeAt(i);
   return d === 0;
+}
+
+// game.js 지문: 내보낸 함수의 원문과 상수를 이어 FNV-1a 32비트로. 서버 응답의 game 값과 저장소의 `npm run fingerprint` 값이
+// 같으면 같은 game.js가 배포된 것이다. 줄바꿈(CR)은 빼고 센다(붙여 넣기에서 CRLF가 섞여도 같은 값).
+function fingerprint(PU) {
+  const ser = v => typeof v === 'function' ? String(v) : JSON.stringify(v, (k, x) => (typeof x === 'function' ? String(x) : x));
+  const text = Object.keys(PU).sort().map(k => k + '=' + ser(PU[k])).join('\n').replace(/\r/g, '');
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+  return h.toString(16).padStart(8, '0');
 }
 
 // 응답·로그용 오류 문구: 비밀값·DB 주소를 지운다
@@ -132,6 +145,6 @@ function urlSecrets(url) {
   return out;
 }
 
-const api = { BadRequest, toMs, toHist, toSick, compute, supplyDaysToFetch, writePlan, parseRequest, secretOk, safeMessage, urlSecrets };
+const api = { BadRequest, toMs, toHist, toSick, compute, supplyDaysToFetch, writePlan, parseRequest, secretOk, fingerprint, safeMessage, urlSecrets };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.PURescore = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
