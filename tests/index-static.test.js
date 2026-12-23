@@ -36,3 +36,30 @@ test('옮긴 것은 남아 있다: 앞으로 추가될 것·무음 안내·홈 �
   assert.match(html, /무음 모드에서는 소리가 작거나/);
   assert.match(html, /홈 화면에 추가하는 법/);
 });
+
+test('나 탭: 신분증·요약·차트·시트 세 종류의 뼈대', () => {
+  for (const id of ['idCard', 'kpi', 'chart', 'chartNote', 'ladders', 'leave', 'sickBtn', 'badges', 'hist', 'histMore', 'openSet', 'openHow', 'sSet', 'sHow', 'sQ', 'sQtext']) assert.ok(ids.has(id), id);
+  for (const id of ['sSet', 'sHow', 'sQ']) assert.match(html, new RegExp(`id="${id}"[^>]*role="dialog"[^>]*aria-modal="true"`), id);
+  assert.match(html, /data-q="rank"/); assert.match(html, /data-q="hobong"/); assert.match(html, /data-q="xp"/);
+  assert.match(html, /data-q="leave"/); assert.match(html, /data-q="sick"/);
+});
+
+test('나 탭: 잠금 문구·빈 차트 문구·도움말 문구', () => {
+  assert.match(html, /기록이 쌓이면 여기에 그려져요/);
+  assert.match(html, /달성 시 열림/);
+  assert.match(html, /🔒 \$\{s\.id === 'gen' \? '★' : '◇'\} \?\?\?/); // 장교·장성 한 줄(이름·박자·계급 숨김)
+  assert.match(html, /이 되면 열려요/);
+  assert.match(html, /홈 화면 앱으로 쓰면 로그인이 가장 오래 유지돼요/);
+  assert.match(html, /로그인하면 쓸 수 있어요/);
+});
+
+test('설정 시트로 옮긴 것: 별명·로그아웃·기록 모두 지우기, 순위 탭에는 남기지 않는다', () => {
+  const set = html.slice(html.indexOf('id="sSet"'), html.indexOf('id="sHow"'));
+  for (const id of ['voice', 'awake', 'boardNick', 'logout', 'clear']) assert.ok(set.includes(`id="${id}"`), id);
+  const board = html.slice(html.indexOf('id="pBoard"'), html.indexOf('id="pUnit"'));
+  for (const id of ['boardNick', 'logout']) assert.ok(!board.includes(`id="${id}"`), id);
+});
+
+test('옛 요약(연속 칸)·details 설정·도움말은 없다', () => {
+  assert.ok(!ids.has('sStreak')); assert.ok(!ids.has('setBox')); assert.ok(!ids.has('help'));
+});
