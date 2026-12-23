@@ -8,7 +8,8 @@
 --
 -- 비밀값은 이 파일에 넣지 않는다. Supabase Vault에 두 개를 먼저 넣는다(README 「Vault」):
 --   rescore_url    = https://<프로젝트 ref>.supabase.co/functions/v1/rescore
---   rescore_secret = Edge Function Secrets의 RESCORE_SECRET과 같은 값
+--   rescore_secret = DB 안에서 만든다: select vault.create_secret(encode(extensions.gen_random_bytes(32),'hex'), 'rescore_secret');
+--                    (함수는 RESCORE_SECRET 환경 변수가 없으면 이 Vault 값을 읽는다 — 사람이 값을 보거나 옮겨 적지 않는다)
 -- Vault에 값이 없거나 호출 준비가 안 되면 경고(warning)만 남기고 클라이언트의 기록 저장은 그대로 성공시킨다
 -- (기록을 잃는 것보다 경험치 계산이 늦는 편이 낫다 — 매일 재계산이 다음 날 채운다).
 

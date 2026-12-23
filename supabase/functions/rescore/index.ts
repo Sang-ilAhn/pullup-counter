@@ -128,12 +128,32 @@ async function rescoreUser(sql: Sql, uid: string): Promise<Outcome> {
   throw new Error(`보급 값을 정하지 못한 날: ${pending.join(',')}`);
 }
 
-Deno.serve(async (req: Request) => {
-  const secret = Deno.env.get('RESCORE_SECRET') ?? '';
-  const dbUrl = Deno.env.get('SUPABASE_DB_URL') ?? '';
-  const hide: string[] = [secret, ...RC.urlSecrets(dbUrl)];
+// 비밀값: 함수 환경 변수 RESCORE_SECRET이 있으면 그것, 없으면 DB Vault의 rescore_secret을 읽는다(처음 한 번, 그 뒤 기억).
+// Vault 값은 SQL `vault.create_secret(encode(gen_random_bytes(32),'hex'), 'rescore_secret')`로 DB 안에서 만들어 사람이 보거나 옮겨 적지 않는다.
+let vaultSecret: string | null = null;
+async function loadSecret(dbUrl: string): Promise<string> {
+  const env = Deno.env.get('RESCORE_SECRET') ?? '';
+  if (env) return env;
+  if (vaultSecret !== null) return vaultSecret;
+  if (!dbUrl) return '';
+  const s = postgres(dbUrl, { prepare: false, max: 1, connect_timeout: 10, idle_timeout: 5 });
+  try {
+    const rows = await s`select decrypted_secret as v from vault.decrypted_secrets where name = 'rescore_secret'` as unknown as { v: string }[];
+    vaultSecret = rows.length ? String(rows[0].v) : '';
+  } catch (_) {
+    vaultSecret = null; // 다음 요청에서 다시 시도
+    return '';
+  } finally {
+    await s.end({ timeout: 5 });
+  }
+  return vaultSecret;
+}
 
+Deno.serve(async (req: Request) => {
+  const dbUrl = Deno.env.get('SUPABASE_DB_URL') ?? '';
   if (req.method !== 'POST') return json(405, { error: 'POST만 받습니다' });
+  const secret = await loadSecret(dbUrl);
+  const hide: string[] = [secret, ...RC.urlSecrets(dbUrl)];
   if (!RC.secretOk(req.headers.get('x-rescore-secret'), secret)) {
     if (!secret) console.error('rescore: RESCORE_SECRET이 설정되지 않아 모든 요청을 거부합니다');
     return json(401, { error: 'unauthorized' });
