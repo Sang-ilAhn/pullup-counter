@@ -344,7 +344,7 @@ ol.ladder.lock{opacity:.4}
 <script src="vendor/supabase-2.120.1.js"></script>
 <script>
 // 판 표시(빌드 날짜 + 식별자). game.js·sync.js를 고칠 때마다 이 한 곳만 올린다 — 옛 파일이 브라우저 캐시에 남아 판이 섞이는 것을 막는다
-const PU_BUILD = '20261223c';
+const PU_BUILD = '20261223d';
 document.write('<script src="game.js?v=' + PU_BUILD + '"><\/script><script src="sync.js?v=' + PU_BUILD + '"><\/script>');
 </script>
 <script>
@@ -658,6 +658,7 @@ function finish(mode) {
   const big = queue.shift();
   // PB: 측정 세트가 그 신분 최고를 넘음(그 신분 첫 측정=기준선은 제외). 진급과 겹치면 그 축하 창에 합쳐 한 번만 띄운다
   const pb = test && !rec.challenge && row.targetHit && row.prevBest > 0 ? { from: row.prevBest, to: count, xp: row.pbx } : null;
+  last.pb = pb; $('share').classList.add('hidden'); // 결과 화면 뽐내기가 PB 카드를 고를 때 쓴다. 앞 세트 카드가 열려 있으면 닫는다(옛 카드가 남지 않게)
   if (big) celebrate(big, got.filter(id => id !== big && id !== queue[0]), pb);
   else if (pb) celebrate('pb', got.filter(id => id !== 'pb'), pb);
   else if (got.length) toast('새 배지: ' + got.map(id => BADGES.find(b => b.id === id).name).join(', '));
@@ -680,6 +681,7 @@ const CHEER = {
 const pbText = pb => `${pb.from} → ${pb.to}개${pb.xp > 0 ? ` · +${pb.xp} XP` : ''}`;
 function celebrate(id, others, pb) {
   const mark = $('cMark');
+  celeNow = { id, pb: pb || null }; // 지금 보이는 축하 창 — 뽐내기는 이 종류의 카드를 연다(쌓인 창은 차례로 바뀐다)
   if (id === 'pb') { // PB만 있는 축하: 금빛 PB 엠블럼 + 빛
     mark.className = 'pb'; mark.innerHTML = pbMarkSvg(110); $('cTitle').textContent = '최고 기록 경신!'; $('cSub').textContent = pbText(pb);
   } else {
@@ -694,10 +696,11 @@ function celebrate(id, others, pb) {
     [[523, .1, 0], [659, .1, 110], [784, .1, 220], [1047, .16, 330], [784, .1, 520], [1047, .1, 630], [1319, .6, 740], [1047, .6, 740]].forEach(([f, d, t]) => setTimeout(() => beep(f, d, 0.28), t));
   } else [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => beep(f, i === 3 ? 0.45 : 0.16, 0.3), i * 170));
 }
-let queue = [];
-function closeCele() { $('cele').classList.add('hidden'); const nx = queue.shift(); if (nx) setTimeout(() => celebrate(nx, []), 250); }
+let queue = [], celeNow = null;
+function closeCele() { $('cele').classList.add('hidden'); celeNow = null; const nx = queue.shift(); if (nx) setTimeout(() => celebrate(nx, []), 250); }
 $('cOk').onclick = closeCele;
-$('cBrag').onclick = () => { queue = []; $('cele').classList.add('hidden'); if (last) $('brag').onclick(); }; // 남은 축하는 접고 뽐내기 카드를 연다
+// 남은 축하는 접고 지금 보이던 축하 종류의 카드를 연다(cardFrom은 뽐내기 버튼이 한 번 읽고 비운다)
+$('cBrag').onclick = () => { cardFrom = celeNow; queue = []; celeNow = null; $('cele').classList.add('hidden'); if (last) $('brag').onclick(); else cardFrom = null; };
 $('cele').onclick = e => { if (e.target === $('cele')) closeCele(); };
 function showResult() {
   if (!last) return;
@@ -848,57 +851,178 @@ $('mTrain').onclick = () => setMode('train');
 let tt = 0;
 function toast(msg) { const el = $('toast'); el.textContent = msg; el.classList.add('show'); clearTimeout(tt); tt = setTimeout(() => el.classList.remove('show'), 3200); }
 
-/* 뽐내기 카드 */
-function cardText() {
-  if (!last) return '';
-  if (!last.test) return `오늘 턱걸이 훈련 ${last.n}개 · 누적 ${last.st.total}개 · ${last.st.streak}일 연속`;
-  const t = last.label, pr = PRESETS.find(x => x.up === last.up && x.down === last.down);
-  const extra = last.got.length ? ' · 새 배지 ' + last.got.map(id => BADGES.find(b => b.id === id).name).join(', ') : '';
-  return `턱걸이 ${last.n}개 (${t}) · ${last.up}/${last.down}초 박자${pr ? ' ' + pr.note : ''}${extra}`;
+/* 뽐내기 카드 — 순수 함수(시험: tests/brag-card.test.js가 이 블록을 꺼내 실행한다. 화면·저장소를 건드리지 않는다) */
+// 축하 창 제목에서 「~을 축하합니다」를 뗀 말: 「병장 진급」「UDT 만점」「하사 임관」「입대」 — 카드·문구가 축하 창과 같은 말을 쓰게
+const celeTitle = id => CHEER[id][0].replace(/(을|를) 축하합니다$/, '');
+// 진급 축하 id(r = 병 박자, k = 부사관 박자 + 문턱 개수) → 그 계급 이름. r18(UDT 만점)은 병장. 진급 축하가 아니면 ''
+function promoRank(id) {
+  const m = /^([rk])(\d+)$/.exec(String(id)); if (!m || !Object.hasOwn(CHEER, id)) return '';
+  const si = m[1] === 'k' ? 1 : 0, ri = PU.rankIdx(si, Number(m[2]));
+  return ri >= 0 ? PU.STATUSES[si].ranks[ri][1] : '';
 }
-async function drawCard() {
+// 뽐내기를 누른 맥락 → 카드 종류. cele = 누를 때 보이던 축하 창 {id, pb}(결과 화면에서 눌렀으면 null), last = 마지막 세트(last.pb = 그 세트가 PB면 {from, to})
+// 결과 화면은 PB였는지로만 고른다(진급 카드는 진급 축하 창에서만 — 사용자 확정 2026-12-23). 진급 창에 합쳐진 PB는 진급 카드의 한 줄로 싣는다
+function cardKind(cele, last) {
+  if (!last) return null;
+  const id = cele && cele.id, up = p => (p && Number(p.to) > Number(p.from) ? { from: p.from, to: p.to } : null);
+  if (id === 'first') return { kind: 'join', title: celeTitle('first'), sub: CHEER.first[1] };
+  const rank = id ? promoRank(id) : '';
+  if (rank) return { kind: 'promo', id, rank, title: celeTitle(id), sub: CHEER[id][1], pb: up(cele.pb) };
+  const pb = up(id === 'pb' ? cele.pb : last.pb);
+  return pb ? Object.assign({ kind: 'pb' }, pb) : { kind: 'set' };
+}
+// 「문구 복사」 문구: 카드 종류에 맞게, 박자·배지 같은 세부 규칙 설명은 넣지 않는다(사용자 2026-12-23)
+function cardCopy(k, last) {
+  if (!k || !last) return '';
+  if (k.kind === 'pb') return `철봉부대 최고 기록 경신! 턱걸이 ${k.from} → ${k.to}개`;
+  if (k.kind === 'promo') return `철봉부대 ${k.title}!`;
+  if (k.kind === 'join') return '철봉부대 입대!';
+  if (!last.test) return `철봉부대 턱걸이 훈련 ${last.n}개 · 누적 ${last.st.total}개`;
+  return `철봉부대 턱걸이 ${last.n}개` + (last.label && last.label !== '입소 대기' ? ` · ${last.label}` : '');
+}
+// 카드 이름: 로그인해 별명이 있으면 순위표 별명(서버 프로필), 아니면 이 휴대폰에 쓴 값(pu.nick)
+const cardNick = (loggedIn, profileNick, localNick) => (loggedIn && typeof profileNick === 'string' && profileNick ? profileNick : typeof localNick === 'string' ? localNick : '');
+// 일반 카드의 새 배지 줄: 입대·PB·진급 배지는 그 카드가 따로 있으므로 빼고 나머지(연속·누적·새벽 등) 이름만. 배지는 나 탭 모음으로 아직 쓰인다
+const cardBadges = got => (got || []).filter(id => id !== 'pb' && !Object.hasOwn(CHEER, id)).map(id => PU.BADGES.find(b => b.id === id)).filter(Boolean).map(b => b.name).join(', ');
+// 화면용 SVG(emblemSvg·plateSvg·rankMark·pbMarkSvg) → 캔버스에 그릴 단독 SVG: 바깥 칩(span)을 벗기고, data URL 이미지로 읽히게 xmlns를 붙이고,
+// 흐리게 확대되지 않게 그릴 크기를 폭·높이 속성으로 박는다(인라인 style 크기는 지운다). 계급장이 없는 계급('')이면 ''
+function svgForCanvas(markup, w, h) {
+  const a = markup.indexOf('<svg'), b = markup.lastIndexOf('</svg>');
+  if (a < 0 || b < a) return '';
+  const s = markup.slice(a, b + 6), e = s.indexOf('>');
+  return s.slice(0, e).replace(/\s(style|width|height|xmlns)="[^"]*"/g, '') + ` xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"` + s.slice(e);
+}
+/* 뽐내기 카드 — 순수 함수 끝 */
+
+/* 뽐내기 카드 — 그리기(1080×1350, 어두운 바탕 고정: 밝은 테마에서도 SNS에 같은 카드) */
+let cardSrc = null, cardFrom = null, cardSeq = 0, cardBlob = null;
+const SH_NOTE = '이미지를 길게 눌러 저장하거나 화면을 캡처해서 카카오톡이나 SNS에 올려 주세요.';
+// SVG 그림을 이미지로 읽는다. 못 읽으면(오류·3초 넘김) null — 그 요소만 빼고 카드는 그린다. 같은 그림은 다시 읽지 않는다(별명을 칠 때마다 다시 그림)
+const cardImgs = new Map();
+function cardImg(key, make, w, h) {
+  if (!cardImgs.has(key)) cardImgs.set(key, new Promise(res => {
+    const s = svgForCanvas(make(), w, h); if (!s) { res(null); return; }
+    const img = new Image(); let t = 0;
+    const done = v => { clearTimeout(t); res(v); };
+    t = setTimeout(() => done(null), 3000);
+    img.onload = () => done(img); img.onerror = () => done(null);
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s);
+  }).then(v => { if (!v) cardImgs.delete(key); return v; })); // 실패는 기억하지 않는다(다음에 다시 시도)
+  return cardImgs.get(key);
+}
+// 글자를 maxW 안에 한 줄로: 넘치면 글자 크기를 줄인다(한글 단어 중간에서 끊지 않는다)
+function fitFont(g, text, maxW, size, weight, family) {
+  let s = size;
+  do { g.font = `${weight} ${s}px ${family}`; if (g.measureText(text).width <= maxW) break; s -= 2; } while (s > size * 0.45);
+  return s;
+}
+// 계급장이 그림으로 없는 계급(훈련병·부사관·입소 대기·입대): 같은 패치 모양(국방색 바탕·밝은 테두리)에 글자
+function textPatch(g, label, x, y, h, size, kr, center) {
+  g.font = `800 ${size}px ${kr}`;
+  const w = g.measureText(label).width + size * 1.4, x0 = center ? x - w / 2 : x;
+  g.fillStyle = '#2f3a26'; g.strokeStyle = '#b9c58a'; g.lineWidth = Math.max(3, h / 25);
+  const r = h / 5; // roundRect는 오래된 Safari(16 미만)에 없어 호로 그린다
+  g.beginPath(); g.moveTo(x0 + r, y); g.arcTo(x0 + w, y, x0 + w, y + h, r); g.arcTo(x0 + w, y + h, x0, y + h, r); g.arcTo(x0, y + h, x0, y, r); g.arcTo(x0, y, x0 + w, y, r); g.closePath();
+  g.fill(); g.stroke();
+  g.fillStyle = '#e9edc9'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(label, x0 + w / 2, y + h / 2 + 2);
+  g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+  return w;
+}
+async function drawCard(k, pics) {
   const W = 1080, H = 1350, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
   const g = cv.getContext('2d');
   try { await document.fonts.load('800 100px "Barlow Condensed"'); } catch (e) {}
   const kr = '-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif', num = '"Barlow Condensed",sans-serif';
+  const INK = '#f1f2f3', SOFT = '#a4a9b0', RED = '#e03a2c', GOLD = '#ffd65c';
+  // 내 계급(화면 칩과 같은 계산)·근속(로그인했으면 서버 값)
+  const now = Date.now(), o = ropts(), sc = PU.scoreHistory(hist, o), myRank = PU.statusOf(sc).label, hbN = shownHobong(PU.hobongOf(sc, leaves, now, o).hobong);
+  const img = pics ? cardImg : async () => null;
+  const [mine, plate, hero] = await Promise.all([
+    Object.hasOwn(BARS, myRank) ? img('rank:' + myRank, () => rankMark(myRank), 130, 100) : null,
+    img('plate:' + hbN, () => plateSvg(hbN, 48), 120, 120),
+    k.kind === 'pb' ? img('pb', () => pbMarkSvg(110), 504, 420) : k.kind === 'promo' && Object.hasOwn(BARS, k.rank) ? img('rankL:' + k.rank, () => rankMark(k.rank), 468, 360) : null
+  ]);
+  const center = (text, y, size, weight, color, family = kr, maxW = 880) => { g.fillStyle = color; fitFont(g, text, maxW, size, weight, family); g.textAlign = 'center'; g.fillText(text, W / 2, y); g.textAlign = 'left'; };
   g.fillStyle = '#141516'; g.fillRect(0, 0, W, H);
-  g.fillStyle = '#e03a2c'; g.fillRect(0, 0, W, 18);
+  g.fillStyle = RED; g.fillRect(0, 0, W, 18);
+  // 머리줄: 이름(순위표 별명 또는 직접 쓴 값, 없으면 「턱걸이 기록」) · 날짜
+  const nk = $('nick').value.trim();
+  g.fillStyle = INK; fitFont(g, nk || '턱걸이 기록', 600, 48, 700, kr); g.fillText(nk || '턱걸이 기록', 110, 150);
+  g.fillStyle = SOFT; g.font = `500 36px ${kr}`; g.textAlign = 'right'; g.fillText(dayKey(last.at).replace(/-/g, '.'), 970, 150); g.textAlign = 'left';
   g.strokeStyle = '#8b9199'; g.lineWidth = 22; g.lineCap = 'round';
   g.beginPath(); g.moveTo(110, 220); g.lineTo(970, 220); g.stroke();
-  g.fillStyle = '#f1f2f3'; g.font = `700 44px ${kr}`; g.fillText('턱걸이 기록', 110, 150);
-  g.fillStyle = '#a4a9b0'; g.font = `500 36px ${kr}`; g.textAlign = 'right';
-  g.fillText(dayKey(last.at).replace(/-/g, '.'), 970, 150); g.textAlign = 'left';
-  g.fillStyle = '#f1f2f3'; g.font = `800 520px ${num}`; g.fillText(String(last.n), 100, 760);
-  g.fillStyle = '#e03a2c'; g.font = `800 64px ${kr}`; g.fillText(last.test ? last.label : '훈련 기록', 110, 880);
-  const pr = PRESETS.find(x => x.up === last.up && x.down === last.down);
-  g.fillStyle = '#a4a9b0'; g.font = `500 38px ${kr}`;
-  g.fillText(last.test ? `측정 · ${last.up}/${last.down}초 박자${pr ? ' (' + pr.note + ')' : ''} · 누적 ${last.st.total}개` : `훈련 모드 · 누적 ${last.st.total}개 · ${last.st.streak}일 연속`, 110, 950);
-  let y = 1040;
-  last.got.slice(0, 4).forEach((id, i) => {
-    const b = BADGES.find(x => x.id === id), x = 110 + i * 230;
-    g.fillStyle = '#e03a2c'; g.beginPath(); g.arc(x + 50, y + 50, 50, 0, 7); g.fill();
-    g.fillStyle = '#fff'; g.font = `800 40px ${num}`; g.textAlign = 'center'; g.fillText(b.mark, x + 50, y + 64);
-    g.fillStyle = '#f1f2f3'; g.font = `600 28px ${kr}`; g.fillText(b.name, x + 50, y + 145); g.textAlign = 'left';
-  });
-  const nk = $('nick').value.trim();
-  g.fillStyle = '#a4a9b0'; g.font = `500 34px ${kr}`; g.fillText((nk ? nk + ' · ' : '') + '철봉부대 · 박자에 맞춰 한 개 더', 110, H - 70);
+  if (k.kind === 'pb') { // 최고 기록 경신: 금빛 PB 엠블럼 + 「이전 → 새 기록」
+    const glow = g.createRadialGradient(540, 492, 40, 540, 492, 260); // 원으로 채운다(사각형이면 가장자리에 경계가 보인다). 위 끝은 철봉 선 아래
+    glow.addColorStop(0, 'rgba(255,214,92,.38)'); glow.addColorStop(1, 'rgba(255,214,92,0)');
+    g.fillStyle = glow; g.beginPath(); g.arc(540, 492, 260, 0, Math.PI * 2); g.fill();
+    if (hero) g.drawImage(hero, 288, 250, 504, 420);
+    center('최고 기록 경신!', 790, 92, 800, GOLD);
+    const fs = String(k.from), ts = String(k.to);
+    g.font = `800 210px ${num}`; const wf = g.measureText(fs).width;
+    g.font = `800 300px ${num}`; const wt = g.measureText(ts).width;
+    const aw = 130, gap = 46, x0 = (W - (wf + gap + aw + gap + wt)) / 2, by = 1050, ay = by - 100;
+    g.fillStyle = SOFT; g.font = `800 210px ${num}`; g.fillText(fs, x0, by);
+    const ax = x0 + wf + gap; // 화살표는 선으로 그린다(숫자 글꼴에 → 글자가 없을 수 있다)
+    g.strokeStyle = RED; g.lineWidth = 16; g.lineCap = 'round'; g.lineJoin = 'round';
+    g.beginPath(); g.moveTo(ax, ay); g.lineTo(ax + aw, ay); g.moveTo(ax + aw - 42, ay - 40); g.lineTo(ax + aw, ay); g.lineTo(ax + aw - 42, ay + 40); g.stroke();
+    g.fillStyle = INK; g.font = `800 300px ${num}`; g.fillText(ts, ax + aw + gap, by);
+  } else if (k.kind === 'promo' || k.kind === 'join') { // 진급·입대: 새 계급장을 크게 + 축하 창과 같은 제목
+    if (k.kind === 'join') {
+      g.fillStyle = RED; g.strokeStyle = INK; g.lineWidth = 14; g.beginPath(); g.arc(540, 450, 175, 0, Math.PI * 2); g.fill(); g.stroke();
+      center('입대', 450 + 46, 130, 800, '#ffffff');
+    } else if (hero) g.drawImage(hero, 306, 270, 468, 360);
+    else textPatch(g, k.rank, W / 2, 300, 300, 130, kr, true); // 그림 계급장이 없는 계급(훈련병·부사관)이거나 그림을 못 읽었으면 글자 패치
+    center(k.kind === 'join' ? '철봉부대 입대' : k.title, 790, 112, 800, INK);
+    center(k.sub, 872, 40, 500, SOFT);
+    if (k.pb) center(`최고 기록 경신 ${k.pb.from} → ${k.pb.to}개`, 970, 50, 800, GOLD);
+  } else { // 일반 세트: 개수 중심(지금처럼)
+    g.fillStyle = INK; g.font = `800 520px ${num}`; g.fillText(String(last.n), 100, 760);
+    g.fillStyle = RED; g.font = `800 64px ${kr}`; g.fillText(!last.test ? '훈련 기록' : last.challenge ? '박자 도전' : '측정 기록', 110, 880);
+    const pr = PRESETS.find(x => x.up === last.up && x.down === last.down), line = last.test ? `측정 · ${last.up}/${last.down}초 박자${pr ? ' (' + pr.note + ')' : ''} · 누적 ${last.st.total}개` : `훈련 모드 · 누적 ${last.st.total}개 · ${last.st.streak}일 연속`;
+    g.fillStyle = SOFT; fitFont(g, line, 860, 38, 500, kr); g.fillText(line, 110, 950);
+    const nb = cardBadges(last.got);
+    if (nb) { g.fillStyle = INK; fitFont(g, '새 배지 · ' + nb, 860, 36, 600, kr); g.fillText('새 배지 · ' + nb, 110, 1030); }
+  }
+  // 신분 줄: 내 계급장 + 계급 │ 근속 각인판 + 호봉
+  g.strokeStyle = '#2c3036'; g.lineWidth = 2; g.lineCap = 'butt'; g.beginPath(); g.moveTo(110, 1090); g.lineTo(970, 1090); g.stroke();
+  let rx = 110;
+  if (mine) { g.drawImage(mine, 110, 1120, 130, 100); rx = 268; g.fillStyle = INK; fitFont(g, myRank, 300, 54, 800, kr); g.fillText(myRank, rx, 1190); }
+  else textPatch(g, myRank, 110, 1120, 100, 44, kr, false); // 그림 계급장이 없거나 못 읽었으면 글자 패치
+  const ht = `${hbN}호봉`; g.font = `800 54px ${kr}`; const hw = g.measureText(ht).width;
+  g.fillStyle = INK; g.textAlign = 'right'; g.fillText(ht, 970, 1190); g.textAlign = 'left';
+  if (plate) g.drawImage(plate, 970 - hw - 24 - 120, 1110, 120, 120);
+  g.fillStyle = SOFT; g.font = `500 34px ${kr}`; g.fillText('철봉부대 · 박자에 맞춰 한 개 더', 110, H - 64);
   return cv;
 }
-let cardBlob = null;
+const cardAlt = k => (k.kind === 'pb' ? `최고 기록 경신 ${k.from} → ${k.to}개 카드` : k.kind === 'promo' ? `${k.title} 카드` : k.kind === 'join' ? '입대 카드' : `턱걸이 ${last.n}개 기록 카드`);
 async function renderCard() {
   if (!last) return;
-  const cv = await drawCard();
-  $('card').src = cv.toDataURL('image/png');
-  cardBlob = await new Promise(r => cv.toBlob(r, 'image/png'));
+  const my = ++cardSeq, k = cardSrc || { kind: 'set' };
+  let cv = await drawCard(k, true), url;
+  try { url = cv.toDataURL('image/png'); }
+  catch (e) { cv = await drawCard(k, false); url = cv.toDataURL('image/png'); } // 브라우저가 SVG 그림이 든 캔버스를 막으면(오래된 Safari) 그림 없이 다시
+  if (my !== cardSeq) return; // 더 나중에 시작한 그리기(별명 입력)가 있으면 이 그림은 버린다
+  $('card').src = url; $('card').alt = cardAlt(k);
+  const blob = await new Promise(r => cv.toBlob(r, 'image/png'));
+  if (my === cardSeq) cardBlob = blob;
 }
 let dl = null;
-$('brag').onclick = () => { if (!last) return; $('share').classList.remove('hidden'); renderCard(); $('share').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+function openCard(src) {
+  if (!last) return;
+  cardSrc = cardKind(src, last); cardBlob = null;
+  $('nick').value = cardNick(!!PUSync.user, profile && profile.nickname, store.get('pu.nick', '')); // 로그인했으면 순위표 별명으로 채운다(고칠 수 있다)
+  $('shNote').textContent = SH_NOTE;
+  $('share').classList.remove('hidden'); renderCard(); $('share').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+$('brag').onclick = () => { const src = cardFrom; cardFrom = null; openCard(src); }; // 결과 화면에서 누르면 src = null(그 세트가 PB였는지로 고른다)
 $('shClose').onclick = () => $('share').classList.add('hidden');
-$('nick').oninput = () => { store.set('pu.nick', $('nick').value); renderCard(); };
+// 로그인해 별명이 있으면 이 칸에서 고친 이름은 이번 카드에만 쓴다(다음에 열면 다시 순위표 별명). 로그인 전에는 이 휴대폰에 남긴다
+$('nick').oninput = () => { if (!(PUSync.user && profile && profile.nickname)) store.set('pu.nick', $('nick').value); renderCard(); };
 $('shCopy').onclick = async () => {
   if (!last) return;
-  try { await navigator.clipboard.writeText(cardText()); toast('문구를 복사했어요'); }
-  catch (e) { toast('복사가 막혀 있어요. 문구를 길게 눌러 복사해 주세요'); $('shNote').textContent = cardText(); }
+  const text = cardCopy(cardSrc || { kind: 'set' }, last);
+  try { await navigator.clipboard.writeText(text); toast('문구를 복사했어요'); }
+  catch (e) { toast('복사가 막혀 있어요. 문구를 길게 눌러 복사해 주세요'); $('shNote').textContent = text; }
 };
 $('shSave').onclick = async () => {
   if (!dl || !cardBlob) { toast('이미지를 길게 눌러 저장해 주세요'); return; }
