@@ -536,7 +536,7 @@ test('leaveDays: 토요일에 시작하면 다음 월요일부터 평일 5일', 
 test('병 진급·박자 배지: 도전 세트와 병 박자 아닌 세트(si≠0)는 건너뜀', () => {
   const ids = c => PU.newBadges(Object.assign({ st: { sets: 1, streak: 1, days: 1, total: 5 }, at: new Date(2026, 11, 21, 9).getTime(), test: true, challenge: false, up: 1.5, down: 1.5 }, c), {});
   assert.ok(ids({ n: 12, si: 0 }).includes('r12'));
-  assert.ok(ids({ n: 12, si: 0 }).includes('tempo'));
+  assert.ok(!PU.BADGES.some(x => x.id === 'tempo')); // 「UDT 박자」는 상병 진급과 같아서 뺐다(2026-12-24)
   const ch = ids({ n: 12, si: 0, challenge: true });
   assert.ok(!ch.includes('r12') && !ch.includes('r10') && !ch.includes('tempo'));
   assert.ok(!ids({ n: 15, si: -1, up: 1, down: 1 }).includes('r15')); // 1/1초는 계급 없음

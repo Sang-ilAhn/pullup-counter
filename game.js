@@ -327,7 +327,7 @@ function nextGoal(sc) {
   if (next && next.open && sc.unlocked > st.si + 1) { const [m, name] = next.ranks[0], nb = sc.best[st.si + 1]; return { text: `${name}까지 ${m - nb}개 · ${next.name} 박자`, pct: pct(nb, 0, m) }; }
   return { text: `${rk[last][1]} 달성 · 다음은 🔒 ???`, pct: 100 };
 }
-const BADGE_PRIORITY = ['k14', 'k11', 'k8', 'k5', 'r18', 'r15', 'r12', 'r10', 'r9', 'r6', 'r3', 'pb', 'tempo', 't1000', 't500', 't100', 's7', 's3', 'd10', 'dawn', 'first'];
+const BADGE_PRIORITY = ['k14', 'k11', 'k8', 'k5', 'r18', 'r15', 'r12', 'r10', 'r9', 'r6', 'r3', 'pb', 't1000', 't500', 't100', 's7', 's3', 'd10', 'dawn', 'first'];
 const RECENT_BADGE_DAYS = 7;
 // 최근 7일(KST 날짜 기준, 7일 전 포함) 안에 딴 가장 새 배지. have = {배지id: 딴 시각}
 function recentAchievement(have, now) {
@@ -503,7 +503,7 @@ const BADGES = [
   { id: 'k8', mark: '중사', name: '중사 진급', desc: '부사관 박자 8개', ok: c => c.test && c.si === 1 && !c.challenge && c.n >= 8 },
   { id: 'k11', mark: '상사', name: '상사 진급', desc: '부사관 박자 11개', ok: c => c.test && c.si === 1 && !c.challenge && c.n >= 11 },
   { id: 'k14', mark: '원사', name: '원사 진급', desc: '부사관 박자 14개', ok: c => c.test && c.si === 1 && !c.challenge && c.n >= 14 },
-  { id: 'tempo', mark: '1.5', name: 'UDT 박자', desc: '1.5초 박자로 12개', ok: c => isEnl(c) && c.up === 1.5 && c.down === 1.5 && c.n >= 12 },
+  // 「UDT 박자」(1.5초 박자로 12개)는 2026-12-24 뺐다 — 기본 박자가 1.5초라 상병 진급과 같은 배지였다. 이미 받은 기록(pu.badges.tempo)은 지우지 않고 목록·개수에서만 빠진다
   { id: 's3', mark: '3일', name: '3일 연속', desc: '3일 연속 훈련', ok: c => c.st.streak >= 3 },
   { id: 's7', mark: '7일', name: '7일 연속', desc: '7일 연속 훈련', ok: c => c.st.streak >= 7 },
   { id: 'd10', mark: '10일', name: '열흘 출석', desc: '훈련한 날 10일', ok: c => c.st.days >= 10 },

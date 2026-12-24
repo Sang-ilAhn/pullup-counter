@@ -389,7 +389,7 @@ ol.ladder.lock{opacity:.4}
 <script src="vendor/supabase-2.120.1.js"></script>
 <script>
 // 판 표시(빌드 날짜 + 식별자). game.js·sync.js를 고칠 때마다 이 한 곳만 올린다 — 옛 파일이 브라우저 캐시에 남아 판이 섞이는 것을 막는다
-const PU_BUILD = '20261224b';
+const PU_BUILD = '20261224c';
 document.write('<script src="game.js?v=' + PU_BUILD + '"><\/script><script src="sync.js?v=' + PU_BUILD + '"><\/script>');
 </script>
 <script>
@@ -868,7 +868,7 @@ function drawGame() {
   $('badges').innerHTML = BADGES.map((b, i) => [b, i]).sort((a, b) => bcls(a[0]) - bcls(b[0]) || a[1] - b[1]).map(([b]) => bcls(b) === 2
     ? `<div class="badge lock"><i>🔒</i>${b.name}<small>${top} 달성 시 열림</small></div>`
     : `<div class="badge${have[b.id] ? ' got' : ''}"><i>${b.mark}</i>${b.name}<small>${have[b.id] ? fmtDate(have[b.id]).split(' ').slice(0, 2).join(' ') : b.desc}</small></div>`).join('');
-  $('bCount').textContent = `${Object.keys(have).length}/${BADGES.length}`;
+  $('bCount').textContent = `${BADGES.filter(b => have[b.id]).length}/${BADGES.length}`; // 목록에서 뺀 배지(예: 옛 UDT 박자) 기록은 세지 않는다
   $('warn').textContent = hb.warn ? `호봉이 깎이기까지 평일 ${PU.PENALTY_DAYS - hb.missed}일 남았어요. 한 세트 하면 유지돼요` : '';
   $('warn').classList.toggle('hidden', !hb.warn);
   $('leaveNote').textContent = `이번 달 ${PU.leavesLeft(leaves, now)}장 남음 · 1장 = 평일 ${PU.LEAVE_DAYS}일`;
