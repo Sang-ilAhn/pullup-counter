@@ -65,6 +65,14 @@ test('기록이 없으면 카드도 없다, 알 수 없는 축하 id·객체 기
   assert.equal(C.promoRank('__proto__'), ''); assert.equal(C.promoRank('r99'), '');
 });
 
+test('결과 화면에서 누른 세트로 진급했으면 진급 카드(가장 높은 계급, PB가 겹치면 함께)', () => {
+  const k = C.cardKind(null, set({ n: 15, got: ['r12', 'r15', 'pb'], pb: { from: 11, to: 15 } }));
+  assert.equal(k.kind, 'promo'); assert.equal(k.rank, '병장'); assert.equal(k.title, '병장 진급'); assert.deepEqual(k.pb, { from: 11, to: 15 });
+  assert.equal(C.cardKind(null, set({ got: ['k5'] })).title, '하사 임관');
+  assert.deepEqual(C.cardKind(null, set({ got: ['first', 'pb'] })), { kind: 'set' }); // 입대 카드는 축하 창에서만
+  assert.deepEqual(C.cardKind(null, set({ got: ['r10', 's3'] })), { kind: 'set' }); // 진급이 아닌 배지
+});
+
 test('PB 값이 올라간 것이 아니면(같거나 낮음) PB 카드를 만들지 않는다', () => {
   assert.deepEqual(C.cardKind(null, set({ pb: { from: 5, to: 5 } })), { kind: 'set' });
   assert.deepEqual(C.cardKind({ id: 'pb', pb: null }, set()), { kind: 'set' });
@@ -124,6 +132,6 @@ test('뽐내기 카드 화면: 축하 창 종류를 기억해 뽐내기에 넘�
   assert.match(html, /\$\('cBrag'\)\.onclick = \(\) => \{ cardFrom = celeNow;/);
   assert.match(html, /\$\('brag'\)\.onclick = \(\) => \{ const src = cardFrom; cardFrom = null;/); // 결과 화면에서 누르면 늘 null(축하 맥락이 남지 않는다)
   assert.match(html, /img\.onerror = \(\) => done\(null\)/);
-  assert.match(html, /const PU_BUILD = '20261223d';/);
+  assert.match(html, /const PU_BUILD = '20261224a';/);
   assert.doesNotMatch(html, /last\.got\.slice\(0, 4\)/); // 옛 배지 동그라미 줄은 없다
 });
