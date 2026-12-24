@@ -182,6 +182,18 @@ ol.ladder.lock{opacity:.4}
 .sheet.full .sbox{max-height:none;height:100%;border-radius:0;background:var(--bg);padding-top:max(16px,env(safe-area-inset-top))}
 .shead{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:8px}.shead h2{margin:0}.shead button{padding:0 18px}
 .stext{white-space:pre-line;font-size:15px;margin:0}
+/* 도움말(계급·근속·경험치): 한 줄 요약 → 표·항목 → 덧말 */
+.help{font-size:15px}.help .hlead{margin:0 0 12px;font-weight:700}
+.help h4{margin:16px 0 6px;font-size:13px;color:var(--soft);font-weight:700}
+.help h4 b{color:var(--ink);font-size:15px;margin-right:6px}
+.help ol.ladder{margin:6px 0 2px}
+.hitem{display:grid;grid-template-columns:28px minmax(0,1fr);gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+.hitem>i{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--ink);color:var(--bg);font:800 15px/1 "Barlow Condensed",-apple-system,sans-serif;font-style:normal}
+.hitem b{display:block;font-size:16px}.hitem .hv{display:block;margin-top:2px}
+.hitem ul{margin:4px 0 0;padding-left:16px;color:var(--soft);font-size:14px}.hitem li{margin:2px 0}
+.hplates{display:flex;gap:12px;flex-wrap:wrap}.hplates div{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:12px;color:var(--soft)}
+.hnote{margin:12px 0 0;padding-left:16px;color:var(--soft);font-size:14px}.hnote li{margin:3px 0}
+.hfoot{margin:14px 0 0;padding:10px 12px;border-radius:12px;background:var(--line);font-weight:700;font-size:14px}
 .sbottom{margin-top:36px;text-align:center}
 @keyframes rise{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}
 @media(prefers-reduced-motion:reduce){.sheet .sbox{animation:none}}
@@ -342,7 +354,7 @@ ol.ladder.lock{opacity:.4}
 </main>
 <div id="sQ" class="sheet hidden" role="dialog" aria-modal="true" aria-labelledby="sQt"><div class="sbox" tabindex="-1">
   <div class="shead"><h2 id="sQt"></h2><button class="ghost" data-close>닫기</button></div>
-  <p class="stext" id="sQtext"></p>
+  <p class="stext" id="sQtext"></p><div class="help hidden" id="sQhtml"></div>
 </div></div>
 <div id="sSet" class="sheet full hidden" role="dialog" aria-modal="true" aria-labelledby="sSett"><div class="sbox" tabindex="-1">
   <div class="shead"><h2 id="sSett">설정</h2><button class="ghost" data-close>닫기</button></div>
@@ -377,7 +389,7 @@ ol.ladder.lock{opacity:.4}
 <script src="vendor/supabase-2.120.1.js"></script>
 <script>
 // 판 표시(빌드 날짜 + 식별자). game.js·sync.js를 고칠 때마다 이 한 곳만 올린다 — 옛 파일이 브라우저 캐시에 남아 판이 섞이는 것을 막는다
-const PU_BUILD = '20261224a';
+const PU_BUILD = '20261224b';
 document.write('<script src="game.js?v=' + PU_BUILD + '"><\/script><script src="sync.js?v=' + PU_BUILD + '"><\/script>');
 </script>
 <script>
@@ -1188,10 +1200,52 @@ function closeSheet() {
 }
 const QTITLE = { rank: '계급', hobong: '근속(호봉)', leave: '휴가권', sick: '부상 휴가', board: '순위' };
 function openHelp(key, from) {
-  const t = PU.helpText(key), lines = t.split('\n');
-  $('sQt').textContent = key === 'xp' ? lines[0] : Object.hasOwn(QTITLE, key) ? QTITLE[key] : '';
-  $('sQtext').textContent = (key === 'xp' ? lines.slice(1).join('\n') : t) + (TRIAL && (key === 'xp' || key === 'board') ? '\n\n경험치 규칙 시범 운영 중 — 확정 전' : '');
+  const rich = helpHtml(key), trial = TRIAL && (key === 'xp' || key === 'board') ? '경험치 규칙 시범 운영 중 — 확정 전' : '';
+  $('sQtext').classList.toggle('hidden', !!rich); $('sQhtml').classList.toggle('hidden', !rich);
+  if (rich) { $('sQt').textContent = rich.title; $('sQhtml').innerHTML = rich.html + (trial ? `<p class="note">${trial}</p>` : ''); }
+  else {
+    const t = PU.helpText(key);
+    $('sQt').textContent = Object.hasOwn(QTITLE, key) ? QTITLE[key] : '';
+    $('sQtext').textContent = t + (trial ? '\n\n' + trial : '');
+  }
   openSheet('sQ', from);
+}
+// 계급·근속·경험치 도움말 — 숫자는 모두 game.js 규칙 상수에서 읽는다(규칙을 바꾸면 도움말도 따라 바뀐다)
+function helpHtml(key) {
+  const R = PU.RULE_V2, S = PU.STATUSES, E = S[0], wk = d => d / 7, hd = n => (n === 10 ? '열흘' : `${n}일`);
+  const ladder = st => `<ol class="ladder">${st.ranks.map(([m, nm]) => `<li><b>${m}</b>${nm}</li>`).join('')}</ol>`;
+  const item = (no, title, value, notes) => `<div class="hitem"><i>${no}</i><div><b>${title}</b><span class="hv">${value}</span>${notes && notes.length ? `<ul>${notes.map(x => `<li>${x}</li>`).join('')}</ul>` : ''}</div></div>`;
+  const hob = [
+    ['오르기', `${PU.HOBONG_XP} XP마다 1호봉`],
+    ['빠르기', `평일 ${hd(PU.FULL_DAYS_PER_HOBONG)} 꽉 채우면 약 1호봉`],
+    ['감봉', `평일 ${PU.PENALTY_DAYS}일을 쉬면 1호봉 깎여요`, [`평일 ${PU.WARN_DAYS}일을 쉬면 미리 알려 드려요`, `쉬어야 할 때는 휴가권(한 달 ${PU.LEAVES_PER_MONTH}장)이나 부상 휴가를 쓰세요`]]
+  ];
+  if (key === 'rank') {
+    return { title: '계급', html: '<p class="hlead">측정 모드로 잰 한 세트 최고 개수로 정해져요.</p>' +
+      S.map((st, i) => !st.open ? '' : `<h4><b>${st.name} 박자</b>올라가기 ${st.up}초 · 내려오기 ${st.down}초${i > 0 ? `<br>${S[i - 1].ranks[S[i - 1].ranks.length - 1][1]}이 되면 열려요` : ''}</h4>${ladder(st)}`).join('') +
+      `<ul class="hnote"><li>칸의 숫자는 그 계급에 필요한 한 세트 개수예요</li>` +
+      '<li>훈련 모드 세트는 계급에 들어가지 않아요</li><li>한 번 오른 계급은 내려가지 않아요</li><li>그 위 신분은 🔒 아직 비밀이에요</li></ul>' };
+  }
+  if (key === 'hobong') {
+    const tiers = []; let prev = '';
+    for (let n = 1; n <= 200; n++) { const t = PU.hobongTier(n); if (t !== prev) { tiers.push(n); prev = t; } }
+    const glowName = ['기본', '은빛', '금빛', '붉은 빛'];
+    return { title: '근속(호봉)', html: '<p class="hlead">근속은 꾸준함이에요. 계급(실력)과 따로 셉니다.</p>' +
+      hob.map(([t, v, n], i) => item(i + 1, t, v, n)).join('') +
+      `<h4><b>근속 각인판</b>호봉이 쌓이면 빛이 바뀌어요</h4><div class="hplates">${tiers.map((n, i) => `<div>${plateSvg(n, 44)}${n}호봉~ ${glowName[i] || ''}</div>`).join('')}</div>` };
+  }
+  if (key === 'xp') {
+    const need = R.supplyNeed, vals = R.supply.map(([, v]) => '+' + v).join(' / '), top = Math.max(...R.supply.map(([, v]) => v));
+    const unit = Math.round(R.rankStep / (E.ranks[1][0] - E.ranks[0][0]));
+    return { title: '경험치는 이렇게 쌓여요', html:
+      item(1, '세트', `개수만큼, 한 세트 ${R.setRepsMax}개까지`, ['측정이든 훈련이든 같아요', `하루 ${R.dailySets}세트, 한 주 ${R.weekDays}일까지 쳐요`]) +
+      item(2, '오늘의 보급', `그날 ${need}개를 채우면 보급 상자 ${vals}`, [`내 최고가 ${need}개보다 적으면 내 최고만큼 채우면 돼요`, '그날 운동한 사람은 모두 같은 보급을 받아요', `+${top}는 평일 ${R.pity}일 안에 꼭 한 번 와요`, `평일 ${R.returnGap}일 이상 쉬고 돌아온 날은 최소 +${R.returnMin}(${wk(R.returnEvery)}주에 1번)`, `주말은 +${R.weekendSupply}`]) +
+      item(3, '최고 기록 적립', `측정 최고가 1개 오를 때마다 ${unit} XP`, ['처음 잰 측정은 기준선이라 적립이 없어요', `최고가 안 올라도 최근 ${wk(R.recentDays)}주 최고를 넘으면 ${R.recentBonus} XP(${wk(R.recentEvery)}주에 1번)`, `적립은 최고−${R.payWithin}개 이상 한 측정에서 한 주 ${R.measureWeekCap}까지 받아요`]) +
+      item(4, '박자 도전', `주 1회 +${R.chal}`, [`내려오기를 ${R.chalTempo}초 늦춰 지금 계급 개수를 해내면 성공`]) +
+      item(5, '근속', `${PU.HOBONG_XP} XP마다 1호봉`, [`평일 ${PU.PENALTY_DAYS}일을 쉬면 1호봉 감봉`]) +
+      '<p class="hfoot">계급은 실력, 근속은 꾸준함이에요. 둘은 따로 셉니다.</p>' };
+  }
+  return null;
 }
 document.addEventListener('click', e => {
   const q = e.target.closest('[data-q]'); if (q) { openHelp(q.dataset.q, q); return; }
