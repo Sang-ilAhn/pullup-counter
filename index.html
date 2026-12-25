@@ -195,6 +195,13 @@ ol.ladder.lock{opacity:.4}
 .hnote{margin:12px 0 0;padding-left:16px;color:var(--soft);font-size:14px}.hnote li{margin:3px 0}
 .hfoot{margin:14px 0 0;padding:10px 12px;border-radius:12px;background:var(--line);font-weight:700;font-size:14px}
 .sbottom{margin-top:36px;text-align:center}
+.help a{display:flex;align-items:center;min-height:44px;color:var(--blue);font-weight:700}
+/* 내 위치: 위 = 한 세트 최고(상위 %), 아래 = 일·주·월 총 개수와 단계 */
+.pos .note{margin:4px 0 0}
+.posbig{margin:2px 0 0;font:800 40px/1.15 "Barlow Condensed",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.posbig small{font-size:18px;margin-left:4px}
+.mile{margin-top:14px;border-top:1px solid var(--line)}
+#mileUnits{grid-template-columns:repeat(3,minmax(0,1fr));margin:12px 0 10px}
 @keyframes rise{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}
 @media(prefers-reduced-motion:reduce){.sheet .sbox{animation:none}}
 #board li{display:grid;grid-template-columns:38px minmax(0,1fr) auto auto 44px;align-items:center;gap:8px;padding:8px 6px}
@@ -271,6 +278,7 @@ ol.ladder.lock{opacity:.4}
     <p class="note" id="rParts"></p>
     <div class="supply hidden" id="rSupply"></div>
     <p class="note" id="rPay"></p>
+    <p class="note hidden" id="rMarine"></p>
     <div class="tbar"><i id="rBar"></i></div>
     <p id="rNext" class="note"></p>
     <p class="note hidden" id="rCheck">확인 권장 · 최근 4주에 5개 넘게 올랐어요. 박자를 지켰다면 그대로 두세요</p>
@@ -319,6 +327,24 @@ ol.ladder.lock{opacity:.4}
   <div><small>계급 <button class="q" data-q="rank" aria-label="계급 설명">?</button></small><b id="sTier">입소 대기</b></div>
   <div><small>근속 <button class="q" data-q="hobong" aria-label="근속 설명">?</button></small><b id="sHobong">1호봉</b></div>
   <div><small>경험치 <button class="q" data-q="xp" aria-label="경험치 설명">?</button></small><b id="sXp">0</b></div>
+</div>
+<h2>내 위치 <button class="q" data-q="pos" aria-label="내 위치 설명">?</button></h2>
+<div class="result pos">
+  <small class="note">한 세트 최고</small>
+  <p class="posbig hidden" id="posTop"></p>
+  <div class="tbar hidden" id="posBar" aria-hidden="true"><i id="posFill"></i></div>
+  <p class="note" id="posSub"></p>
+  <p class="note" id="posNext"></p>
+  <div class="mile">
+    <div class="modes" id="mileUnits" role="group" aria-label="마일리지 기간"><button data-u="day" aria-pressed="false">일</button><button data-u="week" aria-pressed="true">주</button><button data-u="month" aria-pressed="false">월</button></div>
+    <small class="note" id="mileLabel"></small>
+    <p class="posbig"><span id="mileTotal">0</span><small>개</small></p>
+    <p class="note" id="mileBest"></p>
+    <ol class="ladder" id="mileSteps"></ol>
+    <p class="note" id="mileNext"></p>
+    <p class="note" id="mileRank"></p>
+    <p class="note" id="milePrev"></p>
+  </div>
 </div>
 <h2>최근 4주</h2>
 <div class="result chartbox">
@@ -389,7 +415,7 @@ ol.ladder.lock{opacity:.4}
 <script src="vendor/supabase-2.120.1.js"></script>
 <script>
 // 판 표시(빌드 날짜 + 식별자). game.js·sync.js를 고칠 때마다 이 한 곳만 올린다 — 옛 파일이 브라우저 캐시에 남아 판이 섞이는 것을 막는다
-const PU_BUILD = '20261224d';
+const PU_BUILD = '20261225a';
 document.write('<script src="game.js?v=' + PU_BUILD + '"><\/script><script src="sync.js?v=' + PU_BUILD + '"><\/script>');
 </script>
 <script>
@@ -694,6 +720,7 @@ function finish(mode) {
   const c = { n: count, up: rec.up, down: rec.down, at, prevBest: row.prevBest, test, mode, si: row.si, challenge: !!rec.challenge, st: statsOf(hist, at) };
   const got = newBadges(c, have); got.forEach(id => have[id] = at); store.set('pu.badges', have);
   last = Object.assign({ got, row, near: PU.nearMiss(sc, row), label: PU.statusOf(sc).label, opened: sc.unlocked > before.unlocked && PU.STATUSES[sc.unlocked - 1].open ? PU.STATUSES[sc.unlocked - 1].name : '' }, c);
+  last.topBefore = Math.max(...before.best); // 결과 화면의 상위 % 줄: 이 세트 전의 최고
   last.id = rec.id; last.nudge = !PUSync.user && store.get('pu.nudge', '') !== dayKey(at); // 로그인 권유는 하루 한 번
   if (last.nudge) store.set('pu.nudge', dayKey(at));
   if (row.supplyPending && PUSync.user) { last.opening = true; openSupply(row.day).then(() => { if (last) last.opening = false; if (view === 'done') showResult(); }); } // 오늘 처음 문턱을 넘음: 보급 상자 열기
@@ -768,6 +795,7 @@ function showResult() {
     else if (sc.pending > 0) pay = `적립 ${sc.pending} XP 남음, 최고−${R.payWithin}개 이상 측정하면 받아요`;
   }
   $('rPay').textContent = pay;
+  drawMarineResult(r, last.topBefore);
   const sg = PU.trainSuggest(sc);
   $('rNext').textContent = PU.nearMiss(sc, r) + (!last.test && !r.capped && sg > 0 ? ` · 근력엔 권장 ${sg}개` : '');
   $('rCheck').classList.toggle('hidden', !r.flag); // 확인 권장: 본인 화면에만 보인다
@@ -853,6 +881,7 @@ function drawGame() {
     `<div><small>출석 · 28일</small><div class="ic">${emblemSvg(bdL, 40)}</div><b>${bdL === '-' ? '없음' : esc(bdL)}</b></div>`;
   $('sBest').textContent = sc.best[Math.max(0, ss.si)]; $('sTier').textContent = ss.label;
   $('sHobong').textContent = hbN + '호봉'; $('sXp').textContent = sc.xpTotal;
+  drawPos(Math.max(...sc.best)); drawMile(now);
   drawChart(now);
   // 신분 사다리: 장교·장성은 이름·박자·계급을 숨기고 한 줄만
   $('ladders').innerHTML = PU.STATUSES.map((s, i) => {
@@ -894,6 +923,34 @@ function drawToday(now, sc) {
   drawSupplyRow($('tSupply'), sc, dayKey(now));
   $('tCount').textContent = `오늘 ${PU.todaySets(hist, now, o)}/${R.dailySets}세트 · 이번 주 ${PU.weekDaysUsed(hist, now, o)}/${R.weekDays}일`;
 }
+/* 내 위치 — 화면(시험: tests/position.test.js가 이 블록을 꺼내 가짜 화면으로 실행한다). 계산·문구는 game.js */
+let mileUnit = 'week'; // 저장하지 않는다 — 앱을 열면 늘 주
+const MILE_NAME = { day: '오늘', week: '이번 주', month: '이번 달' };
+// best = 계급이 매겨진 박자의 최고(외부 집단과 비교)
+function drawPos(best) {
+  const m = PU.marineLine(best);
+  $('posTop').textContent = m.big; $('posTop').classList.toggle('hidden', !m.big);
+  $('posBar').classList.toggle('hidden', m.beat == null); $('posFill').style.width = (m.beat || 0) + '%';
+  $('posSub').textContent = m.sub; $('posNext').textContent = m.next;
+}
+function drawMile(now) {
+  const m = PU.mileage(hist, now, mileUnit), t = PU.mileLine(m, mileUnit), name = MILE_NAME[mileUnit];
+  [...$('mileUnits').children].forEach(b => b.setAttribute('aria-pressed', b.dataset.u === mileUnit));
+  $('mileLabel').textContent = `${name} 모두`; $('mileTotal').textContent = m.total;
+  $('mileBest').textContent = m.best == null ? '' : `${name} 측정 최고 ${m.best}개`; $('mileBest').classList.toggle('hidden', m.best == null);
+  $('mileSteps').innerHTML = PU.MILE_STEPS[mileUnit].map((v, i) => `<li class="${i < m.step - 1 ? 'on' : i === m.step - 1 ? 'cur' : ''}"><b>${v}</b>${i + 1}단계</li>`).join('');
+  $('mileSteps').setAttribute('aria-label', `4단계 중 ${m.step}단계`);
+  $('mileNext').textContent = t.next; $('mileRank').textContent = t.rank;
+  $('milePrev').textContent = t.prev; $('milePrev').classList.toggle('hidden', !t.prev);
+}
+$('mileUnits').onclick = e => { const b = e.target.closest('button'); if (!b) return; mileUnit = b.dataset.u; drawMile(Date.now()); };
+// 결과 화면 한 줄: 측정 세트(r.targetHit)로 전체 최고가 바뀌었고 비교할 수 있을 때만. 다른 신분 최고만 오른 세트는 「내 위치」가 그대로라 숨긴다
+function drawMarineResult(r, topBefore) {
+  const t = r.targetHit && r.h.n > topBefore ? PU.marineTop(r.h.n) : null, was = t && PU.marineTop(topBefore);
+  $('rMarine').classList.toggle('hidden', !t);
+  $('rMarine').textContent = t ? `미 해병대 남성 기준 상위 ${was && was.top !== t.top ? `${was.top}% → ` : ''}${t.top}%${t.capped ? ' 안' : ''}` : '';
+}
+/* 내 위치 — 화면 끝 */
 /* 최근 4주 차트: 막대 = 하루 합계, 점 = 그날 측정 최고. 같은 축(개수) 하나 */
 const WD = ['일', '월', '화', '수', '목', '금', '토'], md = d => `${Number(d.slice(5, 7))}.${Number(d.slice(8))}`;
 const dayText = d => `${Number(d.slice(5, 7))}월 ${Number(d.slice(8))}일(${WD[new Date(PU.parseDay(d)).getUTCDay()]})`;
@@ -1244,6 +1301,23 @@ function helpHtml(key) {
       item(4, '박자 도전', `주 1회 +${R.chal}`, [`내려오기를 ${R.chalTempo}초 늦춰 지금 계급 개수를 해내면 성공`]) +
       item(5, '근속', `${PU.HOBONG_XP} XP마다 1호봉`, [`평일 ${PU.PENALTY_DAYS}일을 쉬면 1호봉 감봉`]) +
       '<p class="hfoot">계급은 실력, 근속은 꾸준함이에요. 둘은 따로 셉니다.</p>' };
+  }
+  if (key === 'pos') {
+    const M = PU.MARINE, steps = u => PU.MILE_STEPS[u].join('·') + '개';
+    const note = list => `<ul class="hnote">${list.map(x => `<li>${x}</li>`).join('')}</ul>`;
+    const link = (url, text) => `<a href="${url}" target="_blank" rel="noopener">${text}</a>`;
+    return { title: '내 위치', html: '<p class="hlead">한 세트 최고는 다른 집단과, 총 개수는 내 지난 기록과 비교해요.</p>' +
+      '<h4><b>한 세트 최고</b>미 해병대 남성 기준</h4>' + note([
+        `미 해병대 현역 병사 남성 ${M.n.toLocaleString('ko-KR')}명의 체력시험 턱걸이 기록이에요(Keefer·DeBeliso, 2020). 평균 ${M.mean}개, 표준편차 ${M.sd}개`,
+        `평균과 표준편차로 정규분포를 가정한 추정이에요. ${M.from}개부터 비교하고, 만점인 ${M.cap}개 위는 구분하지 않아요`,
+        '상대는 평균 22세 안팎의 현역 병사라 일반인보다 훨씬 강해요',
+        '그 시험은 속도가 자유이고 우리는 박자에 맞춰요. 같은 개수라면 우리 쪽이 불리해요']) +
+      '<h4><b>마일리지</b>일·주·월 총 개수</h4>' + note([
+        '믿을 만한 세계 통계가 없어서 내 지난 기록, 우리가 정한 목표와 비교해요',
+        `단계 목표: 하루 ${steps('day')} / 한 주 ${steps('week')} / 한 달 ${steps('month')}`,
+        '측정·훈련·도전 세트를 모두 더해요. 한 주는 월요일에 시작해요',
+        '단계는 경험치·계급과 상관없어요. 무리해서 채우지 마세요']) +
+      link('https://pmc.ncbi.nlm.nih.gov/articles/PMC7745917', '논문 보기') + link('https://strengthlevel.com/strength-standards/pull-ups/kg', '일반 헬스 이용자와 비교해 보기') };
   }
   return null;
 }

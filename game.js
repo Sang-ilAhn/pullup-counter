@@ -397,6 +397,65 @@ function helpText(key) {
   return t[key] || '';
 }
 
+/* 내 위치(나 탭) — 최댓값은 외부 집단 대비 상위 %, 마일리지(총 횟수)는 내 과거와 단계 목표 대비. 경험치·계급과는 무관한 표시 전용 */
+// Keefer·DeBeliso 2020, 미 해병대 현역 병사 남성 PFT 턱걸이. 평균·표준편차로 정규분포를 가정한 추정이다.
+// from 미만은 분포 꼬리라 근사를 믿기 어렵고, cap은 만점 개수라 그 위는 기록이 몰려 구분할 수 없다
+const MARINE = Object.freeze({ n: 19678, mean: 18.0, sd: 5.0, from: 8, cap: 23 });
+// 오차함수 근사(Abramowitz–Stegun 7.1.26, 오차 1.5e-7 이하)
+function erf(x) {
+  const a = Math.abs(x), t = 1 / (1 + 0.3275911 * a);
+  const y = 1 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-a * a);
+  return x < 0 ? -y : y;
+}
+// 상위 %. 개수는 정수라 n-0.5를 경계로 본다(연속성 보정). 비교할 수 없으면 null
+function marineTop(n) {
+  if (!Number.isFinite(n) || n < MARINE.from) return null;
+  const z = (Math.min(n, MARINE.cap) - 0.5 - MARINE.mean) / MARINE.sd, top = Math.round(100 * (1 - (1 + erf(z / Math.SQRT2)) / 2));
+  return { top, beat: 100 - top, capped: n >= MARINE.cap };
+}
+// 화면 문구: big(큰 글)·sub(아래)·next(다음 목표)·beat(가로 막대 %, 비교 전이면 null)
+function marineLine(best) {
+  const none = sub => ({ big: '', sub, next: '', beat: null });
+  if (!Number.isFinite(best) || best < 1) return none('측정 모드로 첫 세트를 재면 비교가 시작돼요');
+  const t = marineTop(best);
+  if (!t) return none(`${MARINE.from}개부터 비교해요 · ${MARINE.from - best}개 남았어요`);
+  if (t.capped) return { big: `상위 ${t.top}% 안`, sub: '만점 구간이라 그 위는 구분되지 않아요', next: '', beat: t.beat };
+  return { big: `상위 ${t.top}%`, sub: `미 해병대 남성 100명 중 ${t.beat}명을 앞서요`, next: `1개 더 하면 상위 ${marineTop(best + 1).top}%`, beat: t.beat };
+}
+// 우리가 정한 목표이며 통계가 아니다
+const MILE_STEPS = Object.freeze({ day: [10, 20, 40, 60], week: [30, 60, 120, 200], month: [120, 240, 480, 800] });
+const MILE_PAST = 52, MILE_RANK_MIN = 4; // 순위는 기록이 있는 지난 기간 최근 52개와 겨루고, 4개가 쌓여야 매긴다
+// unit: 'day' | 'week'(월요일 시작) | 'month'(달력 월), 모두 KST. 측정·훈련·도전의 1개 이상 세트를 모두 더한다. 미래 시각 세트는 뺀다
+function mileage(hist, now, unit) {
+  const keyOf = unit === 'day' ? kday : unit === 'month' ? ts => kday(ts).slice(0, 7) : weekStart;
+  const sets = hist.filter(h => h.n > 0 && h.at <= now), key = keyOf(now), by = {};
+  sets.forEach(h => { const k = keyOf(h.at); by[k] = (by[k] || 0) + h.n; });
+  // cut: 직전 기간의 같은 경과 시점. 달은 같은 일·시각이고, 직전 달이 짧으면 말일의 같은 시각
+  let cut = now - (unit === 'day' ? 1 : 7) * DAY_MS;
+  if (unit === 'month') {
+    const today = kday(now), last = kadd(today.slice(0, 8) + '01', -1), day = today.slice(8) < last.slice(8) ? last.slice(0, 8) + today.slice(8) : last;
+    cut = kts(day, 0, 0) + (now - kts(today, 0, 0));
+  }
+  const prevKey = keyOf(cut), prevSame = sets.filter(h => keyOf(h.at) === prevKey && h.at <= cut).reduce((a, h) => a + h.n, 0);
+  const tests = sets.filter(h => keyOf(h.at) === key && isTest(h) && !h.challenge);
+  const total = by[key] || 0, past = Object.keys(by).filter(k => k !== key).sort().slice(-MILE_PAST).map(k => by[k]); // 오래된 것부터
+  const step = MILE_STEPS[unit].filter(s => total >= s).length, next = step < MILE_STEPS[unit].length ? MILE_STEPS[unit][step] : null;
+  return { total, best: tests.length ? Math.max(...tests.map(h => h.n)) : null, prevSame, past,
+    rank: past.length >= MILE_RANK_MIN ? 1 + past.filter(v => v > total).length : null, of: past.length + 1,
+    step, next, toNext: next == null ? null : next - total };
+}
+// 화면 문구: rank(순위·안내)·prev(직전 기간 이맘때와 비교)·next(다음 단계)
+function mileLine(m, unit) {
+  const [now, prevName, cnt, most] = { day: ['오늘', '어제', '일', '날이에요'], week: ['이번 주', '지난주', '주', '주예요'], month: ['이번 달', '지난달', '달', '달이에요'] }[unit];
+  const next = m.next == null ? '최고 단계예요' : `${m.step + 1}단계까지 ${m.toNext}개`;
+  if (!m.total) return { rank: `${now} 첫 세트를 기다려요`, prev: '', next }; // 0개일 때는 순위·비교를 말하지 않는다
+  const rank = m.rank == null ? `지난 기록이 ${MILE_RANK_MIN}${cnt} 쌓이면 순위가 나와요`
+    : m.rank === 1 ? `지금까지 가장 많은 ${most}!` : `기록한 ${m.of}${cnt} 중 ${m.rank}번째로 많아요`;
+  const d = m.total - m.prevSame;
+  const prev = m.prevSame > 0 ? `${prevName} 이맘때${d ? `보다 ${d > 0 ? '+' : '−'}${Math.abs(d)}개` : '와 같아요'}` : '';
+  return { rank, prev, next };
+}
+
 /* 기록 id·옮기기 */
 function uuid() {
   if (root.crypto && root.crypto.randomUUID) return root.crypto.randomUUID();
@@ -534,5 +593,8 @@ const api = { PREP, eventAt, koNum, dayKey, TIERS, tierOf, statsOf, BADGES, newB
   nearMiss, boardGap, uuid, ensureIds, mergeHist,
   FULL_DAYS_PER_HOBONG, todaySets, weekDaysUsed, trainSuggest, todayPlan, supplyLine, nextGoal, recentAchievement, boardRows, chartDays, helpText,
   validSet, mine, weekClosed, uploadable, planPush, setServerXp, invalidSets, markOwned, forget, dropOthers, staleLink, syncErrorKind, cut12, loginStep };
+// 「내 위치」는 화면 전용이라 서버 재계산(rescore)이 쓰지 않는다. 지문(compute.js fingerprint = Object.keys(PU))에 들지 않게
+// 열거되지 않는 속성으로 내보낸다 — 지문에 들면 서버를 다시 배포하기 전까지 서버 응답의 game 값과 어긋난다. 서버가 쓰게 되면 위 api로 옮길 것
+Object.entries({ MARINE, marineTop, marineLine, MILE_STEPS, mileage, mileLine }).forEach(([k, value]) => Object.defineProperty(api, k, { value }));
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.PU = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -132,6 +132,6 @@ test('뽐내기 카드 화면: 축하 창 종류를 기억해 뽐내기에 넘�
   assert.match(html, /\$\('cBrag'\)\.onclick = \(\) => \{ cardFrom = celeNow;/);
   assert.match(html, /\$\('brag'\)\.onclick = \(\) => \{ const src = cardFrom; cardFrom = null;/); // 결과 화면에서 누르면 늘 null(축하 맥락이 남지 않는다)
   assert.match(html, /img\.onerror = \(\) => done\(null\)/);
-  assert.match(html, /const PU_BUILD = '20261224d';/);
+  assert.match(html, /const PU_BUILD = '20261225a';/);
   assert.doesNotMatch(html, /last\.got\.slice\(0, 4\)/); // 옛 배지 동그라미 줄은 없다
 });
