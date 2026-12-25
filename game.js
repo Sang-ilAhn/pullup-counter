@@ -397,7 +397,7 @@ function helpText(key) {
   return t[key] || '';
 }
 
-/* 내 위치(나 탭) — 최댓값은 외부 집단 대비 추월 인원(첫 비교 노르웨이 청년, 그 아래 상위 목표 미 해병대), 마일리지(총 횟수)는 내 과거와 단계 목표 대비. 경험치·계급과는 무관한 표시 전용 */
+/* 내 위치(나 탭) — 최댓값은 외부 집단 대비 추월 인원(첫 비교 노르웨이 청년, 고른 나이대의 「내 또래」, 그 아래 상위 목표 미 해병대), 마일리지(총 횟수)는 내 과거와 단계 목표 대비. 경험치·계급과는 무관한 표시 전용 */
 // 첫 비교는 노르웨이 청년, 미 해병대는 그 아래 상위 목표로 내린다(2026-12-25). 노르웨이는 1개부터 셀 수 있는 실측 분포다(해병대는 8개부터·정규분포 추정).
 // Aandstad 2021, Eur J Appl Physiol, PMC8505311, CC BY 4.0. 노르웨이 징병검사 17~21세 남성 18,847명(2017~2019), 반동 없이 팔을 다 편 턱걸이.
 // 그림 2h 누적 분포를 화소로 읽었다(오차 1%포인트 안팎, 수치표 Online Resource 6은 받지 못함). 정규분포 가정 없는 실측이다.
@@ -445,17 +445,44 @@ function marineGoal(best) {
   const up = marineTop(best + 1);
   return `${lead}미 해병대 남성 100명 중 ${t.beat}명 추월, 1개 더 하면 ${up.capped ? '만점' : `${up.beat}명`}`;
 }
-// 이 판(20261225d)의 화면은 쓰지 않는다. 바로 앞 판(20261225c)의 index.html이 캐시에 남아 이 파일과 섞이면 시동이 깨지고 저장이 두 번 될 수 있어
-// 그대로 한 판만 더 내보낸다(검토 2026-12-25). 다음 판에서 지운다
-function marineLine(best) {
-  const none = sub => ({ big: '', sub, next: '', beat: null, fill: null, capped: false });
-  if (!Number.isFinite(best) || best < 1) return none('측정 모드로 첫 세트를 재면 비교가 시작돼요');
-  const t = marineTop(best);
-  if (!t) return none(`${MARINE.from}개부터 비교해요 · ${MARINE.from - best}개 남았어요`);
-  if (t.capped) return { big: `만점 ${MARINE.cap}개 달성`, sub: '미 해병대 체력시험 만점(21~35세 남성 기준) · 여기부터는 순위를 구분할 수 없어요', next: '', beat: null, fill: 100, capped: true };
-  const up = marineTop(best + 1);
-  return { big: `미 해병대 남성 100명 중 ${t.beat}명 추월`, sub: `추정 상위 ${t.top}%`,
-    next: up.capped ? '1개 더 하면 미 해병대 만점' : `1개 더 하면 ${up.beat}명 추월`, beat: t.beat, fill: t.beat, capped: false };
+// (20261225c 화면 호환용으로 한 판 더 내보내던 해병대 큰 글 함수는 20261225e에서 지웠다. 20261225d 화면은 그 함수를 쓰지 않는다)
+
+// 내 또래(사용자 2026-12-25): 고른 나이대의 남성과 비교한다. 순위는 미 해안경비대, 한국은 1983년 부산 시민 평균. 두 표 모두 원문을 직접 확인했다
+// 순위: 미 해안경비대 Fitness Study Phase I(2013-11-30) 표 8, 남성 900명(자원자), 연령별 턱걸이 백분위 25/50/75/90/95
+//   30세 미만 2/5.5/9.25/13/15 · 30대 1/4/8/11/13 · 40대 0/2/5/11/13, 10백분위는 셋 다 0. 미 연방기관 문서다
+//   보고서에 자세(그립·반동) 기준이 없다. 50대는 남녀 합쳐 16명뿐이라 쓰지 않는다(cg null)
+//   https://www.dcms.uscg.mil/Portals/10/CG-1/cg111/docs/HPM/Phase-I-Fitness-Study.pdf
+// 한국: 서울대 체육연구소 1983 「체육공원용 체력평가 기준치 설정을 위한 기초연구」 표 11, 부산 시민 21세 이상 남성 265명 평균(58·80·85·42명, 18~20세 49명은 쓰지 않는다. 반동·비틀기 불인정)
+//   21~30세 5.72 · 31~40세 4.47 · 41~50세 2.73 · 51세 이상 2.21 → 소수 한 자리로 반올림해 kr에 넣었다
+//   비교적 건강한 사람 위주로 모았고, 연구진이 한국인 대표치로 보기 무리라고 밝혔다. 나이 구간이 해안경비대(30대)와 한 살 어긋난다(31~40세) — krAge로 그대로 보인다
+//   https://www.sports.re.kr/pyxis-api/1/digital-files/9cef6f14-26bf-48c1-be40-f7c18eff1bd8
+// cg = [백분위 p, 값 v]: 「v개 이하인 사람이 p%」. 키는 나이대('20'·'30'·'40'·'50'), 화면 버튼의 data-a와 같다
+const peerCg = (...v) => Object.freeze([10, 25, 50, 75, 90, 95].map((p, i) => Object.freeze([p, v[i]])));
+const PEER = Object.freeze({
+  20: Object.freeze({ name: '20대', cg: peerCg(0, 2, 5.5, 9.25, 13, 15), krAge: '21~30세', kr: 5.7 }),
+  30: Object.freeze({ name: '30대', cg: peerCg(0, 1, 4, 8, 11, 13), krAge: '31~40세', kr: 4.5 }),
+  40: Object.freeze({ name: '40대', cg: peerCg(0, 0, 2, 5, 11, 13), krAge: '41~50세', kr: 2.7 }),
+  50: Object.freeze({ name: '50대 이상', cg: null, krAge: '51세 이상', kr: 2.2 })
+});
+// 두 자료의 표본 수·연도(도움말과 kr 문구가 여기서 읽는다)
+const PEER_SRC = Object.freeze({ cg: Object.freeze({ n: 900, year: 2013 }), kr: Object.freeze({ n: 265, year: 1983 }) });
+// 10배 정수 → 소수 한 자리 글(부동소수 오차 없이, 정수면 .0 없이). t ≥ 0
+const tenths = t => `${Math.floor(t / 10)}${t % 10 ? '.' + (t % 10) : ''}`;
+// 화면 문구 { big, sub, next, kr }. 나이대가 PEER의 제 키(글자)가 아니면 null — 상속 속성('__proto__' 등)과 숫자·배열 같은 저장값을 받지 않는다
+// 「p명 이상 추월」: best가 값 v를 넘을 때만(같으면 아님 — v개 이하가 p%라 v개는 그 p% 안에 든다). 넘은 칸 가운데 가장 큰 p
+// next: 다음 칸의 v를 넘는 최소 정수 floor(v)+1까지 남은 개수. 95를 넘었으면 빈 글. 개수는 정수라 소수는 내린다(norwayTop과 같다)
+// 한국 평균(kr)은 모두 정수가 아니라 정수 개수와 같아질 수 없다 — 「같아요」 문구가 없는 이유(시험이 고정)
+function peerLine(best, age) {
+  if (typeof age !== 'string' || !Object.hasOwn(PEER, age)) return null;
+  const p = PEER[age], k10 = Math.round(p.kr * 10), kr = `${PEER_SRC.kr.year}년 부산 시민 ${p.krAge} 남성 평균 ${tenths(k10)}개`;
+  if (!Number.isFinite(best) || best < 1) return { big: '', sub: '측정 모드로 첫 세트를 재면 비교가 시작돼요', next: '', kr };
+  const n = Math.floor(best), d = n * 10 - k10, vs = d > 0 ? `${kr}보다 ${tenths(d)}개 많아요` : `${kr}까지 ${tenths(-d)}개 남았어요`;
+  if (!p.cg) return { big: '', sub: '50대 순위는 자료가 적어 한국 평균만 보여요', next: '', kr: vs };
+  let i = 0; // 10백분위 값은 0이라 1개 이상이면 늘 넘는다
+  p.cg.forEach(([, v], j) => { if (n > v) i = j; }); // 값은 칸마다 줄지 않으므로 마지막으로 넘은 칸이 가장 큰 p
+  const up = p.cg[i + 1];
+  return { big: `100명 중 ${p.cg[i][0]}명 이상 추월`, sub: `미 해안경비대 ${age === '20' ? '30세 미만' : p.name} 남성 기준`, // 해안경비대 표의 첫 구간은 「30세 미만」
+    next: up ? `${Math.floor(up[1]) + 1 - n}개 더 하면 ${up[0]}명 이상 추월` : '', kr: vs };
 }
 // 우리가 정한 목표이며 통계가 아니다
 const MILE_STEPS = Object.freeze({ day: [10, 20, 40, 60], week: [30, 60, 120, 200], month: [120, 240, 480, 800] });
@@ -647,6 +674,6 @@ const api = { PREP, eventAt, koNum, dayKey, TIERS, tierOf, statsOf, BADGES, newB
   validSet, mine, weekClosed, uploadable, planPush, setServerXp, invalidSets, markOwned, forget, dropOthers, staleLink, syncErrorKind, cut12, loginStep };
 // 「내 위치」·마일리지 순위는 화면 전용이라 서버 재계산(rescore)이 쓰지 않는다. 지문(compute.js fingerprint = Object.keys(PU))에 들지 않게
 // 열거되지 않는 속성으로 내보낸다 — 지문에 들면 서버를 다시 배포하기 전까지 서버 응답의 game 값과 어긋난다. 서버가 쓰게 되면 위 api로 옮길 것
-Object.entries({ NORWAY, norwayTop, norwayLine, MARINE, marineTop, marineGoal, marineLine, MILE_STEPS, mileage, mileLine, mileBoardRows, mileBoardGap }).forEach(([k, value]) => Object.defineProperty(api, k, { value }));
+Object.entries({ NORWAY, norwayTop, norwayLine, MARINE, marineTop, marineGoal, PEER, PEER_SRC, peerLine, MILE_STEPS, mileage, mileLine, mileBoardRows, mileBoardGap }).forEach(([k, value]) => Object.defineProperty(api, k, { value }));
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.PU = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

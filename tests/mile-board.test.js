@@ -243,7 +243,7 @@ test('도움말 mileboard: 무엇을 세는지·경험치와 무관·상한 없�
 });
 
 // 검토 2026-12-25: 새 index.html이 옛 game.js·sync.js(마일리지 순위 함수 없음)와 섞여도 한 번 다시 불러오게
-test('판 섞임 가드: 마일리지 순위 함수(PU.mileBoardRows·mileBoardGap, PUSync.mileageBoard)가 없으면 한 번만 다시 불러온다', () => {
+test('판 섞임 가드: 마일리지 순위 함수(PU.mileBoardRows·mileBoardGap, PUSync.mileageBoard)·「내 위치」 함수(norwayLine·marineGoal·peerLine)가 없으면 한 번만 다시 불러온다', () => {
   const guard = cut('// 그래도 판이 섞였으면', '</script>');
   const run = (PUo, Syncv, stale) => {
     const ss = { m: stale ? { 'pu.stale': '1' } : {}, getItem(k) { return this.m[k] || null; }, setItem(k, v) { this.m[k] = v; }, removeItem(k) { delete this.m[k]; } };
@@ -252,10 +252,10 @@ test('판 섞임 가드: 마일리지 순위 함수(PU.mileBoardRows·mileBoardG
     new Function('window', 'PU', 'PUSync', 'sessionStorage', 'location', guard)(w, PUo, Syncv, ss, { reload: () => reloads++ });
     return { reloads, stale: ss.m['pu.stale'] || null };
   };
-  const full = { RULE_V2: {}, mileBoardRows() {}, mileBoardGap() {}, norwayLine() {}, marineGoal() {} }, sync = { pullProfile() {}, mileageBoard() {} };
+  const full = { RULE_V2: {}, mileBoardRows() {}, mileBoardGap() {}, norwayLine() {}, marineGoal() {}, peerLine() {} }, sync = { pullProfile() {}, mileageBoard() {} };
   assert.deepEqual(run(full, sync, false), { reloads: 0, stale: null });
   assert.deepEqual(run(full, sync, true), { reloads: 0, stale: null }); // 맞으면 표시를 지운다
-  for (const [p, q, name] of [...['mileBoardRows', 'mileBoardGap', 'norwayLine', 'marineGoal'].map(k => [{ ...full, [k]: undefined }, sync, k]), [full, { pullProfile() {} }, 'mileageBoard']]) {
+  for (const [p, q, name] of [...['mileBoardRows', 'mileBoardGap', 'norwayLine', 'marineGoal', 'peerLine'].map(k => [{ ...full, [k]: undefined }, sync, k]), [full, { pullProfile() {} }, 'mileageBoard']]) {
     assert.deepEqual(run(p, q, false), { reloads: 1, stale: '1' }, name);
     assert.deepEqual(run(p, q, true), { reloads: 0, stale: '1' }, name + ' 두 번째는 다시 부르지 않음');
   }

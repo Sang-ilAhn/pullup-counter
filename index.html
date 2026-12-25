@@ -206,6 +206,11 @@ ol.ladder.lock{opacity:.4}
 #posTop b{font:800 52px/1 "Barlow Condensed",system-ui,sans-serif;font-variant-numeric:tabular-nums;margin-right:2px}
 /* 상위 목표(미 해병대) 한 줄: 얇은 윗선과 여백으로 노르웨이 비교와 나누고, 회색 안내(.note)와 달리 본문색 굵은 글씨 */
 .posgoal{margin:12px 0 0;padding-top:10px;border-top:1px solid var(--line);color:var(--ink);font-size:15px;font-weight:700}
+/* 내 또래: 얇은 윗선으로 나눈다. 나이대 4칸은 320px 폭에서도 한 줄에 들게 칸 틈·글자·✓ 뒤 여백을 줄인다. 큰 글은 posTop(26px)보다 작게 */
+.peer{margin:12px 0 0;padding-top:10px;border-top:1px solid var(--line)}
+#ageUnits{grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin:8px 0 6px}
+#ageUnits button{padding:0;font-size:15px}#ageUnits button[aria-pressed=true]::before{margin-right:2px}
+#peerTop{margin:2px 0 0;font:800 21px/1.3 -apple-system,"Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif}
 .mile{margin-top:14px;border-top:1px solid var(--line)}
 #mileUnits{grid-template-columns:repeat(3,minmax(0,1fr));margin:12px 0 10px}
 @keyframes rise{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}
@@ -355,6 +360,14 @@ ol.ladder.lock{opacity:.4}
   <div class="tbar hidden" id="posBar" aria-hidden="true"><i id="posFill"></i></div>
   <p class="note" id="posSub"></p>
   <p class="note" id="posNext"></p>
+  <div class="peer">
+    <small class="note">내 또래</small>
+    <div class="modes" id="ageUnits" role="group" aria-label="내 나이대"><button data-a="20" aria-pressed="false">20대</button><button data-a="30" aria-pressed="false">30대</button><button data-a="40" aria-pressed="false">40대</button><button data-a="50" aria-pressed="false" aria-label="50대 이상">50대+</button></div>
+    <p class="hidden" id="peerTop"></p>
+    <p class="note" id="peerSub"></p>
+    <p class="note hidden" id="peerNext"></p>
+    <p class="note hidden" id="peerKr"></p>
+  </div>
   <p class="posgoal hidden" id="posGoal"></p>
   <div class="mile">
     <div class="modes" id="mileUnits" role="group" aria-label="마일리지 기간"><button data-u="day" aria-pressed="false">일</button><button data-u="week" aria-pressed="true">주</button><button data-u="month" aria-pressed="false">월</button></div>
@@ -436,13 +449,13 @@ ol.ladder.lock{opacity:.4}
 <script src="vendor/supabase-2.120.1.js"></script>
 <script>
 // 판 표시(빌드 날짜 + 식별자). game.js·sync.js를 고칠 때마다 이 한 곳만 올린다 — 옛 파일이 브라우저 캐시에 남아 판이 섞이는 것을 막는다
-const PU_BUILD = '20261225d';
+const PU_BUILD = '20261225e';
 document.write('<script src="game.js?v=' + PU_BUILD + '"><\/script><script src="sync.js?v=' + PU_BUILD + '"><\/script>');
 </script>
 <script>
 // 그래도 판이 섞였으면(RULE_V2·pullProfile·마일리지 순위·「내 위치」 함수가 없음) 한 번만 다시 불러온다
 (function () {
-  var ok = window.PU && PU.RULE_V2 && window.PUSync && PUSync.pullProfile && PU.mileBoardRows && PU.mileBoardGap && PU.norwayLine && PU.marineGoal && PUSync.mileageBoard;
+  var ok = window.PU && PU.RULE_V2 && window.PUSync && PUSync.pullProfile && PU.mileBoardRows && PU.mileBoardGap && PU.norwayLine && PU.marineGoal && PU.peerLine && PUSync.mileageBoard;
   try {
     if (ok) sessionStorage.removeItem('pu.stale');
     else if (!sessionStorage.getItem('pu.stale')) { sessionStorage.setItem('pu.stale', '1'); location.reload(); }
@@ -902,7 +915,7 @@ function drawGame() {
     `<div><small>출석 · 28일</small><div class="ic">${emblemSvg(bdL, 40)}</div><b>${bdL === '-' ? '없음' : esc(bdL)}</b></div>`;
   $('sBest').textContent = sc.best[Math.max(0, ss.si)]; $('sTier').textContent = ss.label;
   $('sHobong').textContent = hbN + '호봉'; $('sXp').textContent = sc.xpTotal;
-  drawPos(Math.max(...sc.best)); drawMile(now);
+  const posBest = Math.max(...sc.best); drawPos(posBest); drawPeer(posBest); drawMile(now);
   drawChart(now);
   // 신분 사다리: 장교·장성은 이름·박자·계급을 숨기고 한 줄만
   $('ladders').innerHTML = PU.STATUSES.map((s, i) => {
@@ -957,6 +970,20 @@ function drawPos(best) {
   $('posSub').textContent = m.sub; $('posNext').textContent = m.next;
   $('posGoal').textContent = goal; $('posGoal').classList.toggle('hidden', !goal);
 }
+// 내 또래: drawPos와 같은 best(전체 최고)로 그린다. 나이대는 이 휴대폰에만 저장한다('pu.age' — sync.js는 모르고 서버로 보내지 않는다)
+// 저장값이 PEER의 키가 아니면(옛 값·손댄 값·'__proto__' 등) 고르지 않은 것으로 본다. 읽기만 하고 고쳐 쓰지 않는다. 글은 textContent로만
+let peerAge = store.get('pu.age', null), peerBest = -Infinity; // peerBest = 마지막으로 그린 최고(나이대를 누르면 그 값으로 다시 그린다)
+const PEER_NONE = { big: '', sub: '나이대를 고르면 또래와 비교해요 · 이 휴대폰에만 저장돼요', next: '', kr: '' };
+// 옛 game.js가 끝내 남아 함수가 없어도 「내 또래」만 비고 앱은 돌게 한다 — 여기서 멈추면 저장이 두 번 될 수 있다(검토 2026-12-25)
+if (!PU.peerLine || !PU.peerLine(0, peerAge)) peerAge = null;
+function drawPeer(best) {
+  peerBest = best;
+  const t = (peerAge && PU.peerLine && PU.peerLine(best, peerAge)) || PEER_NONE;
+  [...$('ageUnits').children].forEach(b => b.setAttribute('aria-pressed', b.dataset.a === peerAge));
+  for (const [id, v] of [['peerTop', t.big], ['peerSub', t.sub], ['peerNext', t.next], ['peerKr', t.kr]]) { $(id).textContent = v; $(id).classList.toggle('hidden', !v); }
+}
+// 고른 칸을 다시 누르면 해제
+$('ageUnits').onclick = e => { const b = e.target.closest('button'); if (!b) return; peerAge = b.dataset.a === peerAge ? null : b.dataset.a; store.set('pu.age', peerAge); drawPeer(peerBest); };
 function drawMile(now) {
   const m = PU.mileage(hist, now, mileUnit), t = PU.mileLine(m, mileUnit), name = MILE_NAME[mileUnit];
   [...$('mileUnits').children].forEach(b => b.setAttribute('aria-pressed', b.dataset.u === mileUnit));
@@ -1337,6 +1364,7 @@ function helpHtml(key) {
   }
   if (key === 'pos') {
     const M = PU.MARINE, N = PU.NORWAY, steps = u => PU.MILE_STEPS[u].join('·') + '개';
+    const P = PU.PEER, C = PU.PEER_SRC.cg, K = PU.PEER_SRC.kr, cols = P[30].cg.map(([p]) => p).join('·');
     const note = list => `<ul class="hnote">${list.map(x => `<li>${x}</li>`).join('')}</ul>`;
     const link = (url, text) => `<a href="${url}" target="_blank" rel="noopener">${text}</a>`;
     // 노르웨이 자료는 CC BY 4.0이라 저자·라이선스와 바꾼 점(그래프에서 읽어 옮김)을 도움말에 밝힌다(2026-12-25)
@@ -1349,6 +1377,12 @@ function helpHtml(key) {
         '그 검사는 둥근 봉이 아니라 두꺼운 나무 보에 매달려서, 잡기 편한 철봉에서는 우리가 유리할 수 있어요. 반대로 우리는 박자에 맞추니 개수가 덜 나올 수도 있어요(직접 비교한 연구는 찾지 못했어요)',
         '여성 비교는 아직 없어요',
         '자료 출처: Aandstad(2021), European Journal of Applied Physiology, CC BY 4.0(아래 링크). 논문 그림의 누적 분포를 읽어 옮겼어요']) +
+      '<h4><b>내 또래</b>나이대별 남성 비교</h4>' + note([
+        `순위는 미 해안경비대 남성 자원자 ${C.n}명(${C.year})의 나이대별 턱걸이 표예요. 보고서에 그립·반동 같은 자세 기준이 적혀 있지 않아 대략으로 봐 주세요`,
+        `「90명 이상 추월」은 표에서 ${cols}% 여섯 칸만 써서 적어도 90명은 앞선다는 뜻이에요. 실제로는 더 많이 앞설 수 있어요`,
+        `한국 평균은 ${K.year}년 부산 시민 21세 이상 남성 ${K.n}명이 반동 없이 한 기록이에요. 비교적 건강한 사람 위주로 모았고(연구진도 한국인 대표치로 보기 어렵다고 밝혔어요) 40여 년 전 자료라 지금의 한국인 평균은 아니에요. 나이 구간도 한 살 어긋나요(30대는 ${P[30].krAge})`,
+        '나이대는 이 휴대폰에만 저장되고 동료에게 보이지 않아요',
+        '두 자료 모두 남성 기록이라 여성은 아직 비교할 수 없어요']) +
       '<h4><b>상위 목표</b>미 해병대 남성</h4>' + note([
         `미 해병대 현역 병사 남성 ${M.n.toLocaleString('ko-KR')}명의 체력시험 기록(Keefer·DeBeliso, 2020, 평균 ${M.mean}개·표준편차 ${M.sd}개)으로 정규분포를 가정한 추정이에요. ${M.from}개부터 비교해요`,
         `${M.cap}개는 미 해병대 체력시험 턱걸이 만점이에요(21~35세 남성 기준, 17~20세·41~45세는 20개, 36~40세는 21개 — Looney 외, 2024). 만점에 기록이 몰려 있어서 ${M.cap}개부터는 추월 인원을 내지 않고 「만점 달성」으로만 보여요`,
@@ -1358,7 +1392,8 @@ function helpHtml(key) {
         `단계 목표: 하루 ${steps('day')} / 한 주 ${steps('week')} / 한 달 ${steps('month')}`,
         '측정·훈련·도전 세트를 모두 더해요. 한 주는 월요일에 시작해요',
         '단계는 경험치·계급과 상관없어요. 무리해서 채우지 마세요']) +
-      link('https://pmc.ncbi.nlm.nih.gov/articles/PMC8505311/', '노르웨이 논문 보기') + link('https://creativecommons.org/licenses/by/4.0/', '노르웨이 자료 이용 조건(CC BY 4.0) 보기') + link('https://pmc.ncbi.nlm.nih.gov/articles/PMC7745917', '미 해병대 논문 보기') + link('https://doi.org/10.3389/fphys.2024.1406749', '만점 기준 논문 보기') + link('https://strengthlevel.com/strength-standards/pull-ups/kg', '일반 헬스 이용자와 비교해 보기') };
+      link('https://pmc.ncbi.nlm.nih.gov/articles/PMC8505311/', '노르웨이 논문 보기') + link('https://creativecommons.org/licenses/by/4.0/', '노르웨이 자료 이용 조건(CC BY 4.0) 보기') +
+        link('https://www.dcms.uscg.mil/Portals/10/CG-1/cg111/docs/HPM/Phase-I-Fitness-Study.pdf', '해안경비대 보고서 보기') + link('https://www.sports.re.kr/pyxis-api/1/digital-files/9cef6f14-26bf-48c1-be40-f7c18eff1bd8', `한국 ${K.year}년 보고서 보기`) + link('https://pmc.ncbi.nlm.nih.gov/articles/PMC7745917', '미 해병대 논문 보기') + link('https://doi.org/10.3389/fphys.2024.1406749', '만점 기준 논문 보기') + link('https://strengthlevel.com/strength-standards/pull-ups/kg', '일반 헬스 이용자와 비교해 보기') };
   }
   if (key === 'mileboard') {
     const note = list => `<ul class="hnote">${list.map(x => `<li>${x}</li>`).join('')}</ul>`;
