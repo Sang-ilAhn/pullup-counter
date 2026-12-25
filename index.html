@@ -200,7 +200,7 @@ ol.ladder.lock{opacity:.4}
 .pos .note{margin:4px 0 0}
 .posbig{margin:2px 0 0;font:800 40px/1.15 "Barlow Condensed",system-ui,sans-serif;font-variant-numeric:tabular-nums}
 .posbig small{font-size:18px;margin-left:4px}
-/* 큰 글 「해병대원 100명 중 / 14명 추월」: 앞말은 작은 한 줄, 숫자만 크게. 한글은 26px라 390px 폭에서 「82명 넘게 추월」도 한 줄 */
+/* 큰 글 「미 해병대 남성 100명 중 / 14명 추월」: 앞말은 작은 한 줄, 숫자만 크게. 한글은 26px라 390px 폭에서 「만점 23개 달성」도 한 줄 */
 #posTop{font:800 26px/1.2 -apple-system,"Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif}
 #posTop small{display:block;margin:0 0 2px;font-size:15px;font-weight:700;color:var(--soft)}
 #posTop b{font:800 52px/1 "Barlow Condensed",system-ui,sans-serif;font-variant-numeric:tabular-nums;margin-right:2px}
@@ -433,13 +433,13 @@ ol.ladder.lock{opacity:.4}
 <script src="vendor/supabase-2.120.1.js"></script>
 <script>
 // 판 표시(빌드 날짜 + 식별자). game.js·sync.js를 고칠 때마다 이 한 곳만 올린다 — 옛 파일이 브라우저 캐시에 남아 판이 섞이는 것을 막는다
-const PU_BUILD = '20261225b';
+const PU_BUILD = '20261225c';
 document.write('<script src="game.js?v=' + PU_BUILD + '"><\/script><script src="sync.js?v=' + PU_BUILD + '"><\/script>');
 </script>
 <script>
-// 그래도 판이 섞였으면(RULE_V2·pullProfile이 없음) 한 번만 다시 불러온다
+// 그래도 판이 섞였으면(RULE_V2·pullProfile·마일리지 순위 함수가 없음) 한 번만 다시 불러온다
 (function () {
-  var ok = window.PU && PU.RULE_V2 && window.PUSync && PUSync.pullProfile;
+  var ok = window.PU && PU.RULE_V2 && window.PUSync && PUSync.pullProfile && PU.mileBoardRows && PU.mileBoardGap && PUSync.mileageBoard;
   try {
     if (ok) sessionStorage.removeItem('pu.stale');
     else if (!sessionStorage.getItem('pu.stale')) { sessionStorage.setItem('pu.stale', '1'); location.reload(); }
@@ -948,9 +948,10 @@ const MILE_NAME = { day: '오늘', week: '이번 주', month: '이번 달' };
 // 큰 글은 숫자만 크게 두 줄로 그린다(글은 m.big과 같다 — 시험이 대조). 들어가는 값은 숫자뿐이다
 function drawPos(best) {
   const m = PU.marineLine(best);
-  $('posTop').innerHTML = m.beat == null ? '' : `<small>해병대원 100명 중</small><span><b>${Number(m.beat)}</b>명${m.capped ? ' 넘게' : ''} 추월</span>`;
+  $('posTop').innerHTML = m.capped ? `<span>만점 <b>${Number(PU.MARINE.cap)}</b>개 달성</span>`
+    : m.beat == null ? '' : `<small>미 해병대 남성 100명 중</small><span><b>${Number(m.beat)}</b>명 추월</span>`;
   $('posTop').classList.toggle('hidden', !m.big);
-  $('posBar').classList.toggle('hidden', m.beat == null); $('posFill').style.width = (m.beat || 0) + '%';
+  $('posBar').classList.toggle('hidden', m.fill == null); $('posFill').style.width = (m.fill || 0) + '%';
   $('posSub').textContent = m.sub; $('posNext').textContent = m.next;
 }
 function drawMile(now) {
@@ -965,11 +966,14 @@ function drawMile(now) {
 }
 $('mileUnits').onclick = e => { const b = e.target.closest('button'); if (!b) return; mileUnit = b.dataset.u; drawMile(Date.now()); };
 // 결과 화면 한 줄: 측정 세트(r.targetHit)로 전체 최고가 바뀌었고 비교할 수 있을 때만. 다른 신분 최고만 오른 세트는 「내 위치」가 그대로라 숨긴다.
-// 「해병대원 100명 중 10명 → 14명 추월」(이전 최고가 비교 전이면 화살표 없이). %는 넣지 않는다(사용자 2026-12-25)
+// 「미 해병대 남성 100명 중 10명 → 14명 추월」(이전 최고가 비교 전이면 화살표 없이). %는 넣지 않는다(사용자 2026-12-25).
+// 만점에 처음 닿으면 「미 해병대 만점 23개 달성」. 이미 만점이었으면 「내 위치」가 그대로라 숨긴다(만점 위는 구분하지 않으므로)
 function drawMarineResult(r, topBefore) {
   const t = r.targetHit && r.h.n > topBefore ? PU.marineTop(r.h.n) : null, was = t && PU.marineTop(topBefore);
-  $('rMarine').classList.toggle('hidden', !t);
-  $('rMarine').textContent = t ? `해병대원 100명 중 ${was && was.beat !== t.beat ? `${was.beat}명 → ` : ''}${t.beat}명${t.capped ? ' 넘게' : ''} 추월` : '';
+  const text = !t || (was && was.capped) ? '' : t.capped ? `미 해병대 만점 ${PU.MARINE.cap}개 달성`
+    : `미 해병대 남성 100명 중 ${was && was.beat !== t.beat ? `${was.beat}명 → ` : ''}${t.beat}명 추월`;
+  $('rMarine').classList.toggle('hidden', !text);
+  $('rMarine').textContent = text;
 }
 /* 내 위치 — 화면 끝 */
 /* 최근 4주 차트: 막대 = 하루 합계, 점 = 그날 측정 최고. 같은 축(개수) 하나 */
@@ -1015,6 +1019,7 @@ $('chart').addEventListener('click', pickDay); $('chart').addEventListener('mous
 let tab = 'Work';
 function setTab(t) {
   tab = t; if (t === 'Board') drawBoard(); // 순위 탭이 보일 때만 새로 받는다(열 때마다)
+  if (t === 'Me' || t === 'Work') drawGame(); // 켜 둔 채 자정·월요일·1일을 넘겨도 열 때 지금 날짜로 다시 계산(마일리지·오늘 카드)
   for (const n of ['Work', 'Board', 'Unit', 'Me']) { $('p' + n).classList.toggle('hidden', n !== t); if (n === t) $('t' + n).setAttribute('aria-current', 'page'); else $('t' + n).removeAttribute('aria-current'); }
 }
 document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => { setTab(b.dataset.t); window.scrollTo(0, 0); });
@@ -1329,18 +1334,18 @@ function helpHtml(key) {
     const link = (url, text) => `<a href="${url}" target="_blank" rel="noopener">${text}</a>`;
     return { title: '내 위치', html: '<p class="hlead">한 세트 최고는 다른 집단과, 총 개수는 내 지난 기록과 비교해요.</p>' +
       '<h4><b>한 세트 최고</b>미 해병대 남성 기준</h4>' + note([
-        '「100명 중 n명 추월」은 미 해병대 남성 100명을 세우면 나보다 적게 하는 사람이 n명이라는 뜻이에요. 작은 글의 상위 %는 같은 값을 거꾸로 센 것이에요',
-        `${M.cap}개부터는 「넘게」를 붙여요(만점이라 그 위는 구분되지 않아요)`,
+        '「100명 중 n명 추월」은 미 해병대 남성 100명을 세우면 나보다 적게 하는 사람이 n명이라는 추정이에요. 작은 글의 추정 상위 %는 같은 값을 거꾸로 센 것이에요',
+        `${M.cap}개는 미 해병대 체력시험 턱걸이 만점이에요(21~35세 남성 기준, 17~20세·41~45세는 20개, 36~40세는 21개 — Looney 외, 2024). 만점에 기록이 몰려 있어서 ${M.cap}개부터는 추월 인원과 %를 내지 않고 「만점 달성」으로만 보여요`,
         `미 해병대 현역 병사 남성 ${M.n.toLocaleString('ko-KR')}명의 체력시험 턱걸이 기록이에요(Keefer·DeBeliso, 2020). 평균 ${M.mean}개, 표준편차 ${M.sd}개`,
-        `평균과 표준편차로 정규분포를 가정한 추정이에요. ${M.from}개부터 비교하고, 만점인 ${M.cap}개 위는 구분하지 않아요`,
+        `평균과 표준편차로 정규분포를 가정한 추정이에요. ${M.from}개부터 비교해요`,
         '상대는 평균 22세 안팎의 현역 병사라 일반인보다 훨씬 강해요',
-        '그 시험은 속도가 자유이고 우리는 박자에 맞춰요. 같은 개수라면 우리 쪽이 불리해요']) +
+        '그 시험은 속도가 자유이고 우리는 박자에 맞춰요. 같은 개수라면 우리 쪽이 불리할 수 있어요(직접 비교한 연구는 찾지 못했어요)']) +
       '<h4><b>마일리지</b>일·주·월 총 개수</h4>' + note([
         '믿을 만한 세계 통계가 없어서 내 지난 기록, 우리가 정한 목표와 비교해요',
         `단계 목표: 하루 ${steps('day')} / 한 주 ${steps('week')} / 한 달 ${steps('month')}`,
         '측정·훈련·도전 세트를 모두 더해요. 한 주는 월요일에 시작해요',
         '단계는 경험치·계급과 상관없어요. 무리해서 채우지 마세요']) +
-      link('https://pmc.ncbi.nlm.nih.gov/articles/PMC7745917', '논문 보기') + link('https://strengthlevel.com/strength-standards/pull-ups/kg', '일반 헬스 이용자와 비교해 보기') };
+      link('https://pmc.ncbi.nlm.nih.gov/articles/PMC7745917', '논문 보기') + link('https://doi.org/10.3389/fphys.2024.1406749', '만점 기준 논문 보기') + link('https://strengthlevel.com/strength-standards/pull-ups/kg', '일반 헬스 이용자와 비교해 보기') };
   }
   if (key === 'mileboard') {
     const note = list => `<ul class="hnote">${list.map(x => `<li>${x}</li>`).join('')}</ul>`;
@@ -1348,7 +1353,7 @@ function helpHtml(key) {
       '측정·훈련·도전 세트를 모두 더해요. 한 주는 월요일, 한 달은 1일에 시작해요(한국 시간)',
       '경험치·계급과 상관없어요. 메인 순위는 경험치 순위(위 표)예요',
       '총 개수에는 상한이 없어요. 순위 때문에 무리하지 마세요',
-      '하루 합계는 비교하지 않아요. 하루치는 세트 몇 개가 거의 그대로 드러나서 개인 기록을 지키려고 뺐어요',
+      '동료에게는 이번 주·이번 달 합계가 보여요. 월요일이나 1일처럼 기록이 적을 때는 그날 한 개수를 짐작할 수 있어요',
       '이번 기간에 기록한 사람과 나만 보여요. 개수가 같으면 같은 순위예요']) };
   }
   return null;

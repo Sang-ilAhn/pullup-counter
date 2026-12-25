@@ -400,6 +400,7 @@ function helpText(key) {
 /* 내 위치(나 탭) — 최댓값은 외부 집단 대비 상위 %, 마일리지(총 횟수)는 내 과거와 단계 목표 대비. 경험치·계급과는 무관한 표시 전용 */
 // Keefer·DeBeliso 2020, 미 해병대 현역 병사 남성 PFT 턱걸이. 평균·표준편차로 정규분포를 가정한 추정이다.
 // from 미만은 분포 꼬리라 근사를 믿기 어렵고, cap은 만점 개수라 그 위는 기록이 몰려 구분할 수 없다
+// cap 23 = 미 해병대 체력시험 턱걸이 만점, 21~35세 남성(Looney 외 2024, Frontiers in Physiology 10.3389/fphys.2024.1406749 표 1)
 const MARINE = Object.freeze({ n: 19678, mean: 18.0, sd: 5.0, from: 8, cap: 23 });
 // 오차함수 근사(Abramowitz–Stegun 7.1.26, 오차 1.5e-7 이하)
 function erf(x) {
@@ -413,22 +414,23 @@ function marineTop(n) {
   const z = (Math.min(n, MARINE.cap) - 0.5 - MARINE.mean) / MARINE.sd, top = Math.round(100 * (1 - (1 + erf(z / Math.SQRT2)) / 2));
   return { top, beat: 100 - top, capped: n >= MARINE.cap };
 }
-// 화면 문구: big(큰 글)·sub(아래)·next(다음 목표)·beat(가로 막대 %, 비교 전이면 null)·capped(만점 구간)
-// 큰 글은 「100명 중 n명 추월」(beat), 상위 %는 작은 글 — 사용자 2026-12-25 동의(같은 수라도 추월 인원이 더 와닿는다).
-// 만점 구간(cap 이상)은 그 위를 구분할 수 없으므로 「넘게」를 붙이고, 다음 목표 줄 자리에 그 설명을 둔다
-const beatText = t => `${t.beat}명${t.capped ? ' 넘게' : ''} 추월`;
+// 화면 문구: big(큰 글)·sub(아래)·next(다음 목표)·beat(추월 인원, 비교 전·만점이면 null)·fill(가로 막대 %, 비교 전이면 null)·capped(만점)
+// 큰 글은 「미 해병대 남성 100명 중 n명 추월」(beat), 추정 상위 %는 작은 글 — 사용자 2026-12-25 동의(같은 수라도 추월 인원이 더 와닿는다).
+// 만점(cap 이상)은 추월 숫자도 %도 내지 않는다: 만점에 기록이 몰려 그 위 순위는 자료가 말해 주지 않는다(검토 2026-12-25). 막대는 가득
 function marineLine(best) {
-  const none = sub => ({ big: '', sub, next: '', beat: null, capped: false });
+  const none = sub => ({ big: '', sub, next: '', beat: null, fill: null, capped: false });
   if (!Number.isFinite(best) || best < 1) return none('측정 모드로 첫 세트를 재면 비교가 시작돼요');
   const t = marineTop(best);
   if (!t) return none(`${MARINE.from}개부터 비교해요 · ${MARINE.from - best}개 남았어요`);
-  const big = `해병대원 100명 중 ${beatText(t)}`, sub = `미 해병대 남성 기준 상위 ${t.top}%${t.capped ? ' 안' : ''}`;
-  if (t.capped) return { big, sub, next: '만점 구간이라 그 위는 구분되지 않아요', beat: t.beat, capped: true };
-  return { big, sub, next: `1개 더 하면 ${beatText(marineTop(best + 1))}`, beat: t.beat, capped: false };
+  if (t.capped) return { big: `만점 ${MARINE.cap}개 달성`, sub: '미 해병대 체력시험 만점(21~35세 남성 기준) · 여기부터는 순위를 구분할 수 없어요', next: '', beat: null, fill: 100, capped: true };
+  const up = marineTop(best + 1);
+  return { big: `미 해병대 남성 100명 중 ${t.beat}명 추월`, sub: `추정 상위 ${t.top}%`,
+    next: up.capped ? '1개 더 하면 미 해병대 만점' : `1개 더 하면 ${up.beat}명 추월`, beat: t.beat, fill: t.beat, capped: false };
 }
 // 우리가 정한 목표이며 통계가 아니다
 const MILE_STEPS = Object.freeze({ day: [10, 20, 40, 60], week: [30, 60, 120, 200], month: [120, 240, 480, 800] });
-const MILE_PAST = 52, MILE_RANK_MIN = 4; // 순위는 기록이 있는 지난 기간 최근 52개와 겨루고, 4개가 쌓여야 매긴다
+const MILE_RANK_MIN = 4; // 순위는 기록이 있는 지난 기간 전부와 겨루고, 4개가 쌓여야 매긴다.
+// 최근 몇 개로 자르지 않는다 — 자르면 그보다 오래된 더 많은 기간을 빼고 「지금까지 가장 많은」이라고 말하게 된다(검토 2026-12-25)
 // unit: 'day' | 'week'(월요일 시작) | 'month'(달력 월), 모두 KST. 측정·훈련·도전의 1개 이상 세트를 모두 더한다. 미래 시각 세트는 뺀다
 function mileage(hist, now, unit) {
   const keyOf = unit === 'day' ? kday : unit === 'month' ? ts => kday(ts).slice(0, 7) : weekStart;
@@ -442,7 +444,7 @@ function mileage(hist, now, unit) {
   }
   const prevKey = keyOf(cut), prevSame = sets.filter(h => keyOf(h.at) === prevKey && h.at <= cut).reduce((a, h) => a + h.n, 0);
   const tests = sets.filter(h => keyOf(h.at) === key && isTest(h) && !h.challenge);
-  const total = by[key] || 0, past = Object.keys(by).filter(k => k !== key).sort().slice(-MILE_PAST).map(k => by[k]); // 오래된 것부터
+  const total = by[key] || 0, past = Object.keys(by).filter(k => k !== key).sort().map(k => by[k]); // 오래된 것부터, 전부
   const step = MILE_STEPS[unit].filter(s => total >= s).length, next = step < MILE_STEPS[unit].length ? MILE_STEPS[unit][step] : null;
   return { total, best: tests.length ? Math.max(...tests.map(h => h.n)) : null, prevSame, past,
     rank: past.length >= MILE_RANK_MIN ? 1 + past.filter(v => v > total).length : null, of: past.length + 1,

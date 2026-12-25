@@ -231,10 +231,34 @@ test('순위 탭 구조: 경험치 순위가 맨 위(그대로), 마일리지 �
   assert.match(cut('async function drawBoard()', '/* 마일리지 순위'), /^async function drawBoard\(\) \{\r?\n  drawMileBoard\(\);/); // 경험치 순위와 따로 받는다(기다리지 않음)
 });
 
-test('도움말 mileboard: 무엇을 세는지·경험치와 무관·상한 없음·하루 합계 제외 이유·메인 순위는 경험치', () => {
+test('도움말 mileboard: 무엇을 세는지·경험치와 무관·상한 없음·합계로 그날 개수를 짐작할 수 있음(정직하게)·메인 순위는 경험치', () => {
   const helpHtml = new Function('PU', 'plateSvg', cut('function helpHtml(key)', "document.addEventListener('click'") + '\nreturn helpHtml;')(PU, () => '');
   const { title, html: h } = helpHtml('mileboard');
   assert.equal(title, '마일리지 순위');
-  for (const t of ['측정·훈련·도전', '총 개수', '경험치·계급과 상관없', '상한이 없', '무리하지', '하루 합계', '개인 기록', '메인 순위는 경험치', '월요일', '1일']) assert.ok(h.includes(t), t);
+  for (const t of ['측정·훈련·도전', '총 개수', '경험치·계급과 상관없', '상한이 없', '무리하지', '메인 순위는 경험치', '월요일', '1일']) assert.ok(h.includes(t), t);
+  // 검토 2026-12-25: 「개인 기록을 지키려고 뺐어요」는 월요일·1일·한 세트뿐인 주에는 사실이 아니었다
+  assert.ok(h.includes('동료에게는 이번 주·이번 달 합계가 보여요. 월요일이나 1일처럼 기록이 적을 때는 그날 한 개수를 짐작할 수 있어요'));
+  assert.doesNotMatch(h, /지키려고|보호/);
   assert.equal(PU.helpText('mileboard'), ''); // helpText(지문에 듦)는 건드리지 않는다
+});
+
+// 검토 2026-12-25: 새 index.html이 옛 game.js·sync.js(마일리지 순위 함수 없음)와 섞여도 한 번 다시 불러오게
+test('판 섞임 가드: 마일리지 순위 함수(PU.mileBoardRows·mileBoardGap, PUSync.mileageBoard)가 없으면 한 번만 다시 불러온다', () => {
+  const guard = cut('// 그래도 판이 섞였으면', '</script>');
+  const run = (PUo, Syncv, stale) => {
+    const ss = { m: stale ? { 'pu.stale': '1' } : {}, getItem(k) { return this.m[k] || null; }, setItem(k, v) { this.m[k] = v; }, removeItem(k) { delete this.m[k]; } };
+    let reloads = 0;
+    const w = { PU: PUo, PUSync: Syncv };
+    new Function('window', 'PU', 'PUSync', 'sessionStorage', 'location', guard)(w, PUo, Syncv, ss, { reload: () => reloads++ });
+    return { reloads, stale: ss.m['pu.stale'] || null };
+  };
+  const full = { RULE_V2: {}, mileBoardRows() {}, mileBoardGap() {} }, sync = { pullProfile() {}, mileageBoard() {} };
+  assert.deepEqual(run(full, sync, false), { reloads: 0, stale: null });
+  assert.deepEqual(run(full, sync, true), { reloads: 0, stale: null }); // 맞으면 표시를 지운다
+  for (const [p, q, name] of [[{ RULE_V2: {}, mileBoardGap() {} }, sync, 'mileBoardRows'], [{ RULE_V2: {}, mileBoardRows() {} }, sync, 'mileBoardGap'], [full, { pullProfile() {} }, 'mileageBoard']]) {
+    assert.deepEqual(run(p, q, false), { reloads: 1, stale: '1' }, name);
+    assert.deepEqual(run(p, q, true), { reloads: 0, stale: '1' }, name + ' 두 번째는 다시 부르지 않음');
+  }
+  const real = require('../sync.js');
+  assert.equal(typeof PU.mileBoardRows, 'function'); assert.equal(typeof PU.mileBoardGap, 'function'); assert.equal(typeof real.mileageBoard, 'function'); // 실제 파일은 통과
 });

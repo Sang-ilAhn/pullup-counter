@@ -27,23 +27,33 @@ test('MARINE: 상수 그대로, marineTop 기대값(12→90, 13→86, 15→76, 1
   for (const x of [NaN, Infinity, -Infinity, undefined, null, '12']) assert.equal(PU.marineTop(x), null, String(x));
 });
 
-// 사용자 2026-12-25: 큰 글은 「100명 중 n명 추월」(beat), 상위 %는 작은 글로
-test('marineLine: 큰 글은 추월 인원, %는 작은 글 — 측정 전·8개 미만 문구는 그대로', () => {
-  const none = { big: '', sub: '측정 모드로 첫 세트를 재면 비교가 시작돼요', next: '', beat: null, capped: false };
+// 사용자 2026-12-25: 큰 글은 「미 해병대 남성 100명 중 n명 추월」(beat), 추정 상위 %는 작은 글로
+test('marineLine: 큰 글은 추월 인원, 작은 글은 추정 상위 % — 측정 전·8개 미만 문구는 그대로', () => {
+  const none = { big: '', sub: '측정 모드로 첫 세트를 재면 비교가 시작돼요', next: '', beat: null, fill: null, capped: false };
   assert.deepEqual(PU.marineLine(0), none);
   assert.deepEqual(PU.marineLine(NaN), none);
-  assert.deepEqual(PU.marineLine(1), { big: '', sub: '8개부터 비교해요 · 7개 남았어요', next: '', beat: null, capped: false });
+  assert.deepEqual(PU.marineLine(1), { ...none, sub: '8개부터 비교해요 · 7개 남았어요' });
   assert.equal(PU.marineLine(7).sub, '8개부터 비교해요 · 1개 남았어요');
-  assert.deepEqual(PU.marineLine(8), { big: '해병대원 100명 중 2명 추월', sub: '미 해병대 남성 기준 상위 98%', next: '1개 더 하면 3명 추월', beat: 2, capped: false });
-  assert.deepEqual(PU.marineLine(12), { big: '해병대원 100명 중 10명 추월', sub: '미 해병대 남성 기준 상위 90%', next: '1개 더 하면 14명 추월', beat: 10, capped: false });
-  assert.deepEqual(PU.marineLine(13), { big: '해병대원 100명 중 14명 추월', sub: '미 해병대 남성 기준 상위 86%', next: '1개 더 하면 18명 추월', beat: 14, capped: false });
-  assert.equal(PU.marineLine(22).next, '1개 더 하면 82명 넘게 추월'); // 다음 한 개가 만점 구간
+  assert.deepEqual(PU.marineLine(8), { big: '미 해병대 남성 100명 중 2명 추월', sub: '추정 상위 98%', next: '1개 더 하면 3명 추월', beat: 2, fill: 2, capped: false });
+  assert.deepEqual(PU.marineLine(12), { big: '미 해병대 남성 100명 중 10명 추월', sub: '추정 상위 90%', next: '1개 더 하면 14명 추월', beat: 10, fill: 10, capped: false });
+  assert.deepEqual(PU.marineLine(13), { big: '미 해병대 남성 100명 중 14명 추월', sub: '추정 상위 86%', next: '1개 더 하면 18명 추월', beat: 14, fill: 14, capped: false });
 });
 
-test('marineLine: 23개 이상은 「n명 넘게 추월」, 작은 글은 「상위 18% 안」, 만점 구간 설명은 그 아래 줄', () => {
-  const cap = { big: '해병대원 100명 중 82명 넘게 추월', sub: '미 해병대 남성 기준 상위 18% 안', next: '만점 구간이라 그 위는 구분되지 않아요', beat: 82, capped: true };
+// 검토 2026-12-25: 만점에 기록이 몰려 그 위 순위는 자료가 말해 주지 않는다 — 「82명 넘게 추월」·「상위 18% 안」은 근거를 넘었다
+test('marineLine: 23개(MARINE.cap) 이상은 추월 숫자·%를 내지 않고 「만점 23개 달성」, 막대는 가득', () => {
+  const cap = { big: '만점 23개 달성', sub: '미 해병대 체력시험 만점(21~35세 남성 기준) · 여기부터는 순위를 구분할 수 없어요', next: '', beat: null, fill: 100, capped: true };
   assert.deepEqual(PU.marineLine(23), cap);
   assert.deepEqual(PU.marineLine(30), cap);
+  for (const n of [23, 30, 100]) {
+    const m = PU.marineLine(n), text = m.big + m.sub + m.next;
+    assert.doesNotMatch(text, /%|추월|넘게|상위/, String(n));
+    assert.deepEqual(text.match(/\d+/g), ['23', '21', '35'], String(n)); // 만점 개수와 나이 구간 말고는 숫자가 없다
+  }
+});
+
+test('marineLine: 22개의 다음 목표는 「1개 더 하면 미 해병대 만점」(추월 숫자 아님)', () => {
+  assert.deepEqual(PU.marineLine(22), { big: '미 해병대 남성 100명 중 76명 추월', sub: '추정 상위 24%', next: '1개 더 하면 미 해병대 만점', beat: 76, fill: 76, capped: false });
+  assert.equal(PU.marineLine(21).next, '1개 더 하면 76명 추월');
 });
 
 /* 마일리지 */
@@ -101,11 +111,24 @@ test('mileage rank: 지난 기간 3개면 없고 4개부터, 동점은 더 큰 �
   assert.equal(PU.mileage(past.concat(S('2027-01-12', 30)), now, 'week').rank, 1);
 });
 
-test('mileage: 지난 기간은 기록이 있는 것만, 최근 52개까지', () => {
+test('mileage: 지난 기간은 기록이 있는 것만, 개수 제한 없이 전부(오래된 것부터)', () => {
   const hist = Array.from({ length: 60 }, (_, i) => S(PU.addDays('2026-11-01', i), i + 1)).concat([S('2027-01-12', 0)]);
   const m = PU.mileage(hist, at('2027-01-13'), 'day'); // 01-12는 0개 세트뿐이라 지난 기록이 아니다
-  assert.equal(m.past.length, 52);
-  assert.deepEqual([m.past[0], m.past[51], m.of], [9, 60, 53]);
+  assert.equal(m.past.length, 60);
+  assert.deepEqual([m.past[0], m.past[59], m.of], [1, 60, 61]);
+});
+
+// 검토 2026-12-25: 최근 52개로 자르면 53번째 전의 더 많은 날을 빼고 「지금까지 가장 많은 날」이라고 말했다
+test('mileage rank: 아주 오래전(53기간 넘게 전)의 더 많은 기록도 겨룬다 — 「지금까지 가장 많은」이 거짓이 되지 않게', () => {
+  const old = S('2026-01-05', 99); // 1년 전 하루 99개
+  const recent = Array.from({ length: 60 }, (_, i) => S(PU.addDays('2026-11-01', i), 10));
+  const now = at('2027-01-13'), hist = [old, ...recent, S('2027-01-13', 50, 'train', { hh: 9 })];
+  const m = PU.mileage(hist, now, 'day');
+  assert.deepEqual([m.rank, m.of], [2, 62]);
+  assert.equal(PU.mileLine(m, 'day').rank, '기록한 62일 중 2번째로 많아요');
+  assert.equal(PU.mileage([...hist, S('2027-01-13', 60, 'train', { hh: 10 })], now, 'day').rank, 1); // 110개면 그때 1위
+  const wk = PU.mileage([S('2025-06-02', 500), ...Array.from({ length: 55 }, (_, i) => S(PU.addDays('2025-12-01', i * 7), 20)), S('2027-01-12', 100)], now, 'week');
+  assert.equal(wk.rank, 2); // 주도 같다(1년 반 전 500개 주)
 });
 
 test('mileage: 미래 시각 세트는 빼고, hist 순서와 무관하다', () => {
@@ -192,15 +215,22 @@ test('화면: 최댓값 — 비교 전에는 큰 글·막대를 숨기고, 비�
   assert.equal(s.$('posSub').textContent, '8개부터 비교해요 · 3개 남았어요');
   s.drawPos(13);
   assert.ok(!s.$('posTop').cls.has('hidden')); assert.ok(!s.$('posBar').cls.has('hidden'));
-  assert.equal(s.$('posTop').innerHTML, '<small>해병대원 100명 중</small><span><b>14</b>명 추월</span>');
+  assert.equal(s.$('posTop').innerHTML, '<small>미 해병대 남성 100명 중</small><span><b>14</b>명 추월</span>');
   assert.equal(plain(s.$('posTop').innerHTML), PU.marineLine(13).big); // 읽어 주는 글 = game.js 문구
   assert.equal(s.$('posFill').style.width, '14%');
-  assert.equal(s.$('posSub').textContent, '미 해병대 남성 기준 상위 86%');
+  assert.equal(s.$('posSub').textContent, '추정 상위 86%');
   assert.equal(s.$('posNext').textContent, '1개 더 하면 18명 추월');
-  s.drawPos(25);
-  assert.equal(s.$('posTop').innerHTML, '<small>해병대원 100명 중</small><span><b>82</b>명 넘게 추월</span>');
-  assert.equal(plain(s.$('posTop').innerHTML), PU.marineLine(25).big);
-  assert.equal(s.$('posNext').textContent, '만점 구간이라 그 위는 구분되지 않아요');
+  s.drawPos(22);
+  assert.equal(s.$('posNext').textContent, '1개 더 하면 미 해병대 만점');
+  for (const n of [23, 25]) {
+    s.drawPos(n);
+    assert.equal(s.$('posTop').innerHTML, '<span>만점 <b>23</b>개 달성</span>');
+    assert.equal(plain(s.$('posTop').innerHTML), PU.marineLine(n).big);
+    assert.ok(!s.$('posTop').cls.has('hidden')); assert.ok(!s.$('posBar').cls.has('hidden'));
+    assert.equal(s.$('posFill').style.width, '100%'); // 막대는 가득
+    assert.equal(s.$('posSub').textContent, '미 해병대 체력시험 만점(21~35세 남성 기준) · 여기부터는 순위를 구분할 수 없어요');
+    assert.equal(s.$('posNext').textContent, '');
+  }
 });
 
 test('화면: 큰 글 모양 — 앞말은 작은 한 줄, 숫자만 크게(390px에서 한 줄에 들게 한글은 작게)', () => {
@@ -235,15 +265,16 @@ test('화면: 일·주·월 전환 — aria-pressed, 총 개수, 측정 최고, 
   assert.equal(empty.$('mileRank').textContent, '이번 주 첫 세트를 기다려요');
 });
 
-test('결과 화면 줄: 「해병대원 100명 중 a명 → b명 추월」(%는 넣지 않음), 측정으로 최고가 바뀌고 비교할 수 있을 때만', () => {
+test('결과 화면 줄: 「미 해병대 남성 100명 중 a명 → b명 추월」(%는 넣지 않음), 만점에 처음 닿으면 「미 해병대 만점 23개 달성」', () => {
   const s = screen([]), line = () => [s.$('rMarine').cls.has('hidden'), s.$('rMarine').textContent];
   const row = (n, targetHit = true) => ({ targetHit, h: { n } });
-  s.drawMarineResult(row(13), 12); assert.deepEqual(line(), [false, '해병대원 100명 중 10명 → 14명 추월']);
+  s.drawMarineResult(row(13), 12); assert.deepEqual(line(), [false, '미 해병대 남성 100명 중 10명 → 14명 추월']);
   assert.doesNotMatch(line()[1], /%/);
-  s.drawMarineResult(row(13), 5); assert.deepEqual(line(), [false, '해병대원 100명 중 14명 추월']);   // 이전 최고는 비교 전
-  s.drawMarineResult(row(13), 0); assert.deepEqual(line(), [false, '해병대원 100명 중 14명 추월']);
-  s.drawMarineResult(row(23), 22); assert.deepEqual(line(), [false, '해병대원 100명 중 76명 → 82명 넘게 추월']); // 만점 구간에 들어섬
-  s.drawMarineResult(row(25), 23); assert.deepEqual(line(), [false, '해병대원 100명 중 82명 넘게 추월']); // 만점 구간 안에서는 그대로
+  s.drawMarineResult(row(13), 5); assert.deepEqual(line(), [false, '미 해병대 남성 100명 중 14명 추월']);   // 이전 최고는 비교 전
+  s.drawMarineResult(row(13), 0); assert.deepEqual(line(), [false, '미 해병대 남성 100명 중 14명 추월']);
+  s.drawMarineResult(row(23), 22); assert.deepEqual(line(), [false, '미 해병대 만점 23개 달성']); // 만점에 들어섬(추월 숫자 없음)
+  s.drawMarineResult(row(26), 5); assert.deepEqual(line(), [false, '미 해병대 만점 23개 달성']);
+  s.drawMarineResult(row(25), 23); assert.deepEqual(line(), [true, '']); // 이미 만점 — 「내 위치」가 그대로라 숨긴다
   s.drawMarineResult(row(7), 6); assert.deepEqual(line(), [true, '']);                               // 8개 미만
   s.drawMarineResult(row(13, false), 12); assert.deepEqual(line(), [true, '']);                      // 훈련·도전·최고 아님
   s.drawMarineResult(row(9), 15); assert.deepEqual(line(), [true, '']);                              // 다른 신분 최고만 오름(전체 최고는 그대로)
@@ -253,15 +284,26 @@ test('결과 화면 줄: 「해병대원 100명 중 a명 → b명 추월」(%는
   assert.match(cut('function showResult()', '// 오늘 보급 열기'), /drawMarineResult\(r, last\.topBefore\)/);
 });
 
-test('도움말 pos: 추월 인원·상위 % 읽는 법, 집단·추정·불리함·마일리지 기준, 숫자는 상수에서, 링크 둘', () => {
+test('도움말 pos: 추월 인원·추정 상위 % 읽는 법, 만점 근거, 집단·추정·불리할 수 있음·마일리지 기준, 숫자는 상수에서, 링크 셋', () => {
   const helpHtml = new Function('PU', 'plateSvg', cut('function helpHtml(key)', "document.addEventListener('click'") + '\nreturn helpHtml;')(PU, () => '');
   const { title, html: h } = helpHtml('pos');
   assert.equal(title, '내 위치');
-  for (const t of ['100명을 세우면', '추월', '상위 %', `${PU.MARINE.cap}개부터는 「넘게」`, '19,678명', '평균 18개', '표준편차 5개', '2020', '정규분포', '추정', '22세', '훨씬 강해요', '속도가 자유', '박자', '불리해요', '세계 통계가 없',
+  for (const t of ['100명을 세우면', '추월', '추정 상위 %', `${PU.MARINE.cap}개는 미 해병대 체력시험 턱걸이 만점`, '21~35세', '17~20세·41~45세는 20개', '36~40세는 21개', 'Looney 외, 2024', '「만점 달성」', '19,678명', '평균 18개', '표준편차 5개', '2020', '정규분포', '추정', '22세', '훨씬 강해요', '속도가 자유', '박자', '불리할 수 있어요(직접 비교한 연구는 찾지 못했어요)', '세계 통계가 없',
     '10·20·40·60개', '30·60·120·200개', '120·240·480·800개', '경험치·계급과 상관없', '무리해서 채우지']) assert.ok(h.includes(t), t);
   assert.deepEqual([...h.matchAll(/<a href="([^"]+)" target="_blank" rel="noopener">([^<]+)<\/a>/g)].map(m => [m[1], m[2]]), [
     ['https://pmc.ncbi.nlm.nih.gov/articles/PMC7745917', '논문 보기'],
+    ['https://doi.org/10.3389/fphys.2024.1406749', '만점 기준 논문 보기'],
     ['https://strengthlevel.com/strength-standards/pull-ups/kg', '일반 헬스 이용자와 비교해 보기']]);
 });
 
-test('판 표시: 2026-12-25 두 번째 판(마일리지 순위)', () => { assert.match(html, /const PU_BUILD = '20261225b';/); });
+test('판 표시: 2026-12-25 세 번째 판(검토 반영)', () => { assert.match(html, /const PU_BUILD = '20261225c';/); });
+
+// 검토 2026-12-25: 켜 둔 채 자정·월요일·1일을 넘기면 「나」 탭 마일리지와 오늘 카드가 어제 기준으로 남아 있었다
+test('탭 전환: 나·운동 탭을 열면 drawGame으로 지금 날짜 기준 다시 그리기, 순위 탭은 drawBoard(그대로)', () => {
+  const calls = [], els = {};
+  const $ = id => els[id] || (els[id] = { classList: { toggle() {} }, setAttribute() {}, removeAttribute() {} });
+  const setTab = new Function('$', 'drawBoard', 'drawGame', `let tab = 'Work';\n${cut('function setTab(t)', "document.querySelectorAll('#tabs button')")}\nreturn setTab;`)(
+    $, () => calls.push('board'), () => calls.push('game'));
+  for (const t of ['Me', 'Work', 'Board', 'Unit']) { calls.length = 0; setTab(t); assert.deepEqual(calls, { Me: ['game'], Work: ['game'], Board: ['board'], Unit: [] }[t], t); }
+  assert.match(cut('function drawGame()', 'function drawToday'), /const now = Date\.now\(\)[^]*drawMile\(now\)[^]*drawToday\(now, sc\)/); // drawGame은 부를 때마다 지금 시각을 읽는다
+});
