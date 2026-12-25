@@ -413,14 +413,18 @@ function marineTop(n) {
   const z = (Math.min(n, MARINE.cap) - 0.5 - MARINE.mean) / MARINE.sd, top = Math.round(100 * (1 - (1 + erf(z / Math.SQRT2)) / 2));
   return { top, beat: 100 - top, capped: n >= MARINE.cap };
 }
-// 화면 문구: big(큰 글)·sub(아래)·next(다음 목표)·beat(가로 막대 %, 비교 전이면 null)
+// 화면 문구: big(큰 글)·sub(아래)·next(다음 목표)·beat(가로 막대 %, 비교 전이면 null)·capped(만점 구간)
+// 큰 글은 「100명 중 n명 추월」(beat), 상위 %는 작은 글 — 사용자 2026-12-25 동의(같은 수라도 추월 인원이 더 와닿는다).
+// 만점 구간(cap 이상)은 그 위를 구분할 수 없으므로 「넘게」를 붙이고, 다음 목표 줄 자리에 그 설명을 둔다
+const beatText = t => `${t.beat}명${t.capped ? ' 넘게' : ''} 추월`;
 function marineLine(best) {
-  const none = sub => ({ big: '', sub, next: '', beat: null });
+  const none = sub => ({ big: '', sub, next: '', beat: null, capped: false });
   if (!Number.isFinite(best) || best < 1) return none('측정 모드로 첫 세트를 재면 비교가 시작돼요');
   const t = marineTop(best);
   if (!t) return none(`${MARINE.from}개부터 비교해요 · ${MARINE.from - best}개 남았어요`);
-  if (t.capped) return { big: `상위 ${t.top}% 안`, sub: '만점 구간이라 그 위는 구분되지 않아요', next: '', beat: t.beat };
-  return { big: `상위 ${t.top}%`, sub: `미 해병대 남성 100명 중 ${t.beat}명을 앞서요`, next: `1개 더 하면 상위 ${marineTop(best + 1).top}%`, beat: t.beat };
+  const big = `해병대원 100명 중 ${beatText(t)}`, sub = `미 해병대 남성 기준 상위 ${t.top}%${t.capped ? ' 안' : ''}`;
+  if (t.capped) return { big, sub, next: '만점 구간이라 그 위는 구분되지 않아요', beat: t.beat, capped: true };
+  return { big, sub, next: `1개 더 하면 ${beatText(marineTop(best + 1))}`, beat: t.beat, capped: false };
 }
 // 우리가 정한 목표이며 통계가 아니다
 const MILE_STEPS = Object.freeze({ day: [10, 20, 40, 60], week: [30, 60, 120, 200], month: [120, 240, 480, 800] });
@@ -454,6 +458,22 @@ function mileLine(m, unit) {
   const d = m.total - m.prevSame;
   const prev = m.prevSame > 0 ? `${prevName} 이맘때${d ? `보다 ${d > 0 ? '+' : '−'}${Math.abs(d)}개` : '와 같아요'}` : '';
   return { rank, prev, next };
+}
+
+/* 마일리지 순위(순위 탭) — 서버 mileage_board 행(이번 주·이번 달 총 개수). 메인 순위는 경험치(boardRows·boardGap)이고 이것은 그 아래 덧붙인 표 */
+// 줄 고르기·순번은 경험치 순위와 같은 규칙을 그대로 쓴다(boardRows 재사용 — boardRows는 지문에 드는 함수라 고치지 않는다).
+// rows: 서버가 total desc·별명·uid로 정렬한 것. 돌려줌: boardRows 결과에 total(숫자) — 동점은 같은 번호, 10명 넘으면 위 3명 + 나 앞뒤 2명
+function mileBoardRows(rows) {
+  return boardRows(rows.map(r => ({ ...r, xp: Number(r.total) }))).map(r => (r.gap ? r : { ...r, total: r.xp }));
+}
+// 목록 아래 한 줄. unit: 'week' | 'month'. 0개면 순위를 말하지 않고, 혼자면 비교할 사람이 없어 말하지 않는다
+function mileBoardGap(rows, unit) {
+  const i = rows.findIndex(r => r.is_me); if (i < 0) return '';
+  const xs = rows.map(r => Number(r.total)), mine = xs[i], higher = xs.filter(x => x > mine), others = xs.filter((x, j) => j !== i);
+  if (!(mine > 0)) return `${unit === 'month' ? '이번 달' : '이번 주'} 첫 세트를 기다려요`;
+  if (higher.length) return `한 칸 위까지 ${Math.min(...higher) - mine}개`; // 같은 개수는 건너뛰고 더 많은 사람과 비교
+  if (others.some(x => x === mine)) return '공동 1위예요';
+  return others.length ? `1위예요 · 2위와 ${mine - Math.max(...others)}개 차이` : '';
 }
 
 /* 기록 id·옮기기 */
@@ -593,8 +613,8 @@ const api = { PREP, eventAt, koNum, dayKey, TIERS, tierOf, statsOf, BADGES, newB
   nearMiss, boardGap, uuid, ensureIds, mergeHist,
   FULL_DAYS_PER_HOBONG, todaySets, weekDaysUsed, trainSuggest, todayPlan, supplyLine, nextGoal, recentAchievement, boardRows, chartDays, helpText,
   validSet, mine, weekClosed, uploadable, planPush, setServerXp, invalidSets, markOwned, forget, dropOthers, staleLink, syncErrorKind, cut12, loginStep };
-// 「내 위치」는 화면 전용이라 서버 재계산(rescore)이 쓰지 않는다. 지문(compute.js fingerprint = Object.keys(PU))에 들지 않게
+// 「내 위치」·마일리지 순위는 화면 전용이라 서버 재계산(rescore)이 쓰지 않는다. 지문(compute.js fingerprint = Object.keys(PU))에 들지 않게
 // 열거되지 않는 속성으로 내보낸다 — 지문에 들면 서버를 다시 배포하기 전까지 서버 응답의 game 값과 어긋난다. 서버가 쓰게 되면 위 api로 옮길 것
-Object.entries({ MARINE, marineTop, marineLine, MILE_STEPS, mileage, mileLine }).forEach(([k, value]) => Object.defineProperty(api, k, { value }));
+Object.entries({ MARINE, marineTop, marineLine, MILE_STEPS, mileage, mileLine, mileBoardRows, mileBoardGap }).forEach(([k, value]) => Object.defineProperty(api, k, { value }));
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.PU = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -202,3 +202,14 @@ test('leaderboard: rpc를 POST로 부르고 새 반환형을 그대로 돌려준
   assert.deepEqual(f.calls[0].args, { week_start: '2026-12-21' });
   assert.ok(!(f.calls[0].opts && f.calls[0].opts.get));
 });
+
+test('mileageBoard: rpc mileage_board를 POST로 {unit}만 보내 부르고 행을 그대로 돌려준다, 오류(함수 없음 PGRST202 포함)는 던진다', async () => {
+  const row = { uid: 'x', nickname: 'a', rank_label: '상병', hobong: 3, total: 43, is_me: true };
+  const f = use(() => ({ data: [row], error: null }));
+  assert.deepEqual(await PUSync.mileageBoard('week'), [row]);
+  assert.equal(f.calls[0].rpc, 'mileage_board');
+  assert.deepEqual(f.calls[0].args, { unit: 'week' });
+  assert.ok(!(f.calls[0].opts && f.calls[0].opts.get));
+  use(() => ({ data: null, error: { code: 'PGRST202', message: 'Could not find the function' } }));
+  await assert.rejects(PUSync.mileageBoard('month'), e => e.code === 'PGRST202');
+});

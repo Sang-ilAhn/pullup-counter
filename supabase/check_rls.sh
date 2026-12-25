@@ -8,3 +8,4 @@ echo "2) sets 쓰기(거부되어야 함):"; curl -s -o /dev/null -w "%{http_cod
   -d '{"id":"00000000-0000-4000-8000-000000000000","user_id":"00000000-0000-4000-8000-000000000000","at":"2026-12-21T00:00:00Z","mode":"test","n":1,"xp":1}'
 echo "3) profiles 읽기(permission denied여야 함):"; curl -s "${H[@]}" "$B/rest/v1/profiles?select=nickname"; echo
 echo "4) leaderboard 비로그인 호출(거부되어야 함):"; curl -s -o /dev/null -w "%{http_code}\n" "${H[@]}" -X POST "$B/rest/v1/rpc/leaderboard" -d '{"week_start":"2026-12-21"}'
+echo "5) mileage_board 비로그인 호출(거부되어야 함):"; curl -s -o /dev/null -w "%{http_code}\n" "${H[@]}" -X POST "$B/rest/v1/rpc/mileage_board" -d '{"unit":"week"}'

@@ -119,6 +119,9 @@ async function pushLeave(day) {
   throw r.error;
 }
 async function leaderboard(week) { return check(await client().rpc('leaderboard', { week_start: week })); }
+// 마일리지 순위(migrations/2026-12-25-mileage-board.sql): unit 'week' | 'month', 지금 기간만. 행 {uid, nickname, rank_label, hobong, total, is_me}.
+// 서버에 함수가 아직 없으면 PGRST202로 던진다 — 화면이 그 구역만 숨긴다(경험치 순위와 따로)
+async function mileageBoard(unit) { return check(await client().rpc('mileage_board', { unit })); }
 
 // 보급: 이미 뽑힌 평일 값 {날짜: 숫자}(뽑지는 않는다. 주말은 game.js가 10으로 안다)
 async function supplyDays(fromDay) {
@@ -155,7 +158,7 @@ async function appConfig() {
 function _testSetClient(c, u) { sb = c; user = u; }
 
 root.PUSync = { init, signIn, signOut, ensureProfile, pullProfile, createProfile, saveProfile, toRow, fromRow, pullSets, pushSets,
-  pullLeaves, pushLeave, leaderboard, supplyDays, drawSupply, pullHolidays, pullSick, startSick, endSick, appConfig, _testSetClient,
+  pullLeaves, pushLeave, leaderboard, mileageBoard, supplyDays, drawSupply, pullHolidays, pullSick, startSick, endSick, appConfig, _testSetClient,
   get user() { return user; } };
 if (typeof module !== 'undefined' && module.exports) module.exports = root.PUSync;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
