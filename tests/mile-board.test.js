@@ -252,13 +252,14 @@ test('판 섞임 가드: 마일리지 순위 함수(PU.mileBoardRows·mileBoardG
     new Function('window', 'PU', 'PUSync', 'sessionStorage', 'location', guard)(w, PUo, Syncv, ss, { reload: () => reloads++ });
     return { reloads, stale: ss.m['pu.stale'] || null };
   };
-  const full = { RULE_V2: {}, mileBoardRows() {}, mileBoardGap() {} }, sync = { pullProfile() {}, mileageBoard() {} };
+  const full = { RULE_V2: {}, mileBoardRows() {}, mileBoardGap() {}, norwayLine() {}, marineGoal() {} }, sync = { pullProfile() {}, mileageBoard() {} };
   assert.deepEqual(run(full, sync, false), { reloads: 0, stale: null });
   assert.deepEqual(run(full, sync, true), { reloads: 0, stale: null }); // 맞으면 표시를 지운다
-  for (const [p, q, name] of [[{ RULE_V2: {}, mileBoardGap() {} }, sync, 'mileBoardRows'], [{ RULE_V2: {}, mileBoardRows() {} }, sync, 'mileBoardGap'], [full, { pullProfile() {} }, 'mileageBoard']]) {
+  for (const [p, q, name] of [...['mileBoardRows', 'mileBoardGap', 'norwayLine', 'marineGoal'].map(k => [{ ...full, [k]: undefined }, sync, k]), [full, { pullProfile() {} }, 'mileageBoard']]) {
     assert.deepEqual(run(p, q, false), { reloads: 1, stale: '1' }, name);
     assert.deepEqual(run(p, q, true), { reloads: 0, stale: '1' }, name + ' 두 번째는 다시 부르지 않음');
   }
+  for (const k of ['norwayLine', 'marineGoal']) assert.equal(typeof PU[k], 'function', k);
   const real = require('../sync.js');
   assert.equal(typeof PU.mileBoardRows, 'function'); assert.equal(typeof PU.mileBoardGap, 'function'); assert.equal(typeof real.mileageBoard, 'function'); // 실제 파일은 통과
 });

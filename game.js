@@ -397,7 +397,28 @@ function helpText(key) {
   return t[key] || '';
 }
 
-/* 내 위치(나 탭) — 최댓값은 외부 집단 대비 상위 %, 마일리지(총 횟수)는 내 과거와 단계 목표 대비. 경험치·계급과는 무관한 표시 전용 */
+/* 내 위치(나 탭) — 최댓값은 외부 집단 대비 추월 인원(첫 비교 노르웨이 청년, 그 아래 상위 목표 미 해병대), 마일리지(총 횟수)는 내 과거와 단계 목표 대비. 경험치·계급과는 무관한 표시 전용 */
+// 첫 비교는 노르웨이 청년, 미 해병대는 그 아래 상위 목표로 내린다(2026-12-25). 노르웨이는 1개부터 셀 수 있는 실측 분포다(해병대는 8개부터·정규분포 추정).
+// Aandstad 2021, Eur J Appl Physiol, PMC8505311, CC BY 4.0. 노르웨이 징병검사 17~21세 남성 18,847명(2017~2019), 반동 없이 팔을 다 편 턱걸이.
+// 그림 2h 누적 분포를 화소로 읽었다(오차 1%포인트 안팎, 수치표 Online Resource 6은 받지 못함). 정규분포 가정 없는 실측이다.
+// beat[n] = 「n개를 하면 앞서는 인원(100명 중)」 = n−1개 이하의 누적 %. n=1..20만 쓰고 beat[0]은 자리 맞춤.
+// 20개 이상은 원 그림이 한 칸으로 묶어 구분하지 않는다(cap). 19→20은 반올림하면 같은 값(99)이라 1개 더 해도 그대로다
+const NORWAY = Object.freeze({ n: 18847, beat: Object.freeze([0, 12, 18, 24, 30, 36, 43, 50, 57, 63, 69, 80, 85, 89, 92, 94, 96, 97, 98, 99, 99]), cap: 20 });
+// 비교할 수 없으면(측정 전·0개·비유한) null. 개수는 정수라 소수는 내림, cap 넘으면 cap
+function norwayTop(n) {
+  if (!Number.isFinite(n) || n < 1) return null;
+  const beat = NORWAY.beat[Math.floor(Math.min(n, NORWAY.cap))];
+  return { top: 100 - beat, beat };
+}
+// 화면 문구: big(큰 글)·sub(아래)·next(다음 목표, 1개 더 해도 그대로면 빈 글 — 거짓 약속을 하지 않는다)·beat(추월 인원, 비교 전 null)·fill(가로 막대 %, 비교 전 null)
+function norwayLine(best) {
+  const t = norwayTop(best);
+  if (!t) return { big: '', sub: '측정 모드로 첫 세트를 재면 비교가 시작돼요', next: '', beat: null, fill: null };
+  const up = norwayTop(best + 1);
+  return { big: `노르웨이 청년 남성 100명 중 ${t.beat}명 추월`, sub: `징병검사를 받은 17~21세 기준 · 상위 ${t.top}%`,
+    next: up.beat > t.beat ? `1개 더 하면 ${up.beat}명 추월` : '', beat: t.beat, fill: t.beat };
+}
+// 상위 목표(사용자 2026-12-25): 미 해병대는 첫 비교에서 내려와 카드 아래 한 줄이 된다. 아래는 그 바탕 자료.
 // Keefer·DeBeliso 2020, 미 해병대 현역 병사 남성 PFT 턱걸이. 평균·표준편차로 정규분포를 가정한 추정이다.
 // from 미만은 분포 꼬리라 근사를 믿기 어렵고, cap은 만점 개수라 그 위는 기록이 몰려 구분할 수 없다
 // cap 23 = 미 해병대 체력시험 턱걸이 만점, 21~35세 남성(Looney 외 2024, Frontiers in Physiology 10.3389/fphys.2024.1406749 표 1)
@@ -414,9 +435,18 @@ function marineTop(n) {
   const z = (Math.min(n, MARINE.cap) - 0.5 - MARINE.mean) / MARINE.sd, top = Math.round(100 * (1 - (1 + erf(z / Math.SQRT2)) / 2));
   return { top, beat: 100 - top, capped: n >= MARINE.cap };
 }
-// 화면 문구: big(큰 글)·sub(아래)·next(다음 목표)·beat(추월 인원, 비교 전·만점이면 null)·fill(가로 막대 %, 비교 전이면 null)·capped(만점)
-// 큰 글은 「미 해병대 남성 100명 중 n명 추월」(beat), 추정 상위 %는 작은 글 — 사용자 2026-12-25 동의(같은 수라도 추월 인원이 더 와닿는다).
-// 만점(cap 이상)은 추월 숫자도 %도 내지 않는다: 만점에 기록이 몰려 그 위 순위는 자료가 말해 주지 않는다(검토 2026-12-25). 막대는 가득
+// 「내 위치」 카드 아래 한 줄(측정 전이면 빈 글). 추월 인원 = 100 − 추정 상위 %(%는 내지 않는다 — 사용자 2026-12-25, 같은 수라도 추월 인원이 더 와닿는다).
+// 만점(cap 이상)은 추월 숫자도 %도 내지 않는다: 만점에 기록이 몰려 그 위 순위는 자료가 말해 주지 않는다(검토 2026-12-25)
+function marineGoal(best) {
+  if (!Number.isFinite(best) || best < 1) return '';
+  const t = marineTop(best), lead = '상위 목표 · ';
+  if (!t) return `${lead}미 해병대 비교는 ${MARINE.from}개부터예요(${MARINE.from - best}개 남음)`;
+  if (t.capped) return `${lead}미 해병대 체력시험 만점 ${MARINE.cap}개 달성`;
+  const up = marineTop(best + 1);
+  return `${lead}미 해병대 남성 100명 중 ${t.beat}명 추월, 1개 더 하면 ${up.capped ? '만점' : `${up.beat}명`}`;
+}
+// 이 판(20261225d)의 화면은 쓰지 않는다. 바로 앞 판(20261225c)의 index.html이 캐시에 남아 이 파일과 섞이면 시동이 깨지고 저장이 두 번 될 수 있어
+// 그대로 한 판만 더 내보낸다(검토 2026-12-25). 다음 판에서 지운다
 function marineLine(best) {
   const none = sub => ({ big: '', sub, next: '', beat: null, fill: null, capped: false });
   if (!Number.isFinite(best) || best < 1) return none('측정 모드로 첫 세트를 재면 비교가 시작돼요');
@@ -617,6 +647,6 @@ const api = { PREP, eventAt, koNum, dayKey, TIERS, tierOf, statsOf, BADGES, newB
   validSet, mine, weekClosed, uploadable, planPush, setServerXp, invalidSets, markOwned, forget, dropOthers, staleLink, syncErrorKind, cut12, loginStep };
 // 「내 위치」·마일리지 순위는 화면 전용이라 서버 재계산(rescore)이 쓰지 않는다. 지문(compute.js fingerprint = Object.keys(PU))에 들지 않게
 // 열거되지 않는 속성으로 내보낸다 — 지문에 들면 서버를 다시 배포하기 전까지 서버 응답의 game 값과 어긋난다. 서버가 쓰게 되면 위 api로 옮길 것
-Object.entries({ MARINE, marineTop, marineLine, MILE_STEPS, mileage, mileLine, mileBoardRows, mileBoardGap }).forEach(([k, value]) => Object.defineProperty(api, k, { value }));
+Object.entries({ NORWAY, norwayTop, norwayLine, MARINE, marineTop, marineGoal, marineLine, MILE_STEPS, mileage, mileLine, mileBoardRows, mileBoardGap }).forEach(([k, value]) => Object.defineProperty(api, k, { value }));
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.PU = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -1,4 +1,4 @@
-// 나 탭 「내 위치」: 최댓값은 외부 집단(미 해병대) 대비, 마일리지는 내 과거·단계 목표 대비 — game.js 순수 함수와 index.html 화면
+// 나 탭 「내 위치」: 최댓값은 외부 집단(노르웨이 징병검사 청년, 그 아래 상위 목표로 미 해병대) 대비, 마일리지는 내 과거·단계 목표 대비 — game.js 순수 함수와 index.html 화면
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -14,7 +14,7 @@ const S = (day, n, mode = 'train', o = {}) => {
 };
 const at = (day, hh = 15, mm = 0) => PU.kts(day, hh, mm);
 
-/* 최댓값: 미 해병대 */
+/* 상위 목표의 바탕: 미 해병대 추정(marineTop) */
 test('MARINE: 상수 그대로, marineTop 기대값(12→90, 13→86, 15→76, 18→54)과 경계 7·8·22·23·30', () => {
   assert.deepEqual(PU.MARINE, { n: 19678, mean: 18, sd: 5, from: 8, cap: 23 });
   assert.ok(Object.isFrozen(PU.MARINE));
@@ -27,33 +27,69 @@ test('MARINE: 상수 그대로, marineTop 기대값(12→90, 13→86, 15→76, 1
   for (const x of [NaN, Infinity, -Infinity, undefined, null, '12']) assert.equal(PU.marineTop(x), null, String(x));
 });
 
-// 사용자 2026-12-25: 큰 글은 「미 해병대 남성 100명 중 n명 추월」(beat), 추정 상위 %는 작은 글로
-test('marineLine: 큰 글은 추월 인원, 작은 글은 추정 상위 % — 측정 전·8개 미만 문구는 그대로', () => {
-  const none = { big: '', sub: '측정 모드로 첫 세트를 재면 비교가 시작돼요', next: '', beat: null, fill: null, capped: false };
-  assert.deepEqual(PU.marineLine(0), none);
-  assert.deepEqual(PU.marineLine(NaN), none);
-  assert.deepEqual(PU.marineLine(1), { ...none, sub: '8개부터 비교해요 · 7개 남았어요' });
-  assert.equal(PU.marineLine(7).sub, '8개부터 비교해요 · 1개 남았어요');
-  assert.deepEqual(PU.marineLine(8), { big: '미 해병대 남성 100명 중 2명 추월', sub: '추정 상위 98%', next: '1개 더 하면 3명 추월', beat: 2, fill: 2, capped: false });
-  assert.deepEqual(PU.marineLine(12), { big: '미 해병대 남성 100명 중 10명 추월', sub: '추정 상위 90%', next: '1개 더 하면 14명 추월', beat: 10, fill: 10, capped: false });
-  assert.deepEqual(PU.marineLine(13), { big: '미 해병대 남성 100명 중 14명 추월', sub: '추정 상위 86%', next: '1개 더 하면 18명 추월', beat: 14, fill: 14, capped: false });
+/* 최댓값: 노르웨이 징병검사 청년(첫 비교) — Aandstad 2021 그림 2h를 화소로 읽은 값 */
+test('NORWAY: 상수 그대로(얼림), beat[0]은 쓰지 않는 0, 1~20개 21칸, cap 20', () => {
+  assert.deepEqual(PU.NORWAY, { n: 18847, beat: [0, 12, 18, 24, 30, 36, 43, 50, 57, 63, 69, 80, 85, 89, 92, 94, 96, 97, 98, 99, 99], cap: 20 });
+  assert.ok(Object.isFrozen(PU.NORWAY)); assert.ok(Object.isFrozen(PU.NORWAY.beat));
+  assert.equal(PU.NORWAY.beat.length, PU.NORWAY.cap + 1);
+});
+
+test('norwayTop: 경계 1·5·8·11·12·13·16·17·18·19·20·25개, 20개 넘으면 20개로, top + beat = 100', () => {
+  const want = { 1: 12, 5: 36, 8: 57, 11: 80, 12: 85, 13: 89, 16: 96, 17: 97, 18: 98, 19: 99, 20: 99, 25: 99 };
+  for (const [n, beat] of Object.entries(want)) assert.deepEqual(PU.norwayTop(Number(n)), { top: 100 - beat, beat }, n);
+  assert.deepEqual(PU.norwayTop(1000), PU.norwayTop(20));
+  for (const x of [0, -1, 0.5, NaN, Infinity, -Infinity, undefined, null, '12']) assert.equal(PU.norwayTop(x), null, String(x));
+});
+
+test('norwayTop: 1~30개에서 추월 인원은 줄지 않는다(단조 증가), 100을 넘지 않는다', () => {
+  let prev = 0;
+  for (let n = 1; n <= 30; n++) { const { beat } = PU.norwayTop(n); assert.ok(beat >= prev && beat <= 100, String(n)); prev = beat; }
+});
+
+test('norwayLine: 측정 전(0·NaN·음수)은 시작 안내만, 큰 글·막대 없음', () => {
+  const none = { big: '', sub: '측정 모드로 첫 세트를 재면 비교가 시작돼요', next: '', beat: null, fill: null };
+  for (const x of [0, -3, NaN, undefined, -Infinity]) assert.deepEqual(PU.norwayLine(x), none, String(x));
+});
+
+test('norwayLine: 큰 글은 「노르웨이 청년 남성 100명 중 n명 추월」, 작은 글은 징병검사 17~21세 기준 상위 %, 막대 = 추월 인원', () => {
+  assert.deepEqual(PU.norwayLine(1), { big: '노르웨이 청년 남성 100명 중 12명 추월', sub: '징병검사를 받은 17~21세 기준 · 상위 88%', next: '1개 더 하면 18명 추월', beat: 12, fill: 12 });
+  assert.deepEqual(PU.norwayLine(12), { big: '노르웨이 청년 남성 100명 중 85명 추월', sub: '징병검사를 받은 17~21세 기준 · 상위 15%', next: '1개 더 하면 89명 추월', beat: 85, fill: 85 });
+  assert.equal(PU.norwayLine(5).next, '1개 더 하면 43명 추월');
+  assert.equal(PU.norwayLine(16).next, '1개 더 하면 97명 추월');
+  assert.equal(PU.norwayLine(17).next, '1개 더 하면 98명 추월');
+  assert.equal(PU.norwayLine(18).next, '1개 더 하면 99명 추월');
+});
+
+// 반올림해 같은 19→20과 그림이 한 칸으로 묶은 20개 이상은 1개 더 해도 추월 인원이 그대로라 다음 목표를 비운다(「1개 더 하면 99명」은 거짓 약속)
+test('norwayLine: 1개 더 해도 추월 인원이 그대로면(19·20·25개) 다음 목표는 빈 글', () => {
+  for (const n of [19, 20, 25]) assert.equal(PU.norwayLine(n).next, '', String(n));
+  assert.deepEqual(PU.norwayLine(25), { big: '노르웨이 청년 남성 100명 중 99명 추월', sub: '징병검사를 받은 17~21세 기준 · 상위 1%', next: '', beat: 99, fill: 99 });
+});
+
+/* 상위 목표: 미 해병대 — 「내 위치」 카드 아래 한 줄 */
+test('marineGoal: 측정 전은 빈 글, 8개 미만은 남은 개수', () => {
+  for (const x of [0, -1, NaN, undefined, -Infinity]) assert.equal(PU.marineGoal(x), '', String(x));
+  assert.equal(PU.marineGoal(1), '상위 목표 · 미 해병대 비교는 8개부터예요(7개 남음)');
+  assert.equal(PU.marineGoal(5), '상위 목표 · 미 해병대 비교는 8개부터예요(3개 남음)');
+  assert.equal(PU.marineGoal(7), '상위 목표 · 미 해병대 비교는 8개부터예요(1개 남음)');
+});
+
+test('marineGoal: 8~21개는 추월 인원과 1개 더 했을 때, 22개는 「1개 더 하면 만점」 — 숫자는 marineTop에서', () => {
+  assert.equal(PU.marineGoal(8), '상위 목표 · 미 해병대 남성 100명 중 2명 추월, 1개 더 하면 3명');
+  assert.equal(PU.marineGoal(12), '상위 목표 · 미 해병대 남성 100명 중 10명 추월, 1개 더 하면 14명');
+  assert.equal(PU.marineGoal(21), '상위 목표 · 미 해병대 남성 100명 중 69명 추월, 1개 더 하면 76명');
+  assert.equal(PU.marineGoal(22), '상위 목표 · 미 해병대 남성 100명 중 76명 추월, 1개 더 하면 만점');
+  for (let n = 8; n <= 21; n++) assert.equal(PU.marineGoal(n), `상위 목표 · 미 해병대 남성 100명 중 ${PU.marineTop(n).beat}명 추월, 1개 더 하면 ${PU.marineTop(n + 1).beat}명`, String(n));
 });
 
 // 검토 2026-12-25: 만점에 기록이 몰려 그 위 순위는 자료가 말해 주지 않는다 — 「82명 넘게 추월」·「상위 18% 안」은 근거를 넘었다
-test('marineLine: 23개(MARINE.cap) 이상은 추월 숫자·%를 내지 않고 「만점 23개 달성」, 막대는 가득', () => {
-  const cap = { big: '만점 23개 달성', sub: '미 해병대 체력시험 만점(21~35세 남성 기준) · 여기부터는 순위를 구분할 수 없어요', next: '', beat: null, fill: 100, capped: true };
-  assert.deepEqual(PU.marineLine(23), cap);
-  assert.deepEqual(PU.marineLine(30), cap);
+test('marineGoal: 23개(MARINE.cap) 이상은 추월 숫자·%를 내지 않고 「만점 23개 달성」만', () => {
   for (const n of [23, 30, 100]) {
-    const m = PU.marineLine(n), text = m.big + m.sub + m.next;
-    assert.doesNotMatch(text, /%|추월|넘게|상위/, String(n));
-    assert.deepEqual(text.match(/\d+/g), ['23', '21', '35'], String(n)); // 만점 개수와 나이 구간 말고는 숫자가 없다
+    const text = PU.marineGoal(n);
+    assert.equal(text, '상위 목표 · 미 해병대 체력시험 만점 23개 달성', String(n));
+    assert.doesNotMatch(text, /%|추월|넘게|명/, String(n));
+    assert.deepEqual(text.match(/\d+/g), ['23'], String(n)); // 만점 개수 말고는 숫자가 없다
   }
-});
-
-test('marineLine: 22개의 다음 목표는 「1개 더 하면 미 해병대 만점」(추월 숫자 아님)', () => {
-  assert.deepEqual(PU.marineLine(22), { big: '미 해병대 남성 100명 중 76명 추월', sub: '추정 상위 24%', next: '1개 더 하면 미 해병대 만점', beat: 76, fill: 76, capped: false });
-  assert.equal(PU.marineLine(21).next, '1개 더 하면 76명 추월');
 });
 
 /* 마일리지 */
@@ -174,7 +210,7 @@ test('mileLine: 순위·직전 기간 비교·다음 단계', () => {
 
 test('화면 전용 함수는 서버 지문에 들지 않는다(서버 재계산이 쓰지 않는 것만)', () => {
   const server = ['compute.js', 'index.ts'].map(f => fs.readFileSync(path.join(__dirname, '..', 'supabase', 'functions', 'rescore', f), 'utf8')).join('\n');
-  for (const k of ['MARINE', 'marineTop', 'marineLine', 'MILE_STEPS', 'mileage', 'mileLine']) {
+  for (const k of ['NORWAY', 'norwayTop', 'norwayLine', 'MARINE', 'marineTop', 'marineGoal', 'MILE_STEPS', 'mileage', 'mileLine']) {
     assert.ok(k in PU, k);
     assert.ok(!Object.keys(PU).includes(k), k);
     assert.doesNotMatch(server, new RegExp(`\\b${k}\\b`), k);
@@ -191,7 +227,7 @@ function screen(hist) {
   };
   const $ = id => els[id] || (els[id] = el());
   $('mileUnits').children = ['day', 'week', 'month'].map(u => Object.assign(el(), { dataset: { u } }));
-  const api = new Function('PU', '$', 'hist', cut('/* 내 위치 — 화면', '/* 내 위치 — 화면 끝 */') + '\nreturn { drawPos, drawMile, drawMarineResult };')(PU, $, hist);
+  const api = new Function('PU', '$', 'hist', cut('/* 내 위치 — 화면', '/* 내 위치 — 화면 끝 */') + '\nreturn { drawPos, drawMile, drawPosResult };')(PU, $, hist);
   const click = u => { const b = $('mileUnits').children.find(x => x.dataset.u === u); $('mileUnits').onclick({ target: { closest: () => b } }); };
   return { $, click, ...api };
 }
@@ -199,7 +235,9 @@ function screen(hist) {
 test('화면: 「내 위치」 카드는 요약(kpi) 바로 뒤, 「최근 4주」 앞 — 전환 버튼은 기본 주', () => {
   const me = cut('id="pMe"', '<h2>최근 4주</h2>');
   assert.ok(me.indexOf('<h2>내 위치 <button class="q" data-q="pos"') > me.indexOf('id="sXp"'));
-  for (const id of ['posTop', 'posBar', 'posFill', 'posSub', 'posNext', 'mileUnits', 'mileLabel', 'mileTotal', 'mileBest', 'mileSteps', 'mileNext', 'mileRank', 'milePrev']) assert.ok(me.includes(`id="${id}"`), id);
+  for (const id of ['posTop', 'posBar', 'posFill', 'posSub', 'posNext', 'posGoal', 'mileUnits', 'mileLabel', 'mileTotal', 'mileBest', 'mileSteps', 'mileNext', 'mileRank', 'milePrev']) assert.ok(me.includes(`id="${id}"`), id);
+  assert.match(me, /<p class="note" id="posNext"><\/p>\r?\n\s*<p class="posgoal hidden" id="posGoal"><\/p>\r?\n\s*<div class="mile">/); // 상위 목표 줄은 다음 목표 바로 아래, 마일리지 위
+  assert.match(html, /\.posgoal\{margin:12px 0 0;padding-top:10px;border-top:1px solid var\(--line\);color:var\(--ink\);font-size:15px;font-weight:700\}/); // 얇은 윗선·여백, 본문색 굵은 글씨
   assert.match(me, /class="modes" id="mileUnits" role="group"/);
   assert.deepEqual([...me.matchAll(/data-u="(\w+)" aria-pressed="(\w+)"/g)].map(m => [m[1], m[2]]), [['day', 'false'], ['week', 'true'], ['month', 'false']]);
   assert.match(html, /#mileUnits\{grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);
@@ -207,30 +245,36 @@ test('화면: 「내 위치」 카드는 요약(kpi) 바로 뒤, 「최근 4주�
 });
 
 const plain = h => h.replace(/<\/small>/g, ' ').replace(/<[^>]+>/g, '').trim(); // 앞말 줄(블록) 뒤만 띄어 읽는다
-test('화면: 최댓값 — 비교 전에는 큰 글·막대를 숨기고, 비교되면 추월 인원을 크게(숫자 강조·두 줄), %는 작은 글', () => {
-  const s = screen([]);
+test('화면: 최댓값 — 측정 전에는 큰 글·막대·상위 목표 줄을 숨기고, 1개부터 노르웨이 추월 인원을 크게(숫자 강조·두 줄)', () => {
+  const s = screen([]), hidden = id => s.$(id).cls.has('hidden');
+  for (const x of [0, -Infinity]) { // -Infinity = 측정 기록이 없을 때 Math.max()
+    s.drawPos(x);
+    assert.ok(hidden('posTop')); assert.ok(hidden('posBar')); assert.ok(hidden('posGoal'));
+    assert.equal(s.$('posTop').innerHTML, '');
+    assert.equal(s.$('posSub').textContent, '측정 모드로 첫 세트를 재면 비교가 시작돼요');
+    assert.equal(s.$('posGoal').textContent, '');
+  }
   s.drawPos(5);
-  assert.ok(s.$('posTop').cls.has('hidden')); assert.ok(s.$('posBar').cls.has('hidden'));
-  assert.equal(s.$('posTop').innerHTML, '');
-  assert.equal(s.$('posSub').textContent, '8개부터 비교해요 · 3개 남았어요');
-  s.drawPos(13);
-  assert.ok(!s.$('posTop').cls.has('hidden')); assert.ok(!s.$('posBar').cls.has('hidden'));
-  assert.equal(s.$('posTop').innerHTML, '<small>미 해병대 남성 100명 중</small><span><b>14</b>명 추월</span>');
-  assert.equal(plain(s.$('posTop').innerHTML), PU.marineLine(13).big); // 읽어 주는 글 = game.js 문구
-  assert.equal(s.$('posFill').style.width, '14%');
-  assert.equal(s.$('posSub').textContent, '추정 상위 86%');
-  assert.equal(s.$('posNext').textContent, '1개 더 하면 18명 추월');
+  assert.ok(!hidden('posTop')); assert.ok(!hidden('posBar')); assert.ok(!hidden('posGoal'));
+  assert.equal(s.$('posTop').innerHTML, '<small>노르웨이 청년 남성 100명 중</small><span><b>36</b>명 추월</span>');
+  assert.equal(s.$('posGoal').textContent, '상위 목표 · 미 해병대 비교는 8개부터예요(3개 남음)');
+  s.drawPos(12);
+  assert.equal(s.$('posTop').innerHTML, '<small>노르웨이 청년 남성 100명 중</small><span><b>85</b>명 추월</span>');
+  assert.equal(plain(s.$('posTop').innerHTML), PU.norwayLine(12).big); // 읽어 주는 글 = game.js 문구
+  assert.equal(s.$('posFill').style.width, '85%');
+  assert.equal(s.$('posSub').textContent, '징병검사를 받은 17~21세 기준 · 상위 15%');
+  assert.equal(s.$('posNext').textContent, '1개 더 하면 89명 추월');
+  assert.equal(s.$('posGoal').textContent, '상위 목표 · 미 해병대 남성 100명 중 10명 추월, 1개 더 하면 14명');
   s.drawPos(22);
-  assert.equal(s.$('posNext').textContent, '1개 더 하면 미 해병대 만점');
+  assert.equal(s.$('posGoal').textContent, '상위 목표 · 미 해병대 남성 100명 중 76명 추월, 1개 더 하면 만점');
   for (const n of [23, 25]) {
     s.drawPos(n);
-    assert.equal(s.$('posTop').innerHTML, '<span>만점 <b>23</b>개 달성</span>');
-    assert.equal(plain(s.$('posTop').innerHTML), PU.marineLine(n).big);
-    assert.ok(!s.$('posTop').cls.has('hidden')); assert.ok(!s.$('posBar').cls.has('hidden'));
-    assert.equal(s.$('posFill').style.width, '100%'); // 막대는 가득
-    assert.equal(s.$('posSub').textContent, '미 해병대 체력시험 만점(21~35세 남성 기준) · 여기부터는 순위를 구분할 수 없어요');
+    assert.equal(s.$('posTop').innerHTML, '<small>노르웨이 청년 남성 100명 중</small><span><b>99</b>명 추월</span>');
+    assert.equal(s.$('posFill').style.width, '99%');
     assert.equal(s.$('posNext').textContent, '');
+    assert.equal(s.$('posGoal').textContent, '상위 목표 · 미 해병대 체력시험 만점 23개 달성');
   }
+  assert.doesNotMatch(cut('function drawPos(best)', 'function drawMile'), /posGoal'\)\.innerHTML/); // 상위 목표는 글(textContent)로만
 });
 
 test('화면: 큰 글 모양 — 앞말은 작은 한 줄, 숫자만 크게(390px에서 한 줄에 들게 한글은 작게)', () => {
@@ -265,33 +309,77 @@ test('화면: 일·주·월 전환 — aria-pressed, 총 개수, 측정 최고, 
   assert.equal(empty.$('mileRank').textContent, '이번 주 첫 세트를 기다려요');
 });
 
-test('결과 화면 줄: 「미 해병대 남성 100명 중 a명 → b명 추월」(%는 넣지 않음), 만점에 처음 닿으면 「미 해병대 만점 23개 달성」', () => {
-  const s = screen([]), line = () => [s.$('rMarine').cls.has('hidden'), s.$('rMarine').textContent];
+// 결과 화면 한 줄의 우선순위: (a) 미 해병대 만점에 처음 들어섬 > (b) 노르웨이 추월 인원이 늚 > (c) 노르웨이가 그대로면 미 해병대 추월 인원
+test('결과 화면 줄 (b): 노르웨이 추월 인원이 늘면 「노르웨이 청년 남성 100명 중 a명 → b명 추월」, 이전 최고 0이면 화살표 없음', () => {
+  const s = screen([]), line = () => [s.$('rPos').cls.has('hidden'), s.$('rPos').textContent];
   const row = (n, targetHit = true) => ({ targetHit, h: { n } });
-  s.drawMarineResult(row(13), 12); assert.deepEqual(line(), [false, '미 해병대 남성 100명 중 10명 → 14명 추월']);
+  s.drawPosResult(row(12), 11); assert.deepEqual(line(), [false, '노르웨이 청년 남성 100명 중 80명 → 85명 추월']);
   assert.doesNotMatch(line()[1], /%/);
-  s.drawMarineResult(row(13), 5); assert.deepEqual(line(), [false, '미 해병대 남성 100명 중 14명 추월']);   // 이전 최고는 비교 전
-  s.drawMarineResult(row(13), 0); assert.deepEqual(line(), [false, '미 해병대 남성 100명 중 14명 추월']);
-  s.drawMarineResult(row(23), 22); assert.deepEqual(line(), [false, '미 해병대 만점 23개 달성']); // 만점에 들어섬(추월 숫자 없음)
-  s.drawMarineResult(row(26), 5); assert.deepEqual(line(), [false, '미 해병대 만점 23개 달성']);
-  s.drawMarineResult(row(25), 23); assert.deepEqual(line(), [true, '']); // 이미 만점 — 「내 위치」가 그대로라 숨긴다
-  s.drawMarineResult(row(7), 6); assert.deepEqual(line(), [true, '']);                               // 8개 미만
-  s.drawMarineResult(row(13, false), 12); assert.deepEqual(line(), [true, '']);                      // 훈련·도전·최고 아님
-  s.drawMarineResult(row(9), 15); assert.deepEqual(line(), [true, '']);                              // 다른 신분 최고만 오름(전체 최고는 그대로)
-  s.drawMarineResult(row(13), undefined); assert.deepEqual(line(), [true, '']);
-  assert.match(html, /<p class="note hidden" id="rMarine"><\/p>/);
-  assert.match(cut('function finish(mode)', 'const CHEER'), /last\.topBefore = Math\.max\(\.\.\.before\.best\)/);
-  assert.match(cut('function showResult()', '// 오늘 보급 열기'), /drawMarineResult\(r, last\.topBefore\)/);
+  s.drawPosResult(row(12), 0); assert.deepEqual(line(), [false, '노르웨이 청년 남성 100명 중 85명 추월']);   // 계정 첫 측정(이전 최고 0)
+  s.drawPosResult(row(1), 0); assert.deepEqual(line(), [false, '노르웨이 청년 남성 100명 중 12명 추월']);
+  s.drawPosResult(row(5), -Infinity); assert.deepEqual(line(), [false, '노르웨이 청년 남성 100명 중 36명 추월']); // 측정 기록 없음 = Math.max()
+  s.drawPosResult(row(7), 6); assert.deepEqual(line(), [false, '노르웨이 청년 남성 100명 중 43명 → 50명 추월']); // 해병대 비교 전(8개 미만)이어도 나온다
+  s.drawPosResult(row(18), 17); assert.deepEqual(line(), [false, '노르웨이 청년 남성 100명 중 97명 → 98명 추월']);
+  s.drawPosResult(row(19), 18); assert.deepEqual(line(), [false, '노르웨이 청년 남성 100명 중 98명 → 99명 추월']);
+  s.drawPosResult(row(22), 13); assert.deepEqual(line(), [false, '노르웨이 청년 남성 100명 중 89명 → 99명 추월']); // 해병대도 늘었지만 노르웨이가 먼저
 });
 
-test('도움말 pos: 추월 인원·추정 상위 % 읽는 법, 만점 근거, 집단·추정·불리할 수 있음·마일리지 기준, 숫자는 상수에서, 링크 셋', () => {
+test('결과 화면 줄 (c): 노르웨이가 그대로(19→20, 20개 넘음)면 「미 해병대 남성 100명 중 a명 → b명 추월」', () => {
+  const s = screen([]), line = () => [s.$('rPos').cls.has('hidden'), s.$('rPos').textContent];
+  const row = n => ({ targetHit: true, h: { n } });
+  s.drawPosResult(row(20), 19); assert.deepEqual(line(), [false, '미 해병대 남성 100명 중 54명 → 62명 추월']);
+  s.drawPosResult(row(22), 20); assert.deepEqual(line(), [false, '미 해병대 남성 100명 중 62명 → 76명 추월']);
+  assert.doesNotMatch(line()[1], /%/);
+});
+
+test('결과 화면 줄 (a): 미 해병대 만점(23개)에 처음 들어서면 「미 해병대 만점 23개 달성」(노르웨이보다 먼저), 이미 만점이면 숨김', () => {
+  const s = screen([]), line = () => [s.$('rPos').cls.has('hidden'), s.$('rPos').textContent];
+  const row = (n, targetHit = true) => ({ targetHit, h: { n } });
+  s.drawPosResult(row(23), 22); assert.deepEqual(line(), [false, '미 해병대 만점 23개 달성']); // 추월 숫자 없음
+  s.drawPosResult(row(26), 5); assert.deepEqual(line(), [false, '미 해병대 만점 23개 달성']);  // 노르웨이도 36→99로 늘었지만 만점이 먼저
+  s.drawPosResult(row(23), 0); assert.deepEqual(line(), [false, '미 해병대 만점 23개 달성']);
+  s.drawPosResult(row(25), 23); assert.deepEqual(line(), [true, '']); // 이미 만점 — 「내 위치」가 그대로라 숨긴다
+  s.drawPosResult(row(40), 30); assert.deepEqual(line(), [true, '']);
+});
+
+test('결과 화면 줄: 측정 최고가 오르지 않았으면 숨김, 마크업·호출부', () => {
+  const s = screen([]), line = () => [s.$('rPos').cls.has('hidden'), s.$('rPos').textContent];
+  const row = (n, targetHit = true) => ({ targetHit, h: { n } });
+  s.drawPosResult(row(12), 11); assert.equal(line()[0], false);
+  s.drawPosResult(row(13, false), 12); assert.deepEqual(line(), [true, '']); // 훈련·도전·최고 아님
+  s.drawPosResult(row(9), 15); assert.deepEqual(line(), [true, '']);        // 다른 신분 최고만 오름(전체 최고는 그대로)
+  s.drawPosResult(row(12), 12); assert.deepEqual(line(), [true, '']);       // 같은 개수
+  s.drawPosResult(row(13), undefined); assert.deepEqual(line(), [true, '']);
+  s.drawPosResult(row(NaN), 0); assert.deepEqual(line(), [true, '']);
+  s.drawPosResult(row(0), -Infinity); assert.deepEqual(line(), [true, '']); // 0개 측정은 비교하지 않는다
+  assert.match(html, /<p class="note hidden" id="rPos"><\/p>/);
+  assert.match(cut('function finish(mode)', 'const CHEER'), /last\.topBefore = Math\.max\(\.\.\.before\.best\)/);
+  assert.match(cut('function showResult()', '// 오늘 보급 열기'), /drawPosResult\(r, last\.topBefore\)/);
+});
+
+test('옛 이름(해병대 큰 글 함수·결과 줄 함수·결과 줄 id)이 화면에 남지 않는다 — 문자열을 쪼개 이 시험 파일도 grep에 걸리지 않게', () => {
+  // 바로 앞 판의 index.html이 캐시에 남았을 때를 위해 game.js만 한 판 더 내보낸다(다음 판에서 지움)
+  assert.equal(PU.marineLine(12).big, '미 해병대 남성 100명 중 10명 추월'); assert.ok(!Object.keys(PU).includes('marineLine')); assert.ok(!html.includes('marineLine'));
+  const src = html;
+  for (const k of ['marine' + 'Line', 'drawMarine' + 'Result', 'r' + 'Marine']) assert.ok(!src.includes(k), k);
+});
+
+test('도움말 pos: 노르웨이 기준(집단·출처·판독 오차·그립·박자·여성 없음), 상위 목표 미 해병대(추정·만점·표본·8개부터), 마일리지, 숫자는 상수에서, 링크 다섯', () => {
   const helpHtml = new Function('PU', 'plateSvg', cut('function helpHtml(key)', "document.addEventListener('click'") + '\nreturn helpHtml;')(PU, () => '');
   const { title, html: h } = helpHtml('pos');
   assert.equal(title, '내 위치');
-  for (const t of ['100명을 세우면', '추월', '추정 상위 %', `${PU.MARINE.cap}개는 미 해병대 체력시험 턱걸이 만점`, '21~35세', '17~20세·41~45세는 20개', '36~40세는 21개', 'Looney 외, 2024', '「만점 달성」', '19,678명', '평균 18개', '표준편차 5개', '2020', '정규분포', '추정', '22세', '훨씬 강해요', '속도가 자유', '박자', '불리할 수 있어요(직접 비교한 연구는 찾지 못했어요)', '세계 통계가 없',
-    '10·20·40·60개', '30·60·120·200개', '120·240·480·800개', '경험치·계급과 상관없', '무리해서 채우지']) assert.ok(h.includes(t), t);
+  assert.ok(h.indexOf('<h4><b>한 세트 최고</b>노르웨이 청년 남성 기준</h4>') >= 0);
+  assert.ok(h.indexOf('<h4><b>상위 목표</b>미 해병대 남성</h4>') > h.indexOf('<h4><b>한 세트 최고</b>'));
+  assert.ok(h.indexOf('<h4><b>마일리지</b>') > h.indexOf('<h4><b>상위 목표</b>'));
+  const norway = h.slice(h.indexOf('<h4><b>한 세트 최고</b>'), h.indexOf('<h4><b>상위 목표</b>'));
+  for (const t of ['100명을 세우면', '추월', '상위 %', '노르웨이 징병검사', '17~21세', '18,847명', 'Aandstad, 2021', '그래프에서 읽은', '1명 안팎', '3분의 1', '일반인 전체 순위가 아니에요',
+    '나무 보', '오버핸드', '손등이 내 쪽', '팔을 다 펴고', '반동 없이', '다른 그립', '박자', '덜 나올 수도 있어요(직접 비교한 연구는 찾지 못했어요)', '여성 비교는 아직 없어요', 'CC BY 4.0', 'European Journal of Applied Physiology']) assert.ok(norway.includes(t), t);
+  const marine = h.slice(h.indexOf('<h4><b>상위 목표</b>'), h.indexOf('<h4><b>마일리지</b>'));
+  for (const t of [`${PU.MARINE.cap}개는 미 해병대 체력시험 턱걸이 만점`, '21~35세', '17~20세·41~45세는 20개', '36~40세는 21개', 'Looney 외, 2024', '「만점 달성」', '19,678명', '평균 18개', '표준편차 5개', 'Keefer·DeBeliso, 2020', '정규분포', '추정', '8개부터', '22세', '훨씬 강해요']) assert.ok(marine.includes(t), t);
+  for (const t of ['세계 통계가 없', '10·20·40·60개', '30·60·120·200개', '120·240·480·800개', '경험치·계급과 상관없', '무리해서 채우지']) assert.ok(h.includes(t), t);
   assert.deepEqual([...h.matchAll(/<a href="([^"]+)" target="_blank" rel="noopener">([^<]+)<\/a>/g)].map(m => [m[1], m[2]]), [
-    ['https://pmc.ncbi.nlm.nih.gov/articles/PMC7745917', '논문 보기'],
+    ['https://pmc.ncbi.nlm.nih.gov/articles/PMC8505311/', '노르웨이 논문 보기'],['https://creativecommons.org/licenses/by/4.0/', '노르웨이 자료 이용 조건(CC BY 4.0) 보기'],
+    ['https://pmc.ncbi.nlm.nih.gov/articles/PMC7745917', '미 해병대 논문 보기'],
     ['https://doi.org/10.3389/fphys.2024.1406749', '만점 기준 논문 보기'],
     ['https://strengthlevel.com/strength-standards/pull-ups/kg', '일반 헬스 이용자와 비교해 보기']]);
 });

@@ -54,7 +54,7 @@ button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 .adj p{margin:0;text-align:center;color:var(--soft);font-size:15px}
 .hidden{display:none!important}
 .modes{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px;margin-top:14px;background:var(--line);padding:4px;border-radius:14px}
-.modes button{background:transparent;color:var(--soft);font-weight:600;min-height:44px;border-radius:11px}
+.modes button{background:transparent;color:light-dark(#50545b,#a4a9b0);font-weight:600;min-height:44px;border-radius:11px}
 .modes button[aria-pressed=true]{background:var(--ink);color:var(--bg);font-weight:800}.modes button[aria-pressed=true]::before{content:"✓";content:"✓" / "";margin-right:6px}
 .today{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:8px 14px;margin-top:12px}
 .trow{display:grid;grid-template-columns:62px minmax(0,1fr);gap:8px;padding:6px 0;font-size:15px}
@@ -196,14 +196,16 @@ ol.ladder.lock{opacity:.4}
 .hfoot{margin:14px 0 0;padding:10px 12px;border-radius:12px;background:var(--line);font-weight:700;font-size:14px}
 .sbottom{margin-top:36px;text-align:center}
 .help a{display:flex;align-items:center;min-height:44px;color:var(--blue);font-weight:700}
-/* 내 위치: 위 = 한 세트 최고(상위 %), 아래 = 일·주·월 총 개수와 단계 */
+/* 내 위치: 위 = 한 세트 최고(노르웨이 청년 추월 인원, 그 아래 상위 목표 미 해병대 한 줄), 아래 = 일·주·월 총 개수와 단계 */
 .pos .note{margin:4px 0 0}
 .posbig{margin:2px 0 0;font:800 40px/1.15 "Barlow Condensed",system-ui,sans-serif;font-variant-numeric:tabular-nums}
 .posbig small{font-size:18px;margin-left:4px}
-/* 큰 글 「미 해병대 남성 100명 중 / 14명 추월」: 앞말은 작은 한 줄, 숫자만 크게. 한글은 26px라 390px 폭에서 「만점 23개 달성」도 한 줄 */
+/* 큰 글 「노르웨이 청년 남성 100명 중 / 85명 추월」: 앞말은 작은 한 줄, 숫자만 크게. 한글은 26px라 390px 폭에서도 「99명 추월」이 한 줄 */
 #posTop{font:800 26px/1.2 -apple-system,"Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif}
 #posTop small{display:block;margin:0 0 2px;font-size:15px;font-weight:700;color:var(--soft)}
 #posTop b{font:800 52px/1 "Barlow Condensed",system-ui,sans-serif;font-variant-numeric:tabular-nums;margin-right:2px}
+/* 상위 목표(미 해병대) 한 줄: 얇은 윗선과 여백으로 노르웨이 비교와 나누고, 회색 안내(.note)와 달리 본문색 굵은 글씨 */
+.posgoal{margin:12px 0 0;padding-top:10px;border-top:1px solid var(--line);color:var(--ink);font-size:15px;font-weight:700}
 .mile{margin-top:14px;border-top:1px solid var(--line)}
 #mileUnits{grid-template-columns:repeat(3,minmax(0,1fr));margin:12px 0 10px}
 @keyframes rise{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}
@@ -290,7 +292,7 @@ ol.ladder.lock{opacity:.4}
     <p class="note" id="rParts"></p>
     <div class="supply hidden" id="rSupply"></div>
     <p class="note" id="rPay"></p>
-    <p class="note hidden" id="rMarine"></p>
+    <p class="note hidden" id="rPos"></p>
     <div class="tbar"><i id="rBar"></i></div>
     <p id="rNext" class="note"></p>
     <p class="note hidden" id="rCheck">확인 권장 · 최근 4주에 5개 넘게 올랐어요. 박자를 지켰다면 그대로 두세요</p>
@@ -353,6 +355,7 @@ ol.ladder.lock{opacity:.4}
   <div class="tbar hidden" id="posBar" aria-hidden="true"><i id="posFill"></i></div>
   <p class="note" id="posSub"></p>
   <p class="note" id="posNext"></p>
+  <p class="posgoal hidden" id="posGoal"></p>
   <div class="mile">
     <div class="modes" id="mileUnits" role="group" aria-label="마일리지 기간"><button data-u="day" aria-pressed="false">일</button><button data-u="week" aria-pressed="true">주</button><button data-u="month" aria-pressed="false">월</button></div>
     <small class="note" id="mileLabel"></small>
@@ -437,9 +440,9 @@ const PU_BUILD = '20261225d';
 document.write('<script src="game.js?v=' + PU_BUILD + '"><\/script><script src="sync.js?v=' + PU_BUILD + '"><\/script>');
 </script>
 <script>
-// 그래도 판이 섞였으면(RULE_V2·pullProfile·마일리지 순위 함수가 없음) 한 번만 다시 불러온다
+// 그래도 판이 섞였으면(RULE_V2·pullProfile·마일리지 순위·「내 위치」 함수가 없음) 한 번만 다시 불러온다
 (function () {
-  var ok = window.PU && PU.RULE_V2 && window.PUSync && PUSync.pullProfile && PU.mileBoardRows && PU.mileBoardGap && PUSync.mileageBoard;
+  var ok = window.PU && PU.RULE_V2 && window.PUSync && PUSync.pullProfile && PU.mileBoardRows && PU.mileBoardGap && PU.norwayLine && PU.marineGoal && PUSync.mileageBoard;
   try {
     if (ok) sessionStorage.removeItem('pu.stale');
     else if (!sessionStorage.getItem('pu.stale')) { sessionStorage.setItem('pu.stale', '1'); location.reload(); }
@@ -738,7 +741,7 @@ function finish(mode) {
   const c = { n: count, up: rec.up, down: rec.down, at, prevBest: row.prevBest, test, mode, si: row.si, challenge: !!rec.challenge, st: statsOf(hist, at) };
   const got = newBadges(c, have); got.forEach(id => have[id] = at); store.set('pu.badges', have);
   last = Object.assign({ got, row, near: PU.nearMiss(sc, row), label: PU.statusOf(sc).label, opened: sc.unlocked > before.unlocked && PU.STATUSES[sc.unlocked - 1].open ? PU.STATUSES[sc.unlocked - 1].name : '' }, c);
-  last.topBefore = Math.max(...before.best); // 결과 화면의 상위 % 줄: 이 세트 전의 최고
+  last.topBefore = Math.max(...before.best); // 결과 화면의 「내 위치」 줄: 이 세트 전의 최고
   last.id = rec.id; last.nudge = !PUSync.user && store.get('pu.nudge', '') !== dayKey(at); // 로그인 권유는 하루 한 번
   if (last.nudge) store.set('pu.nudge', dayKey(at));
   if (row.supplyPending && PUSync.user) { last.opening = true; openSupply(row.day).then(() => { if (last) last.opening = false; if (view === 'done') showResult(); }); } // 오늘 처음 문턱을 넘음: 보급 상자 열기
@@ -813,7 +816,7 @@ function showResult() {
     else if (sc.pending > 0) pay = `적립 ${sc.pending} XP 남음, 최고−${R.payWithin}개 이상 측정하면 받아요`;
   }
   $('rPay').textContent = pay;
-  drawMarineResult(r, last.topBefore);
+  drawPosResult(r, last.topBefore);
   const sg = PU.trainSuggest(sc);
   $('rNext').textContent = PU.nearMiss(sc, r) + (!last.test && !r.capped && sg > 0 ? ` · 근력엔 권장 ${sg}개` : '');
   $('rCheck').classList.toggle('hidden', !r.flag); // 확인 권장: 본인 화면에만 보인다
@@ -944,15 +947,15 @@ function drawToday(now, sc) {
 /* 내 위치 — 화면(시험: tests/position.test.js가 이 블록을 꺼내 가짜 화면으로 실행한다). 계산·문구는 game.js */
 let mileUnit = 'week'; // 저장하지 않는다 — 앱을 열면 늘 주
 const MILE_NAME = { day: '오늘', week: '이번 주', month: '이번 달' };
-// best = 계급이 매겨진 박자의 최고(외부 집단과 비교)
-// 큰 글은 숫자만 크게 두 줄로 그린다(글은 m.big과 같다 — 시험이 대조). 들어가는 값은 숫자뿐이다
+// best = 계급이 매겨진 박자의 최고(외부 집단과 비교). 첫 비교는 노르웨이 청년, 그 아래 한 줄은 상위 목표 미 해병대(2026-12-25)
+// 큰 글은 숫자만 크게 두 줄로 그린다(글은 m.big과 같다 — 시험이 대조). 들어가는 값은 숫자뿐이다. 상위 목표 줄은 글(textContent)로만
 function drawPos(best) {
-  const m = PU.marineLine(best);
-  $('posTop').innerHTML = m.capped ? `<span>만점 <b>${Number(PU.MARINE.cap)}</b>개 달성</span>`
-    : m.beat == null ? '' : `<small>미 해병대 남성 100명 중</small><span><b>${Number(m.beat)}</b>명 추월</span>`;
+  const m = PU.norwayLine(best), goal = PU.marineGoal(best);
+  $('posTop').innerHTML = m.beat == null ? '' : `<small>노르웨이 청년 남성 100명 중</small><span><b>${Number(m.beat)}</b>명 추월</span>`;
   $('posTop').classList.toggle('hidden', !m.big);
   $('posBar').classList.toggle('hidden', m.fill == null); $('posFill').style.width = (m.fill || 0) + '%';
   $('posSub').textContent = m.sub; $('posNext').textContent = m.next;
+  $('posGoal').textContent = goal; $('posGoal').classList.toggle('hidden', !goal);
 }
 function drawMile(now) {
   const m = PU.mileage(hist, now, mileUnit), t = PU.mileLine(m, mileUnit), name = MILE_NAME[mileUnit];
@@ -965,15 +968,19 @@ function drawMile(now) {
   $('milePrev').textContent = t.prev; $('milePrev').classList.toggle('hidden', !t.prev);
 }
 $('mileUnits').onclick = e => { const b = e.target.closest('button'); if (!b) return; mileUnit = b.dataset.u; drawMile(Date.now()); };
-// 결과 화면 한 줄: 측정 세트(r.targetHit)로 전체 최고가 바뀌었고 비교할 수 있을 때만. 다른 신분 최고만 오른 세트는 「내 위치」가 그대로라 숨긴다.
-// 「미 해병대 남성 100명 중 10명 → 14명 추월」(이전 최고가 비교 전이면 화살표 없이). %는 넣지 않는다(사용자 2026-12-25).
-// 만점에 처음 닿으면 「미 해병대 만점 23개 달성」. 이미 만점이었으면 「내 위치」가 그대로라 숨긴다(만점 위는 구분하지 않으므로)
-function drawMarineResult(r, topBefore) {
-  const t = r.targetHit && r.h.n > topBefore ? PU.marineTop(r.h.n) : null, was = t && PU.marineTop(topBefore);
-  const text = !t || (was && was.capped) ? '' : t.capped ? `미 해병대 만점 ${PU.MARINE.cap}개 달성`
-    : `미 해병대 남성 100명 중 ${was && was.beat !== t.beat ? `${was.beat}명 → ` : ''}${t.beat}명 추월`;
-  $('rMarine').classList.toggle('hidden', !text);
-  $('rMarine').textContent = text;
+// 결과 화면 한 줄: 측정 세트(r.targetHit)로 전체 최고가 바뀌었을 때만. 다른 신분 최고만 오른 세트는 「내 위치」가 그대로라 숨긴다. %는 넣지 않는다(사용자 2026-12-25).
+// 우선순위(2026-12-25): (a) 미 해병대 만점에 처음 닿으면 「미 해병대 만점 23개 달성」, 이미 만점이었으면 숨긴다(만점 위는 구분하지 않으므로)
+// (b) 노르웨이 추월 인원이 늘었으면 「노르웨이 청년 남성 100명 중 80명 → 85명 추월」(이전 최고가 0이면 화살표 없이)
+// (c) 노르웨이가 그대로(반올림해 같은 19→20, 그림이 한 칸으로 묶은 20개 넘음)면 「미 해병대 남성 100명 중 a명 → b명 추월」(이전이 비교 전이면 화살표 없이)
+function drawPosResult(r, topBefore) {
+  const up = r.targetHit && r.h.n > topBefore, cap = PU.MARINE.cap;
+  const nNow = up ? PU.norwayTop(r.h.n) : null, nWas = up ? PU.norwayTop(topBefore) : null;
+  const mNow = up ? PU.marineTop(r.h.n) : null, mWas = up ? PU.marineTop(topBefore) : null;
+  const text = mNow && mNow.capped ? (mWas && mWas.capped ? '' : `미 해병대 만점 ${cap}개 달성`)
+    : nNow && (!nWas || nNow.beat > nWas.beat) ? `노르웨이 청년 남성 100명 중 ${nWas ? `${nWas.beat}명 → ` : ''}${nNow.beat}명 추월`
+    : mNow ? `미 해병대 남성 100명 중 ${mWas && mWas.beat !== mNow.beat ? `${mWas.beat}명 → ` : ''}${mNow.beat}명 추월` : '';
+  $('rPos').classList.toggle('hidden', !text);
+  $('rPos').textContent = text;
 }
 /* 내 위치 — 화면 끝 */
 /* 최근 4주 차트: 막대 = 하루 합계, 점 = 그날 측정 최고. 같은 축(개수) 하나 */
@@ -1329,23 +1336,29 @@ function helpHtml(key) {
       '<p class="hfoot">계급은 실력, 근속은 꾸준함이에요. 둘은 따로 셉니다.</p>' };
   }
   if (key === 'pos') {
-    const M = PU.MARINE, steps = u => PU.MILE_STEPS[u].join('·') + '개';
+    const M = PU.MARINE, N = PU.NORWAY, steps = u => PU.MILE_STEPS[u].join('·') + '개';
     const note = list => `<ul class="hnote">${list.map(x => `<li>${x}</li>`).join('')}</ul>`;
     const link = (url, text) => `<a href="${url}" target="_blank" rel="noopener">${text}</a>`;
+    // 노르웨이 자료는 CC BY 4.0이라 저자·라이선스와 바꾼 점(그래프에서 읽어 옮김)을 도움말에 밝힌다(2026-12-25)
     return { title: '내 위치', html: '<p class="hlead">한 세트 최고는 다른 집단과, 총 개수는 내 지난 기록과 비교해요.</p>' +
-      '<h4><b>한 세트 최고</b>미 해병대 남성 기준</h4>' + note([
-        '「100명 중 n명 추월」은 미 해병대 남성 100명을 세우면 나보다 적게 하는 사람이 n명이라는 추정이에요. 작은 글의 추정 상위 %는 같은 값을 거꾸로 센 것이에요',
-        `${M.cap}개는 미 해병대 체력시험 턱걸이 만점이에요(21~35세 남성 기준, 17~20세·41~45세는 20개, 36~40세는 21개 — Looney 외, 2024). 만점에 기록이 몰려 있어서 ${M.cap}개부터는 추월 인원과 %를 내지 않고 「만점 달성」으로만 보여요`,
-        `미 해병대 현역 병사 남성 ${M.n.toLocaleString('ko-KR')}명의 체력시험 턱걸이 기록이에요(Keefer·DeBeliso, 2020). 평균 ${M.mean}개, 표준편차 ${M.sd}개`,
-        `평균과 표준편차로 정규분포를 가정한 추정이에요. ${M.from}개부터 비교해요`,
-        '상대는 평균 22세 안팎의 현역 병사라 일반인보다 훨씬 강해요',
-        '그 시험은 속도가 자유이고 우리는 박자에 맞춰요. 같은 개수라면 우리 쪽이 불리할 수 있어요(직접 비교한 연구는 찾지 못했어요)']) +
+      '<h4><b>한 세트 최고</b>노르웨이 청년 남성 기준</h4>' + note([
+        '「100명 중 n명 추월」은 100명을 세우면 나보다 적게 한 사람이 n명이라는 뜻이에요. 작은 글의 상위 %는 같은 값을 거꾸로 센 것이에요',
+        `노르웨이 징병검사를 받은 17~21세 남성 ${N.n.toLocaleString('ko-KR')}명의 턱걸이 기록이에요(Aandstad, 2021). 논문 그래프에서 읽은 값이라 1명 안팎 차이가 있을 수 있어요`,
+        '설문으로 약 3분의 1만 뽑혀 검사를 받은 체력 좋은 청년들이에요. 일반인 전체 순위가 아니에요',
+        '오버핸드(손등이 내 쪽) 그립으로 팔을 다 펴고 반동 없이 한 기록이에요. 다른 그립이면 차이가 날 수 있어요',
+        '그 검사는 둥근 봉이 아니라 두꺼운 나무 보에 매달려서, 잡기 편한 철봉에서는 우리가 유리할 수 있어요. 반대로 우리는 박자에 맞추니 개수가 덜 나올 수도 있어요(직접 비교한 연구는 찾지 못했어요)',
+        '여성 비교는 아직 없어요',
+        '자료 출처: Aandstad(2021), European Journal of Applied Physiology, CC BY 4.0(아래 링크). 논문 그림의 누적 분포를 읽어 옮겼어요']) +
+      '<h4><b>상위 목표</b>미 해병대 남성</h4>' + note([
+        `미 해병대 현역 병사 남성 ${M.n.toLocaleString('ko-KR')}명의 체력시험 기록(Keefer·DeBeliso, 2020, 평균 ${M.mean}개·표준편차 ${M.sd}개)으로 정규분포를 가정한 추정이에요. ${M.from}개부터 비교해요`,
+        `${M.cap}개는 미 해병대 체력시험 턱걸이 만점이에요(21~35세 남성 기준, 17~20세·41~45세는 20개, 36~40세는 21개 — Looney 외, 2024). 만점에 기록이 몰려 있어서 ${M.cap}개부터는 추월 인원을 내지 않고 「만점 달성」으로만 보여요`,
+        '상대는 평균 22세 안팎의 현역 병사라 일반인보다 훨씬 강해요']) +
       '<h4><b>마일리지</b>일·주·월 총 개수</h4>' + note([
         '믿을 만한 세계 통계가 없어서 내 지난 기록, 우리가 정한 목표와 비교해요',
         `단계 목표: 하루 ${steps('day')} / 한 주 ${steps('week')} / 한 달 ${steps('month')}`,
         '측정·훈련·도전 세트를 모두 더해요. 한 주는 월요일에 시작해요',
         '단계는 경험치·계급과 상관없어요. 무리해서 채우지 마세요']) +
-      link('https://pmc.ncbi.nlm.nih.gov/articles/PMC7745917', '논문 보기') + link('https://doi.org/10.3389/fphys.2024.1406749', '만점 기준 논문 보기') + link('https://strengthlevel.com/strength-standards/pull-ups/kg', '일반 헬스 이용자와 비교해 보기') };
+      link('https://pmc.ncbi.nlm.nih.gov/articles/PMC8505311/', '노르웨이 논문 보기') + link('https://creativecommons.org/licenses/by/4.0/', '노르웨이 자료 이용 조건(CC BY 4.0) 보기') + link('https://pmc.ncbi.nlm.nih.gov/articles/PMC7745917', '미 해병대 논문 보기') + link('https://doi.org/10.3389/fphys.2024.1406749', '만점 기준 논문 보기') + link('https://strengthlevel.com/strength-standards/pull-ups/kg', '일반 헬스 이용자와 비교해 보기') };
   }
   if (key === 'mileboard') {
     const note = list => `<ul class="hnote">${list.map(x => `<li>${x}</li>`).join('')}</ul>`;

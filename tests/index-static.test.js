@@ -186,7 +186,9 @@ test('순위 탭: 제목·? 시트·로그인 전 카드·공동 순위 줄·기
 });
 
 test('선택 버튼(.modes): 고른 쪽은 반전색·체크, 안 고른 쪽은 흐린 글씨로 구분한다', () => {
-  assert.match(html, /\.modes button\{[^}]*color:var\(--soft\)/);
+  const rule = html.match(/\.modes button\{background:transparent;color:light-dark\((#\w{6}),(#\w{6})\)/), line = html.match(/--line:light-dark\((#\w{6}),(#\w{6})\)/);
+  const lum = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(c => c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4).reduce((a, c, i) => a + c * [0.2126, 0.7152, 0.0722][i], 0);
+  for (const i of [1, 2]) { const [hi, lo] = [lum(rule[i]), lum(line[i])].sort((a, b) => b - a); assert.ok((hi + 0.05) / (lo + 0.05) >= 4.5, `안 고른 버튼 글씨 대비 ${i}`); }
   assert.match(html, /\.modes button\[aria-pressed=true\]\{background:var\(--ink\);color:var\(--bg\)/);
   assert.match(html, /\.modes button\[aria-pressed=true\]::before\{content:\"✓\"/);
 });
