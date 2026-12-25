@@ -184,3 +184,9 @@ test('순위 탭: 제목·? 시트·로그인 전 카드·공동 순위 줄·기
   assert.match(html, /plateSvg\(r\.hobong[\s\S]{0,60}emblemSvg\(r\.badge/); // 줄마다 근속 각인판·출석 엠블럼
   assert.match(html, /경험치 규칙 시범 운영 중 — 확정 전/);
 });
+
+test('선택 버튼(.modes): 고른 쪽은 반전색·체크, 안 고른 쪽은 흐린 글씨로 구분한다', () => {
+  assert.match(html, /\.modes button\{[^}]*color:var\(--soft\)/);
+  assert.match(html, /\.modes button\[aria-pressed=true\]\{background:var\(--ink\);color:var\(--bg\)/);
+  assert.match(html, /\.modes button\[aria-pressed=true\]::before\{content:\"✓\"/);
+});

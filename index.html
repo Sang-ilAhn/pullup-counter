@@ -54,8 +54,8 @@ button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 .adj p{margin:0;text-align:center;color:var(--soft);font-size:15px}
 .hidden{display:none!important}
 .modes{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px;margin-top:14px;background:var(--line);padding:4px;border-radius:14px}
-.modes button{background:transparent;font-weight:800;min-height:44px;border-radius:11px}
-.modes button[aria-pressed=true]{background:var(--panel);box-shadow:0 1px 0 var(--line)}
+.modes button{background:transparent;color:var(--soft);font-weight:600;min-height:44px;border-radius:11px}
+.modes button[aria-pressed=true]{background:var(--ink);color:var(--bg);font-weight:800}.modes button[aria-pressed=true]::before{content:"✓";content:"✓" / "";margin-right:6px}
 .today{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:8px 14px;margin-top:12px}
 .trow{display:grid;grid-template-columns:62px minmax(0,1fr);gap:8px;padding:6px 0;font-size:15px}
 .trow+.trow{border-top:1px solid var(--line)}
@@ -433,7 +433,7 @@ ol.ladder.lock{opacity:.4}
 <script src="vendor/supabase-2.120.1.js"></script>
 <script>
 // 판 표시(빌드 날짜 + 식별자). game.js·sync.js를 고칠 때마다 이 한 곳만 올린다 — 옛 파일이 브라우저 캐시에 남아 판이 섞이는 것을 막는다
-const PU_BUILD = '20261225c';
+const PU_BUILD = '20261225d';
 document.write('<script src="game.js?v=' + PU_BUILD + '"><\/script><script src="sync.js?v=' + PU_BUILD + '"><\/script>');
 </script>
 <script>

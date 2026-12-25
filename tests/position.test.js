@@ -296,7 +296,7 @@ test('도움말 pos: 추월 인원·추정 상위 % 읽는 법, 만점 근거, �
     ['https://strengthlevel.com/strength-standards/pull-ups/kg', '일반 헬스 이용자와 비교해 보기']]);
 });
 
-test('판 표시: 2026-12-25 세 번째 판(검토 반영)', () => { assert.match(html, /const PU_BUILD = '20261225c';/); });
+test('판 표시: 2026-12-25 네 번째 판(선택 표시)', () => { assert.match(html, /const PU_BUILD = '20261225d';/); });
 
 // 검토 2026-12-25: 켜 둔 채 자정·월요일·1일을 넘기면 「나」 탭 마일리지와 오늘 카드가 어제 기준으로 남아 있었다
 test('탭 전환: 나·운동 탭을 열면 drawGame으로 지금 날짜 기준 다시 그리기, 순위 탭은 drawBoard(그대로)', () => {
