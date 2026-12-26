@@ -13,3 +13,4 @@
 - 설계: `docs/superpowers/specs/2026-12-21-gamification-design.md`, 계획: `docs/superpowers/plans/2026-12-21-gamification.md`
 - 시작점: claude.ai에서 만든 판(2026-12-21)을 그대로 옮김.
 - 외부 라이브러리: `vendor/supabase-2.120.1.js` = supabase-js 2.120.1 UMD 빌드(출처 `https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js`, 223,362바이트). CDN 변경에 영향받지 않게 저장소에 고정했다.
+- 글꼴: `vendor/fonts/barlow-condensed-{600,800}-latin.woff2` = Barlow Condensed(숫자용) Google Fonts v13 latin 파일(출처 `https://fonts.gstatic.com/s/barlowcondensed/v13/`), 라이선스 SIL OFL 1.1(`vendor/fonts/OFL.txt`, google/fonts 저장소 `ofl/barlowcondensed/OFL.txt`). 바깥 글꼴 주소가 늘어지면 화면이 안 그려져서 저장소에 두었다(2026-12-27).
