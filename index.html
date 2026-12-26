@@ -53,6 +53,8 @@ button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 .adj button{font-size:34px;font-weight:800;min-height:72px;background:var(--panel);border:1px solid var(--line)}
 .adj p{margin:0;text-align:center;color:var(--soft);font-size:15px}
 .hidden{display:none!important}
+.motto{margin:10px 0 0;padding-top:10px;border-top:1px solid var(--line);font-size:15px;font-weight:700;text-align:center;word-break:keep-all}
+.quote{margin:14px 0 2px;padding:14px 16px;border-left:4px solid var(--ink);word-break:keep-all}.quote p{margin:0;font-size:18px;line-height:1.5;font-weight:700}.quote footer{margin-top:6px;font-size:14px;color:var(--soft)}
 .modes{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px;margin-top:14px;background:var(--line);padding:4px;border-radius:14px}
 .modes button{background:transparent;color:light-dark(#50545b,#a4a9b0);font-weight:600;min-height:44px;border-radius:11px}
 .modes button[aria-pressed=true]{background:var(--ink);color:var(--bg);font-weight:800}.modes button[aria-pressed=true]::before{content:"✓";content:"✓" / "";margin-right:6px}
@@ -126,11 +128,24 @@ ol.ladder li b{display:block;font:800 16px/1 "Barlow Condensed",system-ui,sans-s
 @media(prefers-reduced-motion:reduce){.cbox i.pb{animation:none;box-shadow:none}.cbox i.pb::before{display:none}}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 /* 오늘 세트 체크칸: 빈 네모 / 체크된 네모 + 그 세트 개수 */
-.cks{display:flex;gap:12px;margin-top:6px}
-.ck{display:inline-flex;align-items:center;gap:4px;font:800 18px/1 "Barlow Condensed",-apple-system,sans-serif;color:var(--ink)}
-.ck svg{width:24px;height:24px;flex:none;fill:none;stroke:var(--steel);stroke-width:2}
-.ck.on svg rect{fill:var(--red);stroke:var(--red)}.ck.on svg path{stroke:#fff;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
-.ck small{font:600 12px/1 -apple-system,sans-serif;color:var(--soft)}
+.push{margin:6px 0 0;font-size:22px;line-height:1.3;font-weight:800;word-break:keep-all}.push.done{color:var(--red)}
+.cks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:8px 0 10px}
+.ck{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;min-height:92px;padding:8px 4px;border-radius:16px;border:2px solid var(--line);background:transparent;color:var(--soft);font-size:15px;font-weight:700}
+.ck svg{width:34px;height:34px;flex:none;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;opacity:.28}
+.ck.next{border-color:var(--red);border-style:dashed;color:var(--ink);animation:breathe 2.4s ease-in-out infinite}.ck.next svg{stroke:var(--red);opacity:.5}
+.ck.on{border-color:var(--red);background:var(--red);color:#fff;font-size:19px;font-weight:800}.ck.on svg{opacity:1}
+.ck.fresh{animation:stamp .45s cubic-bezier(.2,1.5,.4,1)}.ck.fresh svg path,.pro.fresh svg path{stroke-dasharray:30;animation:draw .4s .12s ease-out backwards}
+.pros{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,1fr);gap:10px;align-items:center;margin:0 0 10px;font-size:15px;font-weight:700}.pros>span{color:var(--soft);font-size:13px}
+.pro{display:flex;align-items:center;justify-content:center;gap:6px;min-height:46px;padding:4px 6px;border-radius:12px;border:2px solid var(--line);background:transparent;color:var(--soft);font-size:15px;font-weight:700}
+.pro svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;opacity:.35}
+.pro.next{border-color:var(--blue);border-style:dashed;color:var(--ink)}.pro.next svg{stroke:var(--blue);opacity:.7}.pro.next.lead{animation:breatheB 2.4s ease-in-out infinite}
+.pro[aria-pressed=true]{border-color:#1f5fd6;background:#1f5fd6;color:#fff}.pro[aria-pressed=true] svg{opacity:1}
+@keyframes breathe{0%,100%{box-shadow:0 0 0 0 rgba(224,58,44,.38)}50%{box-shadow:0 0 0 7px rgba(224,58,44,0)}}
+@keyframes breatheB{0%,100%{box-shadow:0 0 0 0 rgba(91,143,240,.4)}50%{box-shadow:0 0 0 6px rgba(91,143,240,0)}}
+@keyframes stamp{from{transform:scale(1.25)}to{transform:none}}
+@keyframes draw{from{stroke-dashoffset:30}to{stroke-dashoffset:0}}
+@media(prefers-reduced-motion:reduce){.ck,.ck.next,.ck.fresh,.pro.next.lead,.ck.fresh svg path,.pro.fresh svg path{animation:none}}
+body.isdone .stage,body.isdone #tempo,body.isdone #today .trow,body.isdone #today .motto,body.isdone #tCount{display:none}
 /* 보급 상자: 오늘 카드·결과 화면의 열기 단추와 열기 화면 */
 .crate svg{display:block}
 .sbtn{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;padding:6px 12px;border-radius:14px;background:#10131a;color:#ffd65c;border:2px solid #ffd65c;font-weight:800;font-size:15px;text-align:left;box-shadow:0 0 14px 2px rgba(255,214,92,.35);animation:glow 1.2s ease-in-out infinite alternate}
@@ -243,13 +258,18 @@ ol.ladder.lock{opacity:.4}
 
 <!-- 운동 -->
 <section id="pWork">
-<div class="modes" role="group" aria-label="모드"><button id="mTest">측정 모드</button><button id="mTrain">훈련 모드</button></div>
+<div class="modes" role="group" aria-label="모드"><button id="mTrain">훈련 모드</button><button id="mTest">측정 모드</button></div>
+<blockquote class="quote hidden" id="rQuote" role="status"><p id="rQuoteT"></p><footer id="rQuoteBy"></footer></blockquote>
 <section class="today" id="today" aria-label="오늘">
-  <div class="trow"><span class="tl">오늘 할 일</span><div class="tv"><span id="tPlan"></span><div class="cks" id="tBoxes"></div></div></div>
+  <p class="push" id="tPush"></p>
+  <p class="note" id="tPlan"></p>
+  <div class="cks" id="tBoxes" role="group" aria-label="오늘 세트"></div>
+  <div class="pros hidden" id="tPro" role="group" aria-label="오늘 단백질"></div>
   <div class="trow hidden" id="tAchRow"><span class="tl">최근 성취</span><span class="tv" id="tAch"></span></div>
   <div class="trow"><span class="tl">다음 목표</span><div class="tv"><span id="tGoal"></span><div class="tbar"><i id="tBar"></i></div></div></div>
   <div class="trow"><span class="tl">보급</span><div class="tv" id="tSupply"></div></div>
   <p class="note" id="tCount"></p>
+  <p class="motto" id="motto"></p>
 </section>
 <p id="tempo" class="note"></p>
 <section class="stage" aria-live="polite">
@@ -420,6 +440,7 @@ ol.ladder.lock{opacity:.4}
   <div class="shead"><h2 id="sSett">설정</h2><button class="ghost" data-close>닫기</button></div>
   <div class="set"><div>개수 음성<small>내려갈 때 하나, 둘, 셋…</small></div><button class="toggle" id="voice" aria-pressed="true" aria-label="개수 음성"></button></div>
   <div class="set"><div>화면 켜 두기<small>운동 중 화면이 꺼지지 않게</small></div><button class="toggle" id="awake" aria-pressed="true" aria-label="화면 켜 두기"></button></div>
+  <div class="set"><div>단백질 체크<small>하루 2번 · 이 휴대폰에만 저장돼요</small></div><button class="toggle" id="proOn" aria-pressed="true" aria-label="단백질 체크"></button></div>
   <p class="note" id="voiceNote"></p>
   <div id="setAcct" class="hidden">
     <label class="nick" id="nickLabel">순위표 별명(12자 이내)<input id="boardNick" maxlength="12" autocomplete="off"></label>
@@ -449,8 +470,8 @@ ol.ladder.lock{opacity:.4}
 <script src="vendor/supabase-2.120.1.js"></script>
 <script>
 // 판 표시(빌드 날짜 + 식별자). game.js·sync.js를 고칠 때마다 이 한 곳만 올린다 — 옛 파일이 브라우저 캐시에 남아 판이 섞이는 것을 막는다
-const PU_BUILD = '20261225e';
-document.write('<script src="game.js?v=' + PU_BUILD + '"><\/script><script src="sync.js?v=' + PU_BUILD + '"><\/script>');
+const PU_BUILD = '20261226b';
+document.write('<script src="game.js?v=' + PU_BUILD + '"><\/script><script src="sync.js?v=' + PU_BUILD + '"><\/script><script src="quotes.js?v=' + PU_BUILD + '"><\/script>');
 </script>
 <script>
 // 그래도 판이 섞였으면(RULE_V2·pullProfile·마일리지 순위·「내 위치」 함수가 없음) 한 번만 다시 불러온다
@@ -469,7 +490,7 @@ const { PREP, eventAt, koNum, dayKey, statsOf, BADGES, newBadges, backfillRanks 
 
 
 const $ = id => document.getElementById(id);
-const DEF = { up: 1.5, down: 1.5, voice: true, awake: true, mode: 'test', chal: false };
+const DEF = { up: 1.5, down: 1.5, voice: true, awake: true, mode: 'train', chal: false };
 // 측정 박자는 이 셋만 고른다(조절기 없음). 부사관은 열렸을 때만
 const PRESETS = [{ up: 1.5, down: 1.5, note: '병' }, { up: 2, down: 2, note: '영국 해병대' }, { up: 1.5, down: 3, note: '부사관', need: 2 }];
 const store = {
@@ -688,6 +709,7 @@ function show(v) {
   $('brag').classList.toggle('hidden', !last); // hot 복원으로 last가 없으면 뽐낼 기록이 없다
   drawHint();
   const going = v === 'run' || v === 'stopped';
+  document.body.classList.toggle('isdone', v === 'done'); $('rQuote').classList.toggle('hidden', !(v === 'done' && last && last.quote)); // 결과 화면은 명언 → 채워진 칸 → 결과 순서
   document.body.classList.toggle('notabs', going); $('tabs').classList.toggle('hidden', going); // 운동 중에는 탭 막대를 숨기고 운동 탭에 머문다
   if (going) setTab('Work');
   if (v !== 'done') $('share').classList.add('hidden');
@@ -715,7 +737,7 @@ function drawHint() { $('chalHint').classList.toggle('hidden', !(cfg.chal && cfg
 function drawCfg() {
   const sc = PU.scoreHistory(hist, ropts());
   $('voice').setAttribute('aria-pressed', cfg.voice);
-  $('awake').setAttribute('aria-pressed', cfg.awake);
+  $('awake').setAttribute('aria-pressed', cfg.awake); $('proOn').setAttribute('aria-pressed', cfg.pro !== false);
   $('chal').setAttribute('aria-pressed', !!cfg.chal);
   const ct = challengeTempo(sc);
   $('chalNote').textContent = `내려오기 ${ct.down.toFixed(1)}초(${ct.name} 박자 +0.5초), 목표 ${PU.challengeGoal(sc)}개`;
@@ -744,7 +766,14 @@ $('tPlus1').onclick = () => { count++; render(); };
 $('tPlus5').onclick = () => { count += 5; render(); };
 $('tReset').onclick = () => { count = 0; render(); };
 $('rLogin').onclick = () => $('login').onclick();
+// 저장하면 화면이 맨 위로 올라가 손가락 밑의 단추가 바뀐다. 잠깐 운동 화면의 누르기를 받지 않아 연달아 누른 탭이 다른 칸을 누르거나 한 번 더 저장하지 않게 한다(검토 2026-12-26)
+let holdUntil = 0;
+const HOLD_MS = 900;
+$('pWork').addEventListener('click', e => { if (Date.now() < holdUntil) { e.stopPropagation(); e.preventDefault(); } }, true);
+// 외장 키보드에서 Enter를 누르고 있으면 옮겨 간 단추까지 이어서 눌리는 것을 막는다
+$('pWork').addEventListener('keydown', e => { if (e.repeat && (e.key === 'Enter' || e.key === ' ')) e.preventDefault(); }, true);
 function finish(mode) {
+  holdUntil = Date.now() + HOLD_MS;
   const at = Date.now(), test = mode === 'test', before = PU.scoreHistory(hist, ropts());
   const rec = { id: PU.uuid(), at, n: count, up: test ? runCfg.up : cfg.up, down: test ? runCfg.down : cfg.down, mode };
   if (test && runCfg.chal) { const target = PU.challengeGoal(before); Object.assign(rec, { challenge: true, target, challengeOk: count >= target }); }
@@ -755,10 +784,13 @@ function finish(mode) {
   const got = newBadges(c, have); got.forEach(id => have[id] = at); store.set('pu.badges', have);
   last = Object.assign({ got, row, near: PU.nearMiss(sc, row), label: PU.statusOf(sc).label, opened: sc.unlocked > before.unlocked && PU.STATUSES[sc.unlocked - 1].open ? PU.STATUSES[sc.unlocked - 1].name : '' }, c);
   last.topBefore = Math.max(...before.best); // 결과 화면의 「내 위치」 줄: 이 세트 전의 최고
+  let nq = null; try { nq = window.PUQuotes && PUQuotes.nextQuote(store.get('pu.quotes', [])); } catch (e) {} // 여기서 멈추면 기록이 두 번 저장될 수 있어 감싼다
+  // 측정·훈련을 기록할 때마다 한 줄. 본 것은 이 휴대폰에만 적는다. 파일을 못 받았으면 명언 없이 기록만 한다
+  if (nq) { last.quote = nq.quote; store.set('pu.quotes', nq.seen); }
   last.id = rec.id; last.nudge = !PUSync.user && store.get('pu.nudge', '') !== dayKey(at); // 로그인 권유는 하루 한 번
   if (last.nudge) store.set('pu.nudge', dayKey(at));
   if (row.supplyPending && PUSync.user) { last.opening = true; openSupply(row.day).then(() => { if (last) last.opening = false; if (view === 'done') showResult(); }); } // 오늘 처음 문턱을 넘음: 보급 상자 열기
-  drawHist(); drawGame(); drawCfg(); showResult(); show('done'); setCue(`오늘 ${count}개 기록했어요`, 'up');
+  drawHist(); drawGame(); drawCfg(); showResult(); show('done'); setCue(`오늘 ${count}개 기록했어요`, 'up'); window.scrollTo(0, 0);
   // 입대는 무조건 먼저 축하하고, 진급은 가장 높은 계급으로 이어서 축하
   const rank = ['k14', 'k11', 'k8', 'k5', 'r18', 'r15', 'r12', 'r9', 'r6', 'r3'].find(id => got.includes(id));
   queue = [got.includes('first') && 'first', rank].filter(Boolean);
@@ -830,6 +862,7 @@ function showResult() {
   }
   $('rPay').textContent = pay;
   drawPosResult(r, last.topBefore);
+  if (last.quote) { $('rQuoteT').textContent = last.quote.text; $('rQuoteBy').textContent = last.quote.by; }
   const sg = PU.trainSuggest(sc);
   $('rNext').textContent = PU.nearMiss(sc, r) + (!last.test && !r.capped && sg > 0 ? ` · 근력엔 권장 ${sg}개` : '');
   $('rCheck').classList.toggle('hidden', !r.flag); // 확인 권장: 본인 화면에만 보인다
@@ -943,11 +976,42 @@ function drawGame() {
   drawToday(now, sc);
 }
 // 오늘 카드: 오늘 할 일(+●○○)·최근 성취·다음 목표·보급 줄, 그 아래 오늘 n/3세트 · 이번 주 n/5일
+// 같은 내용이면 다시 그리지 않는다 — 동기화·보급이 다시 그려도 체크 애니메이션과 누르던 단추가 끊기지 않게
+const htmlSeen = {};
+function setHtml(id, s) { if (htmlSeen[id] !== s) { htmlSeen[id] = s; $(id).innerHTML = s; } }
+let boxSeen = { day: '', sets: 0 }, boxFresh = -1, proFresh = -1;
+// 단백질: 오늘 몇 번 먹었는지만 이 휴대폰에 적는다('pu.pro' — 서버로 보내지 않고 경험치에도 넣지 않는다). 날이 바뀌면 0부터
+function drawPro(day, lead) {
+  const on = cfg.pro !== false; $('tPro').classList.toggle('hidden', !on);
+  if (on) setHtml('tPro', proHtml(proCount(store.get('pu.pro', null), day), { fresh: proFresh, lead }));
+}
+$('tPro').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const day = dayKey(Date.now()), was = proCount(store.get('pu.pro', null), day), i = Number(b.dataset.i), n = i < was ? was - 1 : was + 1;
+  store.set('pu.pro', { day, n }); proFresh = n > was ? n - 1 : -1; drawGame(); proFresh = -1;
+  const f = $('tPro').querySelectorAll('button')[i]; if (f) f.focus({ preventScroll: true });
+};
+// 빈 세트 칸: 개수를 적고 저장하는 곳(첫 측정 전이면 측정 시작)으로 데려간다
+$('tBoxes').onclick = e => {
+  if (!e.target.closest('button')) return;
+  const first = PU.todayPlan(hist, Date.now(), ropts()).kind === 'first';
+  const want = first ? 'test' : 'train';
+  if (cfg.mode !== want || view !== 'idle') setMode(want); // 이미 개수를 넣고 있었으면 그대로 둔다(setMode는 권장 개수로 바꾼다)
+  const go = $(first ? 'start' : 'tSave'); go.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); go.focus({ preventScroll: true });
+};
 function drawToday(now, sc) {
   const o = ropts(), plan = PU.todayPlan(hist, now, o), R = PU.RULE_V2;
-  $('tPlan').textContent = plan.text;
-  const noBox = plan.kind === 'sick' || plan.kind === 'weekFull';
-  $('tBoxes').classList.toggle('hidden', noBox); $('tBoxes').innerHTML = noBox ? '' : boxesHtml(setBoxes(sc, dayKey(now), R.dailySets));
+  const day = dayKey(now), boxes = setBoxes(sc, day, R.dailySets), sets = boxes.filter(v => v != null).length, hour = new Date(now + 9 * 36e5).getUTCHours(), late = hour >= 23 || hour < 5;
+  // 측정을 권하는 날(first·test)은 plan이 주 한도를 말하지 않는다. 이미 한 주를 다 채웠고 오늘 칸이 없으면 더 채울 수 없는 칸이라 보이지 않는다
+  const noBox = plan.kind === 'sick' || plan.kind === 'weekFull' || (sets === 0 && PU.weekDaysUsed(hist, now, o) >= R.weekDays);
+  // 재촉 한 줄: 쉬어야 할 때(부상·주 한도)와 첫 측정 전에는 계획 문구만 보인다
+  const push = !noBox && plan.kind !== 'first' && window.PUQuotes && PUQuotes.pushLine ? PUQuotes.pushLine({ sets, slots: R.dailySets, n: PU.trainSuggest(sc), day, hour }) : null;
+  $('tPush').textContent = push ? push.text : plan.text; $('tPush').classList.toggle('done', !!push && push.kind === 'done');
+  const sub = push && !plan.done && !late; $('tPlan').textContent = sub ? plan.text : ''; $('tPlan').classList.toggle('hidden', !sub);
+  if (boxSeen.day === day && sets > boxSeen.sets && sets <= R.dailySets) { boxFresh = sets - 1; setTimeout(() => { boxFresh = -1; }, 900); }
+  boxSeen = { day, sets };
+  setHtml('tBoxes', noBox ? '' : boxesHtml(boxes, { n: plan.kind === 'first' ? 0 : PU.trainSuggest(sc), fresh: boxFresh, calm: late })); $('tBoxes').classList.toggle('hidden', noBox);
+  drawPro(day, sets >= R.dailySets && !late && plan.kind !== 'sick');
   // 오늘 PB가 있으면 PB 마크와 함께 강조, 없으면 최근 성취
   const todayKey = dayKey(now), pbRow = sc.rows.filter(r => r.day === todayKey && r.targetHit && r.prevBest > 0).pop();
   const ach = PU.recentAchievement(have, now); $('tAchRow').classList.toggle('hidden', !pbRow && !ach);
@@ -1063,6 +1127,8 @@ function setMode(m) {
   if (view === 'idle' || view === 'done') { count = m === 'train' ? suggestNow() : 0; show('idle'); }
   drawCfg();
 }
+// 앱을 열 때·기록이 통째로 비거나 처음 들어올 때의 모드. 대기 화면에서만 바꾼다(운동 중·결과 화면은 건드리지 않음)
+const homeMode = () => { if (view === 'idle') setMode(hist.length ? 'train' : 'test'); };
 $('mTest').onclick = () => setMode('test');
 $('mTrain').onclick = () => setMode('train');
 let tt = 0;
@@ -1074,11 +1140,21 @@ function setBoxes(sc, day, slots) {
   const done = sc.rows.filter(r => r.day === day && r.h.n > 0 && !r.sick && !r.capped).sort((a, b) => a.h.at - b.h.at).map(r => r.h.n);
   return Array.from({ length: slots }, (_, i) => i < done.length ? done[i] : null);
 }
-function boxesHtml(boxes) {
-  const n = boxes.filter(v => v != null);
-  return `<span class="sr">오늘 ${n.length}/${boxes.length}세트${n.length ? ': ' + n.map(v => v + '개').join(', ') : ''}</span>` + boxes.map(v => v == null
-    ? '<span class="ck" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="20" rx="5"/></svg></span>'
-    : `<span class="ck on" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="20" rx="5"/><path d="M6.5 12.5l3.5 3.5 7.5-8.5"/></svg>${v}<small>개</small></span>`).join('');
+const CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg>';
+// 다 채운 칸은 붉은 바탕에 개수, 다음 칸 하나만 점선·흐린 체크로 숨 쉰다(움직이는 것은 화면에 하나). 빈칸은 누르면 저장하는 곳으로 간다 — 눌러서 채워지지는 않는다
+// n = 권장 개수(0이면 「지금」), fresh = 방금 채운 칸 번호(없으면 -1), calm = 재촉하지 않는 때(밤)
+function boxesHtml(boxes, { n = 0, fresh = -1, calm = false } = {}) {
+  const next = boxes.indexOf(null), done = boxes.filter(v => v != null);
+  return `<span class="sr">오늘 ${done.length}/${boxes.length}세트${done.length ? ': ' + done.map(v => v + '개').join(', ') : ''}</span>` + boxes.map((v, i) => v != null
+    ? `<span class="ck on${i === fresh ? ' fresh' : ''}" aria-hidden="true">${CHECK}${v}개</span>`
+    : `<button class="ck${i === next && !calm ? ' next' : ''}" aria-label="${i + 1}번째 세트 하러 가기">${CHECK}${i === next && !calm ? (n > 0 ? `지금 ${n}개` : '지금') : `${i + 1}세트`}</button>`).join('');
+}
+// 단백질 칸: 하루 PRO_SLOTS번. 채운 칸을 다시 누르면 취소. lead = 훈련 칸을 다 채워서 이제 여기가 숨 쉴 차례
+const PRO_SLOTS = 2;
+const proCount = (saved, day) => (saved && saved.day === day && Number.isInteger(saved.n) ? Math.max(0, Math.min(PRO_SLOTS, saved.n)) : 0);
+function proHtml(done, { fresh = -1, lead = false } = {}) {
+  return '<span aria-hidden="true">단백질</span>' + Array.from({ length: PRO_SLOTS }, (_, i) =>
+    `<button class="pro${i === done ? ' next' + (lead ? ' lead' : '') : ''}${i === fresh ? ' fresh' : ''}" data-i="${i}" aria-pressed="${i < done}" aria-label="단백질 ${i + 1}번째">${CHECK}${i < done ? '먹었다' : `${i + 1}번째`}</button>`).join('');
 }
 // 오늘 보급 상자 상태 — supplyLine(game.js)과 같은 판단 위에 「이 휴대폰에서 열었나」만 얹는다
 // none(못 받는 날) · wait(문턱 전, have/need) · closed(값을 아직 모름: 로그인·연결 필요) · ready(값이 정해졌고 아직 안 엶) · got(엶)
@@ -1434,8 +1510,9 @@ $('leave').onclick = () => {
   if (!confirm(`휴가권을 쓸까요?\n오늘부터 평일 ${PU.LEAVE_DAYS}일은 쉰 날로 세지 않아요. 쓴 뒤에는 되돌릴 수 없어요.`)) return;
   leaves.push(today); store.set('pu.leaves', leaves); drawGame(); syncSoon(); toast(`휴가권을 썼어요. 평일 ${PU.LEAVE_DAYS}일은 쉰 날로 세지 않아요`);
 };
-$('clear').onclick = () => { if (!confirm('이 휴대폰의 기록을 모두 지울까요? 되돌릴 수 없어요')) return; hist = []; store.set('pu.hist', hist); drawHist(); drawGame(); drawCfg(); };
+$('clear').onclick = () => { if (!confirm('이 휴대폰의 기록을 모두 지울까요? 되돌릴 수 없어요')) return; hist = []; store.set('pu.hist', hist); drawHist(); drawGame(); drawCfg(); homeMode(); };
 $('voice').onclick = () => { cfg.voice = !cfg.voice; store.set('pu.cfg2', cfg); drawCfg(); };
+$('proOn').onclick = () => { cfg.pro = cfg.pro === false; store.set('pu.cfg2', cfg); drawCfg(); drawGame(); };
 $('awake').onclick = () => { cfg.awake = !cfg.awake; store.set('pu.cfg2', cfg); drawCfg(); };
 $('presets').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
@@ -1473,7 +1550,7 @@ function dropAccount() {
   if (synced) { leaves = []; store.set('pu.leaves', leaves); } // 다시 로그인하면 pullLeaves로 돌아온다
   sick = []; store.set('pu.sick', sick); // 부상 휴가는 서버에 올라간 것만 있다(로그인해야 시작 가능) — 다시 로그인하면 pullSick으로 돌아온다
   curUid = null; loginDone = false; profile = null; profLoaded = false;
-  drawHist(); drawGame(); drawCfg();
+  drawHist(); drawGame(); drawCfg(); homeMode();
 }
 // 저장된 연결 표시가 지금 계정과 다르면(세션이 복구 안 돼 로그아웃 이벤트를 못 받았거나 다른 계정으로 바뀜) 그 계정의 흔적을 정리한다
 function dropStale(uid) {
@@ -1511,7 +1588,9 @@ async function syncAll() {
     const same = () => PUSync.user && PUSync.user.id === uid; // 기다리는 사이 로그아웃·계정 바뀜이면 그만둔다
     const rows = await PUSync.pullSets();
     if (!same()) return;
-    hist = PU.mergeHist(hist, rows.map(PUSync.fromRow)); PU.markOwned(hist, rows.map(r => r.id), uid);
+    const wasEmpty = !hist.length;
+    hist = PU.mergeHist(hist, rows.map(PUSync.fromRow)); if (wasEmpty && hist.length) homeMode(); // 새 휴대폰에서 로그인해 기록이 처음 들어옴
+    PU.markOwned(hist, rows.map(r => r.id), uid);
     PU.setServerXp(hist, rows); store.set('pu.hist', hist); // 이미 있던 기록에도 서버 xp(sxp)를 붙인다(mergeHist는 있는 기록을 바꾸지 않음)
     // xp는 보내지 않는다(서버 rescore가 계산). 닫힌 주라 서버가 거부할 기록은 미리 빼서 센다
     plan = PU.planPush(hist, rows, uid, { now: Date.now(), createdAt: profile.created_at });
@@ -1646,7 +1725,7 @@ $('boardNick').onchange = async () => {
   catch (e) { $('boardNick').value = profile.nickname; toast('별명을 바꾸지 못했어요'); }
 };
 window.addEventListener('online', syncSoon);
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncSoon(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { if (view === 'idle' || view === 'done') drawGame(); syncSoon(); } }); // 켜 둔 채 날·밤낮이 바뀌었을 수 있다
 PUSync.init(u => { // 로그인한 사용자가 바뀔 때만 불린다
   if (!u) { dropAccount(); drawAuth(); return; } // 다른 기기·만료로 로그아웃된 경우도 같은 정리
   if (curUid && curUid !== u.id) dropAccount(); // 로그아웃 없이 다른 계정으로 바뀐 경우
@@ -1654,7 +1733,9 @@ PUSync.init(u => { // 로그인한 사용자가 바뀔 때만 불린다
 }).then(r => { if (r === 'cancel') toast('로그인을 취소했어요'); if (!PUSync.user && navigator.onLine) dropStale(null); drawAuth(); afterLogin(); }) // 오프라인에서 켜면 세션 확인이 안 될 뿐이므로 지우지 않는다
   .catch(() => drawAuth());
 
-drawCfg(); drawHist(); setMode(cfg.mode === 'train' ? 'train' : 'test'); drawGame(); show('idle');
+$('motto').textContent = window.PUQuotes ? PUQuotes.MOTTO : ''; $('motto').classList.toggle('hidden', !window.PUQuotes);
+drawCfg(); drawHist(); homeMode(); // 앱을 열면 늘 훈련(사용자 2026-12-26). 기록이 하나도 없는 첫날만 측정부터(0개가 실수로 저장되지 않게). 저장된 pu.cfg2.mode는 예전에 켤 때마다 저절로 적힌 값이라 쓰지 않는다
+ drawGame(); show('idle');
 }
 </script>
 </body>

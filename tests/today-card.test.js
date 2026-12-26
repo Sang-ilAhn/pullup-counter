@@ -8,7 +8,7 @@ const PU = require('../game.js');
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 const cut = (from, to) => { const a = html.indexOf(from), b = html.indexOf(to, a); assert.ok(a >= 0 && b > a, from); return html.slice(a, b); };
 const T = new Function('PU', cut('/* 오늘 카드 — 순수 함수', '/* 오늘 카드 — 순수 함수 끝 */') +
-  '\nreturn { setBoxes, boxesHtml, supplyBox, supplyOdds, crateSvg };')(PU);
+  '\nreturn { setBoxes, boxesHtml, proCount, proHtml, PRO_SLOTS, supplyBox, supplyOdds, crateSvg };')(PU);
 
 // 2027-01-11(월) 평일, 2027-01-09(토) 주말. KST 정오 무렵 시각
 const at = (day, h = 12, m = 0) => Date.parse(`${day}T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00+09:00`);
@@ -26,13 +26,22 @@ test('체크칸: 0개 세트·다른 날 세트·하루 한도를 넘은 넷째 
   assert.deepEqual(T.setBoxes(sc, WD, 3), [5, 5, 5]);
 });
 
-test('체크칸 마크업: 체크된 네모에 개수, 빈 네모, 화면 낭독용 요약', () => {
-  const h = T.boxesHtml([8, null, null]);
-  assert.equal((h.match(/class="ck on"/g) || []).length, 1);
-  assert.equal((h.match(/class="ck"/g) || []).length, 2);
-  assert.match(h, /<\/svg>8<small>개<\/small>/);
+test('체크칸 마크업: 채운 칸에 개수, 다음 칸 하나만 강조, 빈칸은 단추, 화면 낭독용 요약', () => {
+  const h = T.boxesHtml([8, null, null], { n: 10 });
+  assert.equal((h.match(/class="ck on"/g) || []).length, 1); assert.equal((h.match(/class="ck next"/g) || []).length, 1); assert.equal((h.match(/class="ck"/g) || []).length, 1);
+  assert.equal((h.match(/<button/g) || []).length, 2); assert.match(h, /<\/svg>8개<\/span>/); assert.match(h, /<\/svg>지금 10개<\/button>/); assert.match(h, /<\/svg>3세트<\/button>/);
   assert.match(h, /오늘 1\/3세트: 8개/);
   assert.doesNotMatch(h, /[●○]/); // 동그라미 표기는 쓰지 않는다
+  assert.doesNotMatch(T.boxesHtml([8, null, null], { calm: true }), /next/); // 밤에는 숨 쉬지 않는다
+  assert.doesNotMatch(T.boxesHtml([1, 2, 3]), /next|<button/);
+  assert.equal((T.boxesHtml([1, 2, null], { fresh: 1 }).match(/fresh/g) || []).length, 1);
+});
+
+test('단백질 칸: 날이 바뀌거나 값이 깨지면 0, 두 칸까지, 다음 칸은 하나', () => {
+  assert.equal(T.proCount({ day: WD, n: 1 }, WD), 1); assert.equal(T.proCount({ day: WE, n: 2 }, WD), 0); assert.equal(T.proCount({ day: WD, n: 99 }, WD), T.PRO_SLOTS);
+  for (const bad of [null, undefined, 'x', {}, { day: WD, n: 'a' }, { day: WD, n: -3 }]) assert.equal(T.proCount(bad, WD), 0);
+  const h = T.proHtml(1); assert.equal((h.match(/aria-pressed="true"/g) || []).length, 1); assert.equal((h.match(/ next/g) || []).length, 1); assert.doesNotMatch(h, /lead/);
+  assert.match(T.proHtml(0, { lead: true }), /next lead/); assert.doesNotMatch(T.proHtml(2, { lead: true }), /next|lead/);
 });
 
 test('보급 상자: 문턱 전에는 진행(오늘 합/문턱)', () => {

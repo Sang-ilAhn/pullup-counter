@@ -357,8 +357,8 @@ test('화면: 「내 또래」 구역 — 작은 제목, 나이대 4칸(data-a·
   for (const id of ['peerTop', 'peerSub', 'peerNext', 'peerKr']) assert.ok(peer.includes(`id="${id}"`), id);
   assert.ok(peer.indexOf('id="peerTop"') > peer.indexOf('id="ageUnits"')); // 큰 글은 버튼 아래
   // 운동 탭의 document.querySelector('.modes')는 문서의 첫 .modes(측정·훈련 전환)를 뜻한다 — 새 버튼 묶음이 그 앞에 오면 안 된다
-  assert.match(html.slice(html.indexOf('class="modes"') - 5, html.indexOf('class="modes"') + 80), /class="modes" role="group" aria-label="모드"><button id="mTest">/);
-  assert.ok(html.indexOf('id="ageUnits"') > html.indexOf('id="mTest"'));
+  assert.match(html.slice(html.indexOf('class="modes"') - 5, html.indexOf('class="modes"') + 80), /class="modes" role="group" aria-label="모드"><button id="mTrain">/);
+  assert.ok(html.indexOf('id="ageUnits"') > html.indexOf('id="mTrain"'));
 });
 
 test('화면: 「내 또래」 모양 — 얇은 윗선, 큰 글은 posTop보다 작은 굵은 21px, 4칸은 320px 폭에서도 한 줄(✓ 여백·글자 줄임)', () => {
@@ -601,7 +601,7 @@ test('도움말 pos: 노르웨이 기준(집단·출처·판독 오차·그립·
     ['https://strengthlevel.com/strength-standards/pull-ups/kg', '일반 헬스 이용자와 비교해 보기']]);
 });
 
-test('판 표시: 2026-12-25 다섯 번째 판(내 또래)', () => { assert.match(html, /const PU_BUILD = '20261225e';/); });
+test('판 표시: 2026-12-26 첫 판(명언·훈련 먼저)', () => { assert.match(html, /const PU_BUILD = '20261226b';/); });
 
 // 검토 2026-12-25: 켜 둔 채 자정·월요일·1일을 넘기면 「나」 탭 마일리지와 오늘 카드가 어제 기준으로 남아 있었다
 test('탭 전환: 나·운동 탭을 열면 drawGame으로 지금 날짜 기준 다시 그리기, 순위 탭은 drawBoard(그대로)', () => {
