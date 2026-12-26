@@ -252,10 +252,10 @@ test('판 섞임 가드: 마일리지 순위 함수(PU.mileBoardRows·mileBoardG
     new Function('window', 'PU', 'PUSync', 'sessionStorage', 'location', guard)(w, PUo, Syncv, ss, { reload: () => reloads++ });
     return { reloads, stale: ss.m['pu.stale'] || null };
   };
-  const full = { RULE_V2: {}, mileBoardRows() {}, mileBoardGap() {}, norwayLine() {}, marineGoal() {}, peerLine() {} }, sync = { pullProfile() {}, mileageBoard() {} };
+  const full = { RULE_V2: {}, mileBoardRows() {}, mileBoardGap() {}, norwayLine() {}, marineGoal() {}, peerLine() {} }, sync = { pullProfile() {}, mileageBoard() {}, recheck() {} };
   assert.deepEqual(run(full, sync, false), { reloads: 0, stale: null });
   assert.deepEqual(run(full, sync, true), { reloads: 0, stale: null }); // 맞으면 표시를 지운다
-  for (const [p, q, name] of [...['mileBoardRows', 'mileBoardGap', 'norwayLine', 'marineGoal', 'peerLine'].map(k => [{ ...full, [k]: undefined }, sync, k]), [full, { pullProfile() {} }, 'mileageBoard']]) {
+  for (const [p, q, name] of [...['mileBoardRows', 'mileBoardGap', 'norwayLine', 'marineGoal', 'peerLine'].map(k => [{ ...full, [k]: undefined }, sync, k]), [full, { pullProfile() {}, recheck() {} }, 'mileageBoard'], [full, { pullProfile() {}, mileageBoard() {} }, 'recheck']]) {
     assert.deepEqual(run(p, q, false), { reloads: 1, stale: '1' }, name);
     assert.deepEqual(run(p, q, true), { reloads: 0, stale: '1' }, name + ' 두 번째는 다시 부르지 않음');
   }

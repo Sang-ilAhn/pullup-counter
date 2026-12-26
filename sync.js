@@ -10,7 +10,7 @@
 'use strict';
 const SB_URL = 'https://eyvpvinacwetyfoynxrd.supabase.co';
 const SB_KEY = 'sb_publishable_xtzIFNF91NDRfjuf20f-Gw_RmBiNz52';
-let sb = null, user = null, unsure = false, notify = null, fresh = false;
+let sb = null, user = null, unsure = false, checking = false, notify = null, fresh = false;
 
 function client() {
   if (!sb && root.supabase && root.supabase.createClient) {
@@ -22,7 +22,7 @@ function client() {
 // 읽지 못하면 남아 있다고 본다 — 모르면 기록을 지우지 않는 쪽으로
 function stored(c) {
   try {
-    const k = (c.auth && c.auth.storageKey) || 'sb-' + new URL(SB_URL).hostname.split('.')[0] + '-auth-token';
+    const k = (c && c.auth && c.auth.storageKey) || 'sb-' + new URL(SB_URL).hostname.split('.')[0] + '-auth-token';
     return !!root.localStorage.getItem(k);
   } catch (e) { return true; }
 }
@@ -37,7 +37,9 @@ async function init(onChange) {
   notify = onChange || null;
   if (c) {
     let data = null, error = null;
+    checking = stored(c); // 첫 확인이 끝날 때까지(토큰 갱신을 재시도하면 최대 약 26초) 화면은 로그인 단추를 보이지 않는다
     try { ({ data, error } = await c.auth.getSession()); } catch (e) { error = e; }
+    checking = false;
     user = data && data.session ? data.session.user : null;
     unsure = !user && !!error && stored(c);
     c.auth.onAuthStateChange((event, s) => {
@@ -48,7 +50,7 @@ async function init(onChange) {
       // 토큰 갱신 등 같은 사용자의 이벤트는 무시. 확인 못 함에서 로그아웃으로 확인된 것은 알린다(정리할 것이 있을 수 있다)
       if (((user && user.id) !== prev || (was && !user)) && notify) notify(user);
     });
-  }
+  } else unsure = stored(null); // SDK 파일(vendor)을 못 받음: 저장된 세션이 있으면 로그아웃이 아니라 확인 못 함이다. 다시 열기 전에는 recheck로도 확인할 수 없다(ready=false)
   if (/access_token|error=/.test(location.hash || '') || /[?&](error|error_code|error_description)=/.test(location.search || '')) { // 주소에 남은 로그인 결과를 지운다(해시·쿼리 모두)
     const qs = new URLSearchParams(location.search || ''); ['error', 'error_code', 'error_description'].forEach(k => qs.delete(k));
     history.replaceState(null, '', location.pathname + (qs.toString() ? '?' + qs : ''));
@@ -190,6 +192,6 @@ function _testSetClient(c, u) { sb = c; user = u; }
 
 root.PUSync = { init, recheck, signIn, signOut, ensureProfile, pullProfile, createProfile, saveProfile, toRow, fromRow, pullSets, pushSets,
   pullLeaves, pushLeave, leaderboard, mileageBoard, supplyDays, drawSupply, pullHolidays, pullSick, startSick, endSick, appConfig, _testSetClient,
-  get user() { return user; }, get unsure() { return unsure; }, get fresh() { return fresh && !!user; } };
+  get user() { return user; }, get unsure() { return unsure; }, get checking() { return checking; }, get ready() { return !!client(); }, get fresh() { return fresh && !!user; } };
 if (typeof module !== 'undefined' && module.exports) module.exports = root.PUSync;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

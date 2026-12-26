@@ -55,10 +55,12 @@ function makeLS(init = {}) {
 }
 // 가짜 서버: sets·profiles·나머지 표는 빈 값. supabase 클라이언트 모양(auth·from·rpc)으로 sync.js에 넣는다
 function makeServer({ ls, session = 'none', prof = { nickname: '나', created_at: '2026-12-01T00:00:00Z', hobong: 3, badge: '-', rank_label: '이병', unlocked: 1 }, sets = [] } = {}) {
-  const S = { sets: new Map(sets.map(r => [r.id, r])), prof, session, listeners: [], calls: [] };
+  const S = { sets: new Map(sets.map(r => [r.id, r])), prof, session, listeners: [], calls: [], gate: null, gateIf: () => true, held: 0, signOuts: 0, signOutGate: null };
   S.getSession = async () => {
     if (S.session === 'ok') return { data: { session: SESSION }, error: null };
     if (S.session === 'fail') return { data: { session: null }, error: retryable() }; // 연결 끊김·503: SDK는 저장된 세션을 남겨 둔다
+    if (S.session === 'hang') return new Promise(() => {}); // 첫 확인이 끝나지 않음(토큰 갱신을 재시도하는 동안)
+    if (S.session === 'later') return S.later.then(() => ({ data: { session: SESSION }, error: null })); // 확인이 늦게 끝남
     if (S.session === 'invalid') { ls.removeItem(AK); return { data: { session: null }, error: Object.assign(new Error('Invalid Refresh Token'), { status: 400 }) }; } // SDK가 지운다
     return { data: { session: null }, error: null };
   };
@@ -67,7 +69,7 @@ function makeServer({ ls, session = 'none', prof = { nickname: '나', created_at
     storageKey: AK,
     getSession: () => S.getSession(),
     onAuthStateChange: f => { S.listeners.push(f); return { data: { subscription: { unsubscribe() {} } } }; },
-    signOut: async () => { ls.removeItem(AK); S.emit('SIGNED_OUT', null); return { error: null }; },
+    signOut: async () => { S.signOuts++; if (S.signOutGate) await S.signOutGate; ls.removeItem(AK); S.emit('SIGNED_OUT', null); return { error: null }; },
     signInWithOAuth: async () => ({ data: {}, error: null })
   };
   const handle = q => {
@@ -82,7 +84,7 @@ function makeServer({ ls, session = 'none', prof = { nickname: '나', created_at
     const q = { table, ops: [] }, b = {};
     for (const m of ['select', 'eq', 'neq', 'order', 'range', 'maybeSingle', 'single', 'upsert', 'insert', 'update', 'delete', 'or', 'lte', 'gte', 'in', 'is'])
       b[m] = (...a) => { q.ops.push([m, ...a]); return b; };
-    b.then = (ok, bad) => Promise.resolve(handle(q)).then(ok, bad);
+    b.then = (ok, bad) => Promise.resolve(table === 'sets' && S.gate && S.gateIf(q) ? (S.held++, S.gate) : null).then(() => handle(q)).then(ok, bad); // gate: sets 요청을 붙잡아 둔다(그사이 다른 창이 저장)
     return b;
   };
   const rpc = async fn => ({ data: fn === 'supply_of' ? 10 : [], error: null });
@@ -92,10 +94,10 @@ function makeServer({ ls, session = 'none', prof = { nickname: '나', created_at
 const row = h => ({ id: h.id, user_id: UID, at: new Date(h.at).toISOString(), mode: h.mode, n: h.n, up: h.up, down: h.down, challenge: false, challenge_ok: false, target: null, xp: 5 });
 
 // 앱 한 창을 연다. ls(저장소)·server를 넘기면 다른 창과 나눠 쓴다
-async function boot({ ls, server, hash = '', confirmAns = true, pu = PU, sync = 'new', clock: c0 } = {}) {
+async function boot({ ls, server, hash = '', confirmAns = true, pu = PU, sync = 'new', clock: c0, noSdk = false } = {}) {
   ls = ls || makeLS();
   server = server || makeServer({ ls });
-  const clk = { now: c0 != null ? c0 : T0 };
+  const clk = { now: c0 != null ? c0 : T0, wall: 0 }; // now = 단조 시계(타이머·performance), wall = 벽시계(Date)가 그보다 앞선 만큼
   const timers = []; let seq = 0;
   const setTimeout_ = (f, ms = 0) => { const id = ++seq; timers.push({ id, at: clk.now + Math.max(0, ms), f }); return id; };
   const clearTimeout_ = id => { const i = timers.findIndex(t => t.id === id); if (i >= 0) timers.splice(i, 1); };
@@ -110,7 +112,7 @@ async function boot({ ls, server, hash = '', confirmAns = true, pu = PU, sync = 
     clk.now = end; await flush();
   };
   const suspend = ms => { clk.now += ms; }; // 화면이 잠겨 타이머가 하나도 돌지 못함
-  class FDate extends Date { constructor(...a) { if (a.length) super(...a); else super(clk.now); } static now() { return clk.now; } }
+  class FDate extends Date { constructor(...a) { if (a.length) super(...a); else super(clk.now + clk.wall); } static now() { return clk.now + clk.wall; } }
   const els = {}, docOn = {}, winOn = {};
   const document = {
     getElementById: id => els[id] || (els[id] = makeEl(id)), querySelector: () => els.__q || (els.__q = makeEl('__q')), querySelectorAll: () => [],
@@ -120,14 +122,14 @@ async function boot({ ls, server, hash = '', confirmAns = true, pu = PU, sync = 
   const window = { addEventListener: (k, f) => { (winOn[k] = winOn[k] || []).push(f); }, scrollTo() {}, PUQuotes };
   const navigator = { onLine: true };
   // sync.js는 전역(location·history·localStorage·supabase)을 쓴다. 창마다 새로 불러 자기 클라이언트를 갖게 한다
-  Object.assign(globalThis, { supabase: { createClient: () => server.client }, location: { hash, search: '', pathname: '/', origin: 'http://x' }, history: { replaceState() {} }, localStorage: ls });
+  Object.assign(globalThis, { supabase: noSdk ? undefined : { createClient: () => server.client }, location: { hash, search: '', pathname: '/', origin: 'http://x' }, history: { replaceState() {} }, localStorage: ls });
   let PUSync;
   if (sync === 'new') { delete require.cache[require.resolve(SYNC)]; PUSync = require(SYNC); }
   else PUSync = sync(server, ls); // 옛 sync.js 흉내(판 섞임)
   window.PUSync = PUSync;
   const names = ['PU', 'PUSync', 'PUQuotes', 'document', 'window', 'navigator', 'localStorage', 'performance', 'setTimeout', 'clearTimeout',
     'requestAnimationFrame', 'cancelAnimationFrame', 'confirm', 'matchMedia', 'Date', 'Image', 'speechSynthesis', 'SpeechSynthesisUtterance'];
-  const tail = '\nreturn { get view() { return view; }, get count() { return count; }, get capCount() { return capCount; }, get hist() { return hist; }, get tab() { return tab; }, get last() { return last; }, setTab };';
+  const tail = '\nreturn { get view() { return view; }, get count() { return count; }, get capCount() { return capCount; }, get hist() { return hist; }, get tab() { return tab; }, get last() { return last; }, setTab, restore: () => restoreDraft() };';
   const api = new Function(...names, APP + tail)(pu, PUSync, PUQuotes, document, window, navigator, ls, { now: () => clk.now - T0 }, setTimeout_, clearTimeout_,
     () => 0, () => {}, msg => { confirms.push(msg); return typeof confirmAns === 'function' ? confirmAns(msg) : confirmAns; }, () => ({ matches: true }), FDate, function () {}, undefined, undefined);
   await flush();
@@ -141,7 +143,7 @@ async function boot({ ls, server, hash = '', confirmAns = true, pu = PU, sync = 
   };
   const fire = (on, k) => (on[k] || []).forEach(f => f({}));
   const shown = id => !$(id).classList.contains('hidden');
-  return { api, $, tap, ls, server, clk, advance, suspend, PUSync, confirms, shown, online: () => fire(winOn, 'online'), visible: () => fire(docOn, 'visibilitychange') };
+  return { api, $, tap, ls, server, clk, advance, suspend, PUSync, confirms, shown, online: () => fire(winOn, 'online'), visible: () => fire(docOn, 'visibilitychange'), hide: () => fire(winOn, 'pagehide') };
 }
 // 훈련 n개 저장
 const trainSave = async (w, n) => { await w.advance(1000); w.$('tReset').onclick(); for (let i = 0; i < n; i++) w.$('tPlus1').onclick(); w.tap('tSave'); };
@@ -335,9 +337,10 @@ test('초안은 30분 안·같은 날·아직 저장 안 된 id일 때만 되살
 
 test('두 창이 같은 초안을 되살려도 한 번만 저장된다', async () => {
   const ls = makeLS({ 'pu.hist': [rec(1, { mode: 'test', n: 10 })], 'pu.badges': { first: 1 }, 'pu.draft': { id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', n: 6, runCfg: { up: 1.5, down: 1.5, chal: false }, cap: 6, chal: false, at: T0 - 60e3 } });
-  const A = await boot({ ls }), B = await boot({ ls });
-  assert.equal(A.api.view, 'stopped'); assert.equal(B.api.view, 'stopped');
-  A.tap('done'); B.tap('done');
+  const A = await boot({ ls }); let B = await boot({ ls });
+  assert.equal(A.api.view, 'stopped'); assert.equal(B.api.view, 'idle', 'A가 살아 있으면 B는 되살리지 않는다');
+  A.hide(); const C = await boot({ ls }); assert.equal(C.api.view, 'stopped'); // A가 뒤로 간 채(bfcache) 살아 돌아와도
+  A.tap('done'); C.tap('done'); B = C;
   assert.equal(ls.json('pu.hist').filter(h => h.id === 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee').length, 1); assert.equal(B.api.view, 'idle');
 });
 
@@ -389,4 +392,130 @@ test('저장 처리가 0.9초보다 오래 걸려도 끝난 직후 누르기는 
   await trainSave(w, 5); const t = w.clk.now;
   w.clk.now = t + 100; assert.equal(w.tap('again'), false, '저장 직후 누르기는 막힌다');
   w.clk.now = t + 1000; assert.equal(w.tap('again'), true);
+});
+
+/* 독립 검토(2026-12-27) 뒤 보강 */
+test('P1-1: SDK 파일만 못 받아도(클라이언트 없음) 저장된 세션이 있으면 기록·휴가권을 지우지 않고, 「연결되면」이 아니라 「다시 열면」으로 안내한다', async () => {
+  const H = [rec(1, { owner: UID }), rec(2)];
+  { const ls = makeLS({ 'pu.hist': H, 'pu.linked': UID, 'pu.leaves': ['2026-12-22'], [AK]: { access_token: 'old' } });
+    const w = await boot({ ls, noSdk: true }); await w.advance(2000);
+    assert.equal(ls.json('pu.hist').length, 2); assert.equal(ls.json('pu.linked'), UID); assert.deepEqual(ls.json('pu.leaves'), ['2026-12-22']);
+    assert.equal(w.PUSync.unsure, true); assert.ok(!w.shown('hLogin') && !w.shown('auth'));
+    assert.match(w.$('wAcct').textContent, /다시 열/); assert.doesNotMatch(w.$('wAcct').textContent + w.$('syncNote').textContent, /연결되면/);
+    w.online(); await w.advance(1000); assert.equal(ls.json('pu.hist').length, 2); }
+  { const ls = makeLS({ 'pu.hist': H, 'pu.linked': UID }); await boot({ ls, noSdk: true }); assert.deepEqual(ls.json('pu.hist').map(h => h.id), [rec(2).id], '저장된 세션이 없으면 지금처럼 정리'); }
+});
+
+test('P1-2: 올리기 전 두 창에서 한쪽이 로그아웃해도, 다른 창이 옛 배열로 정리해 안 올린 세트를 지우지 않는다', async () => {
+  const ls = makeLS({ 'pu.hist': [rec(1)], [AK]: { access_token: 'ok' } }), server = makeServer({ ls, session: 'ok' });
+  const a = await boot({ ls, server }); await a.advance(1000); const b = await boot({ ls, server }); await b.advance(1000);
+  assert.ok(a.shown('linkBox') && b.shown('linkBox'));
+  await trainSave(a, 5); await trainSave(a, 6);
+  a.$('linkNo').onclick(); await a.advance(500); await b.advance(500); // 로그아웃 알림이 두 창에 다 간다
+  assert.deepEqual(ls.json('pu.hist').map(h => h.n).sort(), [5, 6, 8]);
+  await trainSave(b, 7); assert.deepEqual(ls.json('pu.hist').map(h => h.n).sort(), [5, 6, 7, 8]);
+});
+
+test('P1-2: 다른 계정 기록을 정리할 때도(dropOthers) 다른 창이 넣은 세트를 지우지 않는다', async () => {
+  const ls = makeLS({ 'pu.hist': [rec(1, { owner: OTHER }), rec(2)], [AK]: { access_token: 'ok' } }), server = makeServer({ ls, session: 'later' });
+  let open; server.later = new Promise(r => { open = r; });
+  const w = await boot({ ls, server });
+  ls.setItem('pu.hist', JSON.stringify([rec(3, { n: 4 }), rec(1, { owner: OTHER }), rec(2)])); // 그사이 다른 창이 4개를 저장
+  open(); await w.advance(1000); assert.equal(w.PUSync.user.id, UID);
+  assert.deepEqual(ls.json('pu.hist').map(h => h.id).sort(), [rec(2).id, rec(3).id]);
+});
+
+test('P2-1: 동기화가 서버를 기다리는 사이 다른 창이 저장한 세트를 덮지 않는다(내려받기·올리기·서버 값 다시 받기)', async () => {
+  const H = [rec(1, { owner: UID })], has = (ls, id) => ls.json('pu.hist').some(h => h.id === id);
+  const isPush = q => q.ops.some(o => o[0] === 'upsert');
+  for (const at of ['pull', 'push', 'refresh']) {
+    const ls = makeLS({ 'pu.hist': H, 'pu.linked': UID, [AK]: { access_token: 'ok' } }), server = makeServer({ ls, session: 'ok', sets: H.map(row) });
+    const w = await boot({ ls, server }); await w.advance(5000);
+    let open; const hold = f => { server.gateIf = f; server.held = 0; server.gate = new Promise(r => { open = r; }); };
+    if (at === 'pull') { hold(q => !isPush(q)); w.online(); await w.advance(600); }
+    if (at === 'push') { hold(isPush); await trainSave(w, 6); await w.advance(600); }
+    if (at === 'refresh') { await trainSave(w, 6); await w.advance(1000); hold(q => !isPush(q)); await w.advance(3000); } // 올린 뒤 3.5초에 서버 값을 다시 받는다
+    assert.equal(server.held, 1, at + ': 서버 요청을 붙잡았다');
+    const other = rec(7, { n: 3 }); ls.setItem('pu.hist', JSON.stringify([other, ...ls.json('pu.hist')])); // 다른 창이 저장
+    open(); server.gate = null; await w.advance(5000);
+    assert.ok(has(ls, other.id), at + ': 다른 창 세트가 남는다');
+    assert.ok(ls.json('pu.hist').filter(h => h.id !== other.id).every(h => h.owner === UID), at + ': 올린 세트에는 표시가 붙는다');
+    assert.equal(server.sets.size, 2, at);
+  }
+});
+
+test('P2-2: 측정 중인 다른 창의 초안은 되살리지 않는다(원래 창이 끝까지 센 개수가 남는다)', async () => {
+  const ls = makeLS({ 'pu.hist': [rec(1, { mode: 'test', n: 10 })], 'pu.badges': { first: 1 } });
+  const a = await boot({ ls }); await measure(a, 3);
+  const b = await boot({ ls, clock: a.clk.now + 2000 }); assert.equal(b.api.view, 'idle', '살아 있는 창의 초안');
+  await a.advance(2 * 3000); a.tap('stop'); assert.equal(a.api.count, 5); a.tap('done');
+  assert.deepEqual(ls.json('pu.hist').map(h => h.n), [5, 10]);
+  await b.advance(20000); assert.equal(b.api.view, 'idle'); assert.equal(ls.json('pu.hist').length, 2);
+});
+
+test('P2-2: 원래 창이 사라졌으면(닫힘·새로고침) 초안을 되살린다 — 새로고침은 바로, 알림 없이 닫힌 창은 잠시 뒤', async () => {
+  const base = () => ({ 'pu.hist': [rec(1, { mode: 'test', n: 10 })], 'pu.badges': { first: 1 } });
+  { const ls = makeLS(base()); const a = await boot({ ls }); await measure(a, 3); a.tap('stop'); a.hide();
+    const b = await boot({ ls, clock: a.clk.now + 500 }); assert.equal(b.api.view, 'stopped'); assert.equal(b.api.count, 3); }
+  { const ls = makeLS(base()); const a = await boot({ ls }); await measure(a, 3); // 휴대폰이 앱을 알림 없이 닫음(pagehide 없음)
+    const b = await boot({ ls, clock: a.clk.now + 1000 }); assert.equal(b.api.view, 'idle');
+    await b.advance(20000); assert.equal(b.api.view, 'stopped'); assert.equal(b.api.count, 3); }
+});
+
+test('P2-2: 같은 id가 다른 개수로 이미 저장돼 있으면 조용히 버리지 않는다(안 올렸으면 묻고 바꾸고, 올라갔으면 알리고 화면에 둔다)', async () => {
+  const id = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd', draft = { id, n: 9, runCfg: { up: 1.5, down: 1.5, chal: false }, cap: 9, chal: false, at: T0 - 60e3 };
+  const base = [rec(1, { mode: 'test', n: 10 })];
+  const open = async (ans, owner) => {
+    const ls = makeLS({ 'pu.hist': base, 'pu.badges': { first: 1 }, 'pu.draft': draft }), w = await boot({ ls, confirmAns: ans });
+    assert.equal(w.api.view, 'stopped');
+    ls.setItem('pu.hist', JSON.stringify([{ ...rec(5, { mode: 'test', n: 7 }), id, ...(owner ? { owner } : {}) }, ...base])); // 그사이 다른 창(또는 동기화)이 같은 세트를 7개로 저장
+    w.tap('done'); return { w, ls };
+  };
+  { const { w, ls } = await open(false); assert.equal(w.confirms.length, 1); assert.match(w.confirms[0], /7개[\s\S]*9개로 바꿀까요/); assert.equal(w.api.view, 'stopped', '취소하면 화면에 둔다');
+    assert.deepEqual(ls.json('pu.hist').map(h => h.n), [7, 10]); }
+  { const { ls } = await open(true); assert.deepEqual(ls.json('pu.hist').map(h => [h.id === id, h.n]), [[true, 9], [false, 10]], '안 올린 기록은 같은 id로 바꾼다(두 번 저장 없음)'); }
+  { const { w, ls } = await open(true, UID); assert.equal(w.confirms.length, 0); assert.equal(w.api.view, 'stopped'); assert.match(w.$('toast').textContent, /7개로 계정에/); assert.equal(ls.json('pu.hist').length, 2); }
+});
+
+test('P2-2: 저장 실패 뒤 고친 개수가 초안에 남고, 다시 열어 완료해도 한 번만 저장된다', async () => {
+  const ls = makeLS({ 'pu.hist': [rec(1, { mode: 'test', n: 10 })], 'pu.badges': { first: 1 } });
+  const w = await boot({ ls }); await measure(w, 5); w.tap('stop'); w.$('minus').onclick(); w.$('minus').onclick();
+  ls.failKeys.add('pu.hist'); w.tap('done'); ls.failKeys.clear(); w.hide();
+  const w2 = await boot({ ls, clock: w.clk.now + 1000 }); assert.equal(w2.api.view, 'stopped'); assert.equal(w2.api.count, 3);
+  w2.tap('done'); assert.deepEqual(ls.json('pu.hist').map(h => h.n), [3, 10]);
+  const w3 = await boot({ ls, clock: w2.clk.now + 1000 }); assert.equal(w3.api.view, 'idle'); assert.equal(ls.json('pu.hist').length, 2);
+});
+
+test('P2-3: 저장된 세션이 있으면 첫 확인이 끝나기 전에도 로그인 단추·권유·모두 지우기를 숨기고, 로그인한 적 없으면 로그인 단추가 바로 보인다', async () => {
+  { const ls = makeLS({ 'pu.hist': [rec(1)], [AK]: { access_token: 'old' } }); const w = await boot({ ls, server: makeServer({ ls, session: 'hang' }) });
+    assert.ok(!w.shown('hLogin') && !w.shown('auth')); assert.ok(!w.shown('clear'));
+    await trainSave(w, 5); assert.ok(!w.api.last.nudge); assert.equal(ls.json('pu.hist').length, 2); }
+  { const ls = makeLS({ 'pu.hist': [rec(1)] }); const w = await boot({ ls, server: makeServer({ ls, session: 'hang' }) });
+    assert.ok(w.shown('hLogin') && w.shown('auth')); }
+});
+
+test('P2-4: 로그아웃을 누르면 바로 「로그아웃하는 중」을 보이고 두 번 누르기를 막는다', async () => {
+  const ls = makeLS({ 'pu.hist': [rec(1, { owner: UID })], 'pu.linked': UID, [AK]: { access_token: 'ok' } }), server = makeServer({ ls, session: 'ok', sets: [row(rec(1))] });
+  const w = await boot({ ls, server }); await w.advance(1000);
+  let open; server.signOutGate = new Promise(r => { open = r; });
+  w.$('logout').onclick(); await w.advance(10);
+  assert.match(w.$('logout').textContent, /로그아웃하는 중/); assert.equal(w.$('logout').disabled, true);
+  w.$('logout').onclick(); w.$('linkNo').onclick(); await w.advance(10); assert.equal(server.signOuts, 1);
+  open(); await w.advance(100); assert.equal(w.$('logout').disabled, false); assert.equal(ls.json('pu.linked'), null);
+});
+
+test('기기가 잠들어 performance.now()가 멈춰도(벽시계만 감) 10초 넘게 비면 멈추고, 벽시계 보정(앞으로 몇 초·뒤로)에는 끊지 않는다', async () => {
+  const fresh = async () => { const w = await boot({ ls: makeLS({ 'pu.hist': [rec(1, { mode: 'test', n: 12 })], 'pu.badges': { first: 1 } }) }); await measure(w, 4); return w; };
+  { const w = await fresh(); w.clk.wall += 120e3; await w.advance(300); assert.equal(w.api.view, 'stopped'); assert.equal(w.api.count, 4); }
+  { const w = await fresh(); w.clk.wall += 5000; await w.advance(300); assert.equal(w.api.view, 'run'); await w.advance(6000); assert.equal(w.api.count, 6); }
+  { const w = await fresh(); w.clk.wall -= 3600e3; await w.advance(6300); assert.equal(w.api.view, 'run'); assert.equal(w.api.count, 6); }
+});
+
+test('쉬는 날·훈련 처음 값과 초안 복원이 어긋나지 않는다(되살린 개수가 훈련 처음 값에 덮이지 않고, 버리면 훈련 처음 값이 돌아온다)', async () => {
+  const today = PU.dayKey(T0), id = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+  const ls = makeLS({ 'pu.hist': [rec(1, { n: 6, at: T0 - 3600e3 }), rec(2, { mode: 'test', n: 10, at: T0 - 86400e3 * 3 })], 'pu.badges': { first: 1 }, 'pu.leaves': [today],
+    'pu.draft': { id, n: 9, runCfg: { up: 1.5, down: 1.5, chal: false }, cap: 9, chal: false, at: T0 - 60e3 } });
+  const w = await boot({ ls }); assert.equal(w.api.view, 'stopped'); assert.equal(w.api.count, 9);
+  w.$('discard').onclick(); w.$('mTrain').onclick(); assert.equal(w.api.view, 'idle'); assert.equal(w.api.count, 6, '그날 마지막 훈련 개수');
+  assert.equal(ls.json('pu.draft'), null);
 });
