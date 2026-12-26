@@ -519,3 +519,8 @@ test('쉬는 날·훈련 처음 값과 초안 복원이 어긋나지 않는다(�
   w.$('discard').onclick(); w.$('mTrain').onclick(); assert.equal(w.api.view, 'idle'); assert.equal(w.api.count, 6, '그날 마지막 훈련 개수');
   assert.equal(ls.json('pu.draft'), null);
 });
+
+test('주석이 같은 줄의 코드를 삼키지 않는다: 기록이 처음 들어오면 훈련 모드로(검토 2026-12-27)', () => {
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'index.html'), 'utf8');
+  assert.match(src, /\n\s*if \(wasEmpty && hist\.length\) homeMode\(\);/); // 줄 맨 앞에서 시작한다
+});

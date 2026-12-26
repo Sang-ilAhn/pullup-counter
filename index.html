@@ -1768,7 +1768,8 @@ async function syncAll() {
     const rows = await PUSync.pullSets();
     if (!same()) return;
     const wasEmpty = !hist.length;
-    hist = PU.mergeHist(histNow(), rows.map(PUSync.fromRow)); // pu.hist를 쓰는 곳은 모두 쓰기 직전 저장소와 합친다 — 기다리는 사이 다른 창이 저장한 세트를 덮지 않게(검토 P2-1) if (wasEmpty && hist.length) homeMode(); // 새 휴대폰에서 로그인해 기록이 처음 들어옴
+    hist = PU.mergeHist(histNow(), rows.map(PUSync.fromRow)); // pu.hist를 쓰는 곳은 모두 쓰기 직전 저장소와 합친다 — 기다리는 사이 다른 창이 저장한 세트를 덮지 않게(검토 P2-1)
+    if (wasEmpty && hist.length) homeMode(); // 새 휴대폰에서 로그인해 기록이 처음 들어옴
     PU.markOwned(hist, rows.map(r => r.id), uid);
     PU.setServerXp(hist, rows); store.set('pu.hist', hist); // 이미 있던 기록에도 서버 xp(sxp)를 붙인다(mergeHist는 있는 기록을 바꾸지 않음)
     // xp는 보내지 않는다(서버 rescore가 계산). 닫힌 주라 서버가 거부할 기록은 미리 빼서 센다
