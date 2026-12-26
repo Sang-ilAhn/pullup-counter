@@ -10,7 +10,7 @@
 'use strict';
 const SB_URL = 'https://eyvpvinacwetyfoynxrd.supabase.co';
 const SB_KEY = 'sb_publishable_xtzIFNF91NDRfjuf20f-Gw_RmBiNz52';
-let sb = null, user = null;
+let sb = null, user = null, unsure = false, notify = null, fresh = false;
 
 function client() {
   if (!sb && root.supabase && root.supabase.createClient) {
@@ -18,17 +18,35 @@ function client() {
   }
   return sb;
 }
+// 이 휴대폰에 로그인(세션)이 저장돼 있는가. SDK는 토큰이 정말 무효이거나 로그아웃하면 지우고, 연결이 안 돼 갱신만 못 했으면 남겨 둔다.
+// 읽지 못하면 남아 있다고 본다 — 모르면 기록을 지우지 않는 쪽으로
+function stored(c) {
+  try {
+    const k = (c.auth && c.auth.storageKey) || 'sb-' + new URL(SB_URL).hostname.split('.')[0] + '-auth-token';
+    return !!root.localStorage.getItem(k);
+  } catch (e) { return true; }
+}
 // 로그인 상태가 바뀌면 onChange(user)를 부른다. 카카오 동의를 취소하고 돌아오면 'cancel'을 돌려준다.
+// 세션을 확인하지 못했으면(신호가 약하거나 서버가 멈춰 토큰 갱신이 실패했는데 저장된 세션은 남아 있음) user는 null이고 unsure가 true다.
+// 이것은 로그아웃이 아니다 — 화면은 이때 기록을 정리하지 않는다. 갱신이 되면(TOKEN_REFRESHED) 또는 recheck로 확인되면 onChange(user),
+// 그대로 로그아웃으로 확인되면(SDK가 세션을 지움) onChange(null)을 부른다(2026-12-27 검토 data-1: 26초 만에 기록이 전부 지워졌다)
 async function init(onChange) {
   const cancelled = /error=access_denied/.test((location.hash || '') + '&' + (location.search || ''));
+  fresh = /access_token=/.test(location.hash || ''); // 카카오 로그인에서 막 돌아왔다(화면이 남은 단계로 데려갈 때 쓴다)
   const c = client();
+  notify = onChange || null;
   if (c) {
-    const { data } = await c.auth.getSession();
-    user = data.session ? data.session.user : null;
+    let data = null, error = null;
+    try { ({ data, error } = await c.auth.getSession()); } catch (e) { error = e; }
+    user = data && data.session ? data.session.user : null;
+    unsure = !user && !!error && stored(c);
     c.auth.onAuthStateChange((event, s) => {
-      if (event !== 'SIGNED_IN' && event !== 'SIGNED_OUT') return;
-      const prev = user && user.id; user = s ? s.user : null;
-      if ((user && user.id) !== prev && onChange) onChange(user); // 토큰 갱신 등 같은 사용자의 이벤트는 무시
+      if (event !== 'SIGNED_IN' && event !== 'SIGNED_OUT' && event !== 'TOKEN_REFRESHED') return;
+      if (event !== 'SIGNED_OUT' && !(s && s.user)) return; // 세션 없는 알림을 로그아웃으로 읽지 않는다
+      const prev = user && user.id, was = unsure;
+      user = event === 'SIGNED_OUT' ? null : s.user; unsure = false;
+      // 토큰 갱신 등 같은 사용자의 이벤트는 무시. 확인 못 함에서 로그아웃으로 확인된 것은 알린다(정리할 것이 있을 수 있다)
+      if (((user && user.id) !== prev || (was && !user)) && notify) notify(user);
     });
   }
   if (/access_token|error=/.test(location.hash || '') || /[?&](error|error_code|error_description)=/.test(location.search || '')) { // 주소에 남은 로그인 결과를 지운다(해시·쿼리 모두)
@@ -37,13 +55,26 @@ async function init(onChange) {
   }
   return cancelled ? 'cancel' : user;
 }
+// 확인 못 한 세션을 다시 확인한다(연결이 돌아왔을 때·화면으로 돌아왔을 때 화면이 부른다). 확인되면 onChange가 불린다.
+// SDK는 갱신에 실패한 토큰을 1분 동안 다시 보내지 않으므로 그 사이에는 그대로 확인 못 함으로 남는다
+async function recheck() {
+  const c = client();
+  if (!c || user || !unsure) return user;
+  let r = null;
+  try { r = await c.auth.getSession(); } catch (e) { return user; }
+  if (user || !unsure) return user; // 기다리는 사이 onAuthStateChange가 먼저 처리했다
+  const s = r && r.data && r.data.session;
+  if (s && s.user) { user = s.user; unsure = false; if (notify) notify(user); }
+  else if (!stored(c)) { unsure = false; if (notify) notify(null); } // SDK가 세션을 지웠다 = 정말 로그아웃
+  return user;
+}
 function signIn() {
   const c = client(); if (!c) return Promise.reject(new Error('offline'));
   return c.auth.signInWithOAuth({ provider: 'kakao', options: { redirectTo: location.origin + location.pathname } });
 }
 async function signOut() { // 이 기기에서만 나간다(다른 기기 로그인은 유지)
   const c = client(); if (c) { const r = await c.auth.signOut({ scope: 'local' }); if (r && r.error) throw r.error; }
-  user = null;
+  user = null; unsure = false;
 }
 function check(r) { if (r.error) throw r.error; return r.data; }
 // 서버가 요청을 읽고 거부했는가(트리거·제약·권한 — PostgREST 오류 코드가 있음). 연결 오류는 코드가 비어 있다.
@@ -157,8 +188,8 @@ async function appConfig() {
 // node 시험에서만 쓴다: 가짜 클라이언트와 사용자를 넣는다
 function _testSetClient(c, u) { sb = c; user = u; }
 
-root.PUSync = { init, signIn, signOut, ensureProfile, pullProfile, createProfile, saveProfile, toRow, fromRow, pullSets, pushSets,
+root.PUSync = { init, recheck, signIn, signOut, ensureProfile, pullProfile, createProfile, saveProfile, toRow, fromRow, pullSets, pushSets,
   pullLeaves, pushLeave, leaderboard, mileageBoard, supplyDays, drawSupply, pullHolidays, pullSick, startSick, endSick, appConfig, _testSetClient,
-  get user() { return user; } };
+  get user() { return user; }, get unsure() { return unsure; }, get fresh() { return fresh && !!user; } };
 if (typeof module !== 'undefined' && module.exports) module.exports = root.PUSync;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
