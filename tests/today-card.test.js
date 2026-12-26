@@ -8,7 +8,7 @@ const PU = require('../game.js');
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 const cut = (from, to) => { const a = html.indexOf(from), b = html.indexOf(to, a); assert.ok(a >= 0 && b > a, from); return html.slice(a, b); };
 const T = new Function('PU', cut('/* 오늘 카드 — 순수 함수', '/* 오늘 카드 — 순수 함수 끝 */') +
-  '\nreturn { setBoxes, boxesHtml, proCount, proHtml, PRO_SLOTS, supplyBox, supplyOdds, crateSvg };')(PU);
+  '\nreturn { setBoxes, boxesHtml, testCard, proCount, proHtml, PRO_SLOTS, supplyBox, supplyOdds, crateSvg };')(PU);
 
 // 2027-01-11(월) 평일, 2027-01-09(토) 주말. KST 정오 무렵 시각
 const at = (day, h = 12, m = 0) => Date.parse(`${day}T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00+09:00`);
@@ -93,4 +93,13 @@ test('상자 그림: 닫힘·열림 모두 SVG, 열림에만 새는 빛', () => 
   assert.match(T.crateSvg(40), /^<span class="crate"><svg width="40"/);
   assert.doesNotMatch(T.crateSvg(40), /<ellipse/);
   assert.match(T.crateSvg(40, true), /<ellipse/);
+});
+
+test('측정 모드 카드: 최고 + 1에 도전, 박자 도전 목표, 첫 기록, 이미 잰 날은 훈련으로 안내', () => {
+  assert.deepEqual(T.testCard({ best: 12, goal: 0, measured: false }), { push: '지금 최고는 12개. 13개에 도전하라.', sub: '측정한 개수도 오늘 훈련 1세트로 기록돼요' });
+  assert.equal(T.testCard({ best: 12, goal: 9, measured: false }).push, '박자 도전. 목표는 9개다.');
+  assert.equal(T.testCard({ best: 0, goal: 0, measured: false }).push, '이 박자의 첫 기록을 남겨라.');
+  assert.doesNotMatch(T.testCard({ best: 12, goal: 9, measured: true }).push, /도전|목표/);
+  const h = T.boxesHtml([8, null, null], { n: 10, label: '측정하기' }); assert.match(h, /<\/svg>측정하기<\/button>/); assert.doesNotMatch(h, /지금/);
+  assert.doesNotMatch(T.boxesHtml([null, null, null], { label: '측정하기', calm: true }), /측정하기/); // 밤에는 권하지 않는다
 });

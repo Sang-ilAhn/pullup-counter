@@ -601,7 +601,7 @@ test('도움말 pos: 노르웨이 기준(집단·출처·판독 오차·그립·
     ['https://strengthlevel.com/strength-standards/pull-ups/kg', '일반 헬스 이용자와 비교해 보기']]);
 });
 
-test('판 표시: 2026-12-26 첫 판(명언·훈련 먼저)', () => { assert.match(html, /const PU_BUILD = '20261226b';/); });
+test('판 표시: 2026-12-26 첫 판(명언·훈련 먼저)', () => { assert.match(html, /const PU_BUILD = '20261226c';/); });
 
 // 검토 2026-12-25: 켜 둔 채 자정·월요일·1일을 넘기면 「나」 탭 마일리지와 오늘 카드가 어제 기준으로 남아 있었다
 test('탭 전환: 나·운동 탭을 열면 drawGame으로 지금 날짜 기준 다시 그리기, 순위 탭은 drawBoard(그대로)', () => {

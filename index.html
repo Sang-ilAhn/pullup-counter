@@ -470,7 +470,7 @@ ol.ladder.lock{opacity:.4}
 <script src="vendor/supabase-2.120.1.js"></script>
 <script>
 // 판 표시(빌드 날짜 + 식별자). game.js·sync.js를 고칠 때마다 이 한 곳만 올린다 — 옛 파일이 브라우저 캐시에 남아 판이 섞이는 것을 막는다
-const PU_BUILD = '20261226b';
+const PU_BUILD = '20261226c';
 document.write('<script src="game.js?v=' + PU_BUILD + '"><\/script><script src="sync.js?v=' + PU_BUILD + '"><\/script><script src="quotes.js?v=' + PU_BUILD + '"><\/script>');
 </script>
 <script>
@@ -747,6 +747,7 @@ function drawCfg() {
   $('tempo').textContent = cfg.mode === 'train' ? '훈련 모드' : cfg.chal ? `${ct.up.toFixed(1)}초 / ${ct.down.toFixed(1)}초 (${ct.name} 박자 +0.5초) · 도전` : `${cfg.up}초 / ${cfg.down}초` + (pr ? ` (${pr.note})` : '');
   $('presets').innerHTML = list.map(x => `<button class="ghost${pr === x ? ' on' : ''}" aria-pressed="${pr === x}" data-p="${PRESETS.indexOf(x)}">${x.note} ${x.up}/${x.down}</button>`).join('');
   drawHint();
+  drawToday(Date.now(), sc); // 모드·박자·도전을 바꾸면 오늘 카드 문구도 바뀐다
 }
 
 /* 버튼 */
@@ -991,10 +992,11 @@ $('tPro').onclick = e => {
   store.set('pu.pro', { day, n }); proFresh = n > was ? n - 1 : -1; drawGame(); proFresh = -1;
   const f = $('tPro').querySelectorAll('button')[i]; if (f) f.focus({ preventScroll: true });
 };
+const measuredToday = now => hist.some(x => x.mode !== 'train' && x.n > 0 && dayKey(x.at) === dayKey(now));
 // 빈 세트 칸: 개수를 적고 저장하는 곳(첫 측정 전이면 측정 시작)으로 데려간다
 $('tBoxes').onclick = e => {
   if (!e.target.closest('button')) return;
-  const first = PU.todayPlan(hist, Date.now(), ropts()).kind === 'first';
+  const now = Date.now(), first = PU.todayPlan(hist, now, ropts()).kind === 'first' || (cfg.mode === 'test' && !measuredToday(now)); // 측정 모드면 그대로 측정으로
   const want = first ? 'test' : 'train';
   if (cfg.mode !== want || view !== 'idle') setMode(want); // 이미 개수를 넣고 있었으면 그대로 둔다(setMode는 권장 개수로 바꾼다)
   const go = $(first ? 'start' : 'tSave'); go.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); go.focus({ preventScroll: true });
@@ -1006,11 +1008,13 @@ function drawToday(now, sc) {
   const noBox = plan.kind === 'sick' || plan.kind === 'weekFull' || (sets === 0 && PU.weekDaysUsed(hist, now, o) >= R.weekDays);
   // 재촉 한 줄: 쉬어야 할 때(부상·주 한도)와 첫 측정 전에는 계획 문구만 보인다
   const push = !noBox && plan.kind !== 'first' && window.PUQuotes && PUQuotes.pushLine ? PUQuotes.pushLine({ sets, slots: R.dailySets, n: PU.trainSuggest(sc), day, hour }) : null;
-  $('tPush').textContent = push ? push.text : plan.text; $('tPush').classList.toggle('done', !!push && push.kind === 'done');
-  const sub = push && !plan.done && !late; $('tPlan').textContent = sub ? plan.text : ''; $('tPlan').classList.toggle('hidden', !sub);
+  // 측정 모드면 문구·다음 칸을 측정에 맞춘다(칸·단백질·목표·보급은 두 모드가 같다 — 측정도 한 세트로 센다)
+  const tc = push && cfg.mode === 'test' && sets < R.dailySets && !late ? testCard({ best: sc.best[PU.beatStatus(cfg, sc.unlocked)] || 0, goal: cfg.chal ? PU.challengeGoal(sc) : 0, measured: measuredToday(now) }) : null;
+  $('tPush').textContent = tc ? tc.push : push ? push.text : plan.text; $('tPush').classList.toggle('done', !!push && push.kind === 'done');
+  const sub = push && !plan.done && !late; $('tPlan').textContent = sub ? (tc ? tc.sub : plan.text) : ''; $('tPlan').classList.toggle('hidden', !sub);
   if (boxSeen.day === day && sets > boxSeen.sets && sets <= R.dailySets) { boxFresh = sets - 1; setTimeout(() => { boxFresh = -1; }, 900); }
   boxSeen = { day, sets };
-  setHtml('tBoxes', noBox ? '' : boxesHtml(boxes, { n: plan.kind === 'first' ? 0 : PU.trainSuggest(sc), fresh: boxFresh, calm: late })); $('tBoxes').classList.toggle('hidden', noBox);
+  setHtml('tBoxes', noBox ? '' : boxesHtml(boxes, { n: plan.kind === 'first' ? 0 : PU.trainSuggest(sc), fresh: boxFresh, calm: late, label: cfg.mode === 'test' && !measuredToday(now) ? '측정하기' : '' })); $('tBoxes').classList.toggle('hidden', noBox);
   drawPro(day, sets >= R.dailySets && !late && plan.kind !== 'sick');
   // 오늘 PB가 있으면 PB 마크와 함께 강조, 없으면 최근 성취
   const todayKey = dayKey(now), pbRow = sc.rows.filter(r => r.day === todayKey && r.targetHit && r.prevBest > 0).pop();
@@ -1143,11 +1147,17 @@ function setBoxes(sc, day, slots) {
 const CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg>';
 // 다 채운 칸은 붉은 바탕에 개수, 다음 칸 하나만 점선·흐린 체크로 숨 쉰다(움직이는 것은 화면에 하나). 빈칸은 누르면 저장하는 곳으로 간다 — 눌러서 채워지지는 않는다
 // n = 권장 개수(0이면 「지금」), fresh = 방금 채운 칸 번호(없으면 -1), calm = 재촉하지 않는 때(밤)
-function boxesHtml(boxes, { n = 0, fresh = -1, calm = false } = {}) {
+function boxesHtml(boxes, { n = 0, fresh = -1, calm = false, label = '' } = {}) {
   const next = boxes.indexOf(null), done = boxes.filter(v => v != null);
   return `<span class="sr">오늘 ${done.length}/${boxes.length}세트${done.length ? ': ' + done.map(v => v + '개').join(', ') : ''}</span>` + boxes.map((v, i) => v != null
     ? `<span class="ck on${i === fresh ? ' fresh' : ''}" aria-hidden="true">${CHECK}${v}개</span>`
-    : `<button class="ck${i === next && !calm ? ' next' : ''}" aria-label="${i + 1}번째 세트 하러 가기">${CHECK}${i === next && !calm ? (n > 0 ? `지금 ${n}개` : '지금') : `${i + 1}세트`}</button>`).join('');
+    : `<button class="ck${i === next && !calm ? ' next' : ''}" aria-label="${i + 1}번째 세트 하러 가기">${CHECK}${i === next && !calm ? label || (n > 0 ? `지금 ${n}개` : '지금') : `${i + 1}세트`}</button>`).join('');
+}
+// 측정 모드의 오늘 카드 문구. best = 고른 박자의 최고(0이면 그 박자 첫 측정), goal = 박자 도전 목표(도전이 꺼져 있으면 0), measured = 오늘 이미 쟀나
+// 잰 날에는 또 최고에 도전하라고 하지 않는다 — 남은 칸은 훈련으로 안내한다
+function testCard({ best, goal, measured }) {
+  if (measured) return { push: '오늘 측정은 끝났다. 남은 칸은 훈련이다.', sub: '측정은 하루 한 번이면 충분해요' };
+  return { push: goal > 0 ? `박자 도전. 목표는 ${goal}개다.` : best > 0 ? `지금 최고는 ${best}개. ${best + 1}개에 도전하라.` : '이 박자의 첫 기록을 남겨라.', sub: '측정한 개수도 오늘 훈련 1세트로 기록돼요' };
 }
 // 단백질 칸: 하루 PRO_SLOTS번. 채운 칸을 다시 누르면 취소. lead = 훈련 칸을 다 채워서 이제 여기가 숨 쉴 차례
 const PRO_SLOTS = 2;

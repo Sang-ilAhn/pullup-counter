@@ -60,9 +60,9 @@ test('저장 직후 연달아 누르기·빈칸 누르기가 기록과 개수를
   assert.match(html, /function finish\(mode\) \{\r?\n\s*holdUntil = Date\.now\(\) \+ HOLD_MS;/); // 저장보다 먼저 잠근다
   let rep = 0; on.keydown({ repeat: true, key: 'Enter', preventDefault: () => rep++ }); on.keydown({ repeat: false, key: 'Enter', preventDefault: () => rep++ }); assert.equal(rep, 1);
   // 빈칸 누르기: 이미 훈련 대기 화면이면 넣던 개수를 그대로 둔다
-  const run = (mode, view, kind) => { const calls = [], els = {}, get = id => els[id] || (els[id] = { scrollIntoView() {}, focus() { calls.push('focus:' + id); } });
-    new Function('$', 'PU', 'hist', 'ropts', 'cfg', 'view', 'setMode', 'matchMedia', src("$('tBoxes').onclick", '\nfunction drawToday'))(get, { todayPlan: () => ({ kind }) }, [], () => ({}), { mode }, view, m => calls.push('mode:' + m), () => ({ matches: true }));
+  const run = (mode, view, kind, measured = false) => { const calls = [], els = {}, get = id => els[id] || (els[id] = { scrollIntoView() {}, focus() { calls.push('focus:' + id); } });
+    new Function('$', 'PU', 'hist', 'ropts', 'cfg', 'view', 'setMode', 'matchMedia', 'measuredToday', src("$('tBoxes').onclick", '\nfunction drawToday'))(get, { todayPlan: () => ({ kind }) }, [], () => ({}), { mode }, view, m => calls.push('mode:' + m), () => ({ matches: true }), () => measured);
     els.tBoxes.onclick({ target: { closest: () => ({}) } }); return calls; };
-  assert.deepEqual(run('train', 'idle', 'train'), ['focus:tSave']); assert.deepEqual(run('test', 'idle', 'train'), ['mode:train', 'focus:tSave']);
+  assert.deepEqual(run('train', 'idle', 'train'), ['focus:tSave']); assert.deepEqual(run('test', 'idle', 'train'), ['focus:start']); assert.deepEqual(run('test', 'idle', 'train', true), ['mode:train', 'focus:tSave']); // 측정 모드면 측정으로, 오늘 이미 쟀으면 훈련으로
   assert.deepEqual(run('train', 'done', 'train'), ['mode:train', 'focus:tSave']); assert.deepEqual(run('train', 'idle', 'first'), ['mode:test', 'focus:start']);
 });
