@@ -213,3 +213,27 @@ test('mileageBoard: rpc mileage_board를 POST로 {unit}만 보내 부르고 행�
   use(() => ({ data: null, error: { code: 'PGRST202', message: 'Could not find the function' } }));
   await assert.rejects(PUSync.mileageBoard('month'), e => e.code === 'PGRST202');
 });
+
+/* 기록 지우기(2026-12-27): 행을 지우지 않고 「훈련 0개」로 고친다 */
+test('eraseSet: 지우기(delete)가 아니라 update로 열 권한 안의 열만 0개 훈련으로 고치고, 내 행(id·user_id)만 집어 되받는다', async () => {
+  const f = use(() => ({ data: [{ id: 'a', n: 0, mode: 'train' }], error: null }));
+  assert.equal(await PUSync.eraseSet('a'), true);
+  const q = f.calls[0];
+  assert.equal(q.table, 'sets'); assert.ok(!op(q, 'delete'), '행을 지우지 않는다(다른 휴대폰이 되살린다)');
+  assert.deepEqual(op(q, 'update')[1], { n: 0, mode: 'train', challenge: false, challenge_ok: false, target: null });
+  const allowed = ['n', 'mode', 'up', 'down', 'challenge', 'challenge_ok', 'target']; // 열 권한 update(...)
+  Object.keys(op(q, 'update')[1]).forEach(k => assert.ok(allowed.includes(k), k));
+  assert.deepEqual(q.ops.filter(o => o[0] === 'eq').map(o => o.slice(1)), [['id', 'a'], ['user_id', UID]]);
+  assert.ok(op(q, 'select'), '고쳐진 행을 되받는다');
+});
+
+test('eraseSet: 고쳐진 행이 0개(없는 id·다른 사람 행)이거나 값이 다르면 false, 서버 거부(닫힌 주)는 false, 연결 오류·로그인 만료는 던진다', async () => {
+  use(() => ({ data: [], error: null })); assert.equal(await PUSync.eraseSet('a'), false);
+  use(() => ({ data: null, error: null })); assert.equal(await PUSync.eraseSet('a'), false);
+  use(() => ({ data: [{ id: 'a', n: 7, mode: 'test' }], error: null })); assert.equal(await PUSync.eraseSet('a'), false);
+  use(() => ({ data: [{ id: 'a', n: 0, mode: 'train' }, { id: 'b', n: 0, mode: 'train' }], error: null })); assert.equal(await PUSync.eraseSet('a'), false);
+  use(() => ({ data: null, error: { code: '42501', message: '닫힌 주의 기록은 고칠 수 없습니다' } })); assert.equal(await PUSync.eraseSet('a'), false);
+  use(() => ({ data: null, error: { code: '', message: 'Failed to fetch' } })); await assert.rejects(PUSync.eraseSet('a'));
+  use(() => ({ data: null, error: { code: 'PGRST301', message: 'JWT expired' } })); await assert.rejects(PUSync.eraseSet('a'));
+  PUSync._testSetClient(fake().client, null); await assert.rejects(PUSync.eraseSet('a'), '로그인 전에는 보내지 않는다');
+});

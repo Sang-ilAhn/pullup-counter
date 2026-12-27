@@ -143,6 +143,19 @@ async function pushSets(list) {
   return out;
 }
 
+// 잘못 저장한 기록 지우기(2026-12-27): 행을 지우지 않고 「훈련 0개」로 고친다 — 행을 지우면 그 기록을 아직 가진 다른 휴대폰의 planPush가
+// 서버에 없는 기록으로 보고 다시 올린다. 고치는 열은 열 권한 update(n, mode, up, down, challenge, challenge_ok, target) 안의 것뿐이고(xp는 rescore가 다시 쓴다),
+// 닫힌 주는 서버(sets_guard)가 거부한다. 돌려줌: 실제로 고쳐진 행이 1개이고 그 값이 0개 훈련이면 true.
+// 0행(없는 id·다른 사람 행)·서버 거부(닫힌 주 등)는 false, 연결 오류·로그인 만료는 던진다(호출부가 아무것도 바꾸지 않고 「연결된 뒤에」로 알린다)
+const ERASED = Object.freeze({ n: 0, mode: 'train', challenge: false, challenge_ok: false, target: null });
+async function eraseSet(id) {
+  if (!user || !id) throw new Error('로그인이 필요합니다');
+  const r = await client().from('sets').update(Object.assign({}, ERASED)).eq('id', id).eq('user_id', user.id).select('id, n, mode');
+  if (r.error) { if (rejected(r.error)) return false; throw r.error; }
+  const rows = Array.isArray(r.data) ? r.data : [];
+  return rows.length === 1 && rows[0].id === id && Number(rows[0].n) === 0 && rows[0].mode === 'train';
+}
+
 async function pullLeaves() { return check(await client().from('leaves').select('start_day')).map(x => x.start_day); }
 // 휴가권 하나를 올린다. 서버가 거부하면(그날이 지났거나 그달 2장 초과) false — 동기화 전체를 멈추지 않게 던지지 않는다. 연결 오류는 던진다
 async function pushLeave(day) {
@@ -190,7 +203,7 @@ async function appConfig() {
 // node 시험에서만 쓴다: 가짜 클라이언트와 사용자를 넣는다
 function _testSetClient(c, u) { sb = c; user = u; }
 
-root.PUSync = { init, recheck, signIn, signOut, ensureProfile, pullProfile, createProfile, saveProfile, toRow, fromRow, pullSets, pushSets,
+root.PUSync = { init, recheck, signIn, signOut, ensureProfile, pullProfile, createProfile, saveProfile, toRow, fromRow, pullSets, pushSets, eraseSet,
   pullLeaves, pushLeave, leaderboard, mileageBoard, supplyDays, drawSupply, pullHolidays, pullSick, startSick, endSick, appConfig, _testSetClient,
   get user() { return user; }, get unsure() { return unsure; }, get checking() { return checking; }, get ready() { return !!client(); }, get fresh() { return fresh && !!user; } };
 if (typeof module !== 'undefined' && module.exports) module.exports = root.PUSync;

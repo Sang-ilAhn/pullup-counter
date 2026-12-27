@@ -37,7 +37,7 @@ test('화면: 기록할 때만 새로 뽑고, 기록 저장이 먼저이며, 본
   assert.match(html, /quotes\.js\?v=' \+ PU_BUILD/);
 });
 test('화면: 훈련이 왼쪽이고 앱을 열면 훈련(기록이 없는 첫날만 측정)', () => {
-  assert.ok(html.indexOf('id="mTrain"') < html.indexOf('id="mTest"')); assert.match(html, /mode: 'train', chal: false \};/); assert.match(html, /const homeMode = \(\) => \{ if \(view === 'idle'\) setMode\(hist\.length \? 'train' : 'test'\); \};/); assert.match(html, /drawHist\(\); homeMode\(\); \/\/ 앱을 열면/);
+  assert.ok(html.indexOf('id="mTrain"') < html.indexOf('id="mTest"')); assert.match(html, /mode: 'train', chal: false \};/); assert.match(html, /const homeMode = \(\) => \{ if \(view === 'idle'\) setMode\(liveSets\(hist\)\.length \? 'train' : 'test'\); \};/); assert.match(html, /drawHist\(\); homeMode\(\); \/\/ 앱을 열면/);
 });
 test('재촉 한 줄: 칸 수에 따라 바뀌고, 같은 날 같은 칸에서는 그대로, 다 채우면·밤에는 재촉하지 않는다', () => {
   const P = o => Q.pushLine({ sets: 0, slots: 3, n: 10, day: '2027-01-11', hour: 12, ...o });
@@ -60,9 +60,10 @@ test('저장 직후 연달아 누르기·빈칸 누르기가 기록과 개수를
   assert.match(html, /function finish\(mode\) \{\r?\n\s*holdUntil = Date\.now\(\) \+ HOLD_MS;/); // 저장보다 먼저 잠근다
   let rep = 0; on.keydown({ repeat: true, key: 'Enter', preventDefault: () => rep++ }); on.keydown({ repeat: false, key: 'Enter', preventDefault: () => rep++ }); assert.equal(rep, 1);
   // 빈칸 누르기: 이미 훈련 대기 화면이면 넣던 개수를 그대로 둔다
-  const run = (mode, view, kind, measured = false) => { const calls = [], els = {}, get = id => els[id] || (els[id] = { scrollIntoView() {}, focus() { calls.push('focus:' + id); } });
-    new Function('$', 'PU', 'hist', 'ropts', 'cfg', 'view', 'setMode', 'matchMedia', 'measuredToday', src("$('tBoxes').onclick", '\nfunction drawToday'))(get, { todayPlan: () => ({ kind }) }, [], () => ({}), { mode }, view, m => calls.push('mode:' + m), () => ({ matches: true }), () => measured);
+  const run = (mode, view, kind, measured = false, back = null) => { const calls = [], els = {}, get = id => els[id] || (els[id] = { scrollIntoView() {}, focus() { calls.push('focus:' + id); } });
+    new Function('$', 'PU', 'hist', 'ropts', 'cfg', 'view', 'setMode', 'matchMedia', 'measuredToday', 'suggestToday', src("$('tBoxes').onclick", '\nfunction drawToday'))(get, { todayPlan: () => ({ kind }) }, [], () => ({}), { mode }, view, m => calls.push('mode:' + m), () => ({ matches: true }), () => measured, () => ({ sg: 6, back }));
     els.tBoxes.onclick({ target: { closest: () => ({}) } }); return calls; };
   assert.deepEqual(run('train', 'idle', 'train'), ['focus:tSave']); assert.deepEqual(run('test', 'idle', 'train'), ['focus:start']); assert.deepEqual(run('test', 'idle', 'train', true), ['mode:train', 'focus:tSave']); // 측정 모드면 측정으로, 오늘 이미 쟀으면 훈련으로
   assert.deepEqual(run('train', 'done', 'train'), ['mode:train', 'focus:tSave']); assert.deepEqual(run('train', 'idle', 'first'), ['mode:test', 'focus:start']);
+  assert.deepEqual(run('test', 'idle', 'test', false, '2027-01-11'), ['mode:train', 'focus:tSave']); // 복귀 첫 주는 측정 모드여도 훈련으로(시작 단추로 재는 것은 막지 않는다)
 });

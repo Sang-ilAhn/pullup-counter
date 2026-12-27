@@ -252,14 +252,14 @@ test('판 섞임 가드: 마일리지 순위 함수(PU.mileBoardRows·mileBoardG
     new Function('window', 'PU', 'PUSync', 'sessionStorage', 'location', guard)(w, PUo, Syncv, ss, { reload: () => reloads++ });
     return { reloads, stale: ss.m['pu.stale'] || null };
   };
-  const full = { RULE_V2: {}, mileBoardRows() {}, mileBoardGap() {}, norwayLine() {}, marineGoal() {}, peerLine() {} }, sync = { pullProfile() {}, mileageBoard() {}, recheck() {} };
+  const full = { RULE_V2: {}, mileBoardRows() {}, mileBoardGap() {}, norwayLine() {}, marineGoal() {}, peerLine() {} }, sync = { pullProfile() {}, mileageBoard() {}, recheck() {}, eraseSet() {} };
   assert.deepEqual(run(full, sync, false), { reloads: 0, stale: null });
   assert.deepEqual(run(full, sync, true), { reloads: 0, stale: null }); // 맞으면 표시를 지운다
-  for (const [p, q, name] of [...['mileBoardRows', 'mileBoardGap', 'norwayLine', 'marineGoal', 'peerLine'].map(k => [{ ...full, [k]: undefined }, sync, k]), [full, { pullProfile() {}, recheck() {} }, 'mileageBoard'], [full, { pullProfile() {}, mileageBoard() {} }, 'recheck']]) {
+  for (const [p, q, name] of [...['mileBoardRows', 'mileBoardGap', 'norwayLine', 'marineGoal', 'peerLine'].map(k => [{ ...full, [k]: undefined }, sync, k]), [full, { pullProfile() {}, recheck() {}, eraseSet() {} }, 'mileageBoard'], [full, { pullProfile() {}, mileageBoard() {}, eraseSet() {} }, 'recheck'], [full, { pullProfile() {}, mileageBoard() {}, recheck() {} }, 'eraseSet']]) {
     assert.deepEqual(run(p, q, false), { reloads: 1, stale: '1' }, name);
     assert.deepEqual(run(p, q, true), { reloads: 0, stale: '1' }, name + ' 두 번째는 다시 부르지 않음');
   }
   for (const k of ['norwayLine', 'marineGoal']) assert.equal(typeof PU[k], 'function', k);
   const real = require('../sync.js');
-  assert.equal(typeof PU.mileBoardRows, 'function'); assert.equal(typeof PU.mileBoardGap, 'function'); assert.equal(typeof real.mileageBoard, 'function'); // 실제 파일은 통과
+  assert.equal(typeof PU.mileBoardRows, 'function'); assert.equal(typeof PU.mileBoardGap, 'function'); assert.equal(typeof real.mileageBoard, 'function'); assert.equal(typeof real.eraseSet, 'function'); // 실제 파일은 통과
 });

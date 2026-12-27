@@ -55,7 +55,7 @@ function makeLS(init = {}) {
 }
 // 가짜 서버: sets·profiles·나머지 표는 빈 값. supabase 클라이언트 모양(auth·from·rpc)으로 sync.js에 넣는다
 function makeServer({ ls, session = 'none', prof = { nickname: '나', created_at: '2026-12-01T00:00:00Z', hobong: 3, badge: '-', rank_label: '이병', unlocked: 1 }, sets = [] } = {}) {
-  const S = { sets: new Map(sets.map(r => [r.id, r])), prof, session, listeners: [], calls: [], gate: null, gateIf: () => true, held: 0, signOuts: 0, signOutGate: null };
+  const S = { sets: new Map(sets.map(r => [r.id, r])), prof, session, listeners: [], calls: [], gate: null, gateIf: () => true, held: 0, signOuts: 0, signOutGate: null, updates: [], updateMode: 'ok', now: () => Date.now() };
   S.getSession = async () => {
     if (S.session === 'ok') return { data: { session: SESSION }, error: null };
     if (S.session === 'fail') return { data: { session: null }, error: retryable() }; // 연결 끊김·503: SDK는 저장된 세션을 남겨 둔다
@@ -76,6 +76,14 @@ function makeServer({ ls, session = 'none', prof = { nickname: '나', created_at
     S.calls.push(q);
     const has = m => q.ops.some(o => o[0] === m), arg = m => q.ops.find(o => o[0] === m);
     if (q.table === 'profiles') return { data: has('maybeSingle') ? S.prof : (S.prof ? [S.prof] : []), error: null };
+    if (q.table === 'sets' && has('update')) { // 기록 지우기(eraseSet): 열린 주의 내 행만 고친다(sets_guard·RLS 흉내). updateMode로 0행·연결 오류를 만든다
+      const patch = arg('update')[1], eq = k => (q.ops.find(o => o[0] === 'eq' && o[1] === k) || [])[2], r = S.sets.get(eq('id'));
+      S.updates.push({ id: eq('id'), user: eq('user_id'), patch });
+      if (S.updateMode === 'net') return { data: null, error: { code: '', message: 'Failed to fetch' } };
+      if (S.updateMode === 'zero' || !r || r.user_id !== eq('user_id')) return { data: [], error: null };
+      if (PU.weekClosed(Date.parse(r.at), S.now())) return { data: null, error: { code: '42501', message: '닫힌 주의 기록은 고칠 수 없습니다' } };
+      Object.assign(r, patch, { xp: 0 }); return { data: [{ id: r.id, n: r.n, mode: r.mode }], error: null };
+    }
     if (q.table === 'sets' && has('upsert')) { for (const r of arg('upsert')[1]) if (!S.sets.has(r.id)) S.sets.set(r.id, { ...r, xp: 5 }); return { data: null, error: null }; }
     if (q.table === 'sets') return { data: [...S.sets.values()].sort((a, b) => Date.parse(a.at) - Date.parse(b.at)), error: null };
     return { data: [], error: null };
@@ -98,6 +106,7 @@ async function boot({ ls, server, hash = '', confirmAns = true, pu = PU, sync = 
   ls = ls || makeLS();
   server = server || makeServer({ ls });
   const clk = { now: c0 != null ? c0 : T0, wall: 0 }; // now = 단조 시계(타이머·performance), wall = 벽시계(Date)가 그보다 앞선 만큼
+  server.now = () => clk.now + clk.wall; // 가짜 서버의 주 닫힘 판정도 같은 시계로
   const timers = []; let seq = 0;
   const setTimeout_ = (f, ms = 0) => { const id = ++seq; timers.push({ id, at: clk.now + Math.max(0, ms), f }); return id; };
   const clearTimeout_ = id => { const i = timers.findIndex(t => t.id === id); if (i >= 0) timers.splice(i, 1); };
@@ -143,7 +152,7 @@ async function boot({ ls, server, hash = '', confirmAns = true, pu = PU, sync = 
   };
   const fire = (on, k) => (on[k] || []).forEach(f => f({}));
   const shown = id => !$(id).classList.contains('hidden');
-  return { api, $, tap, ls, server, clk, advance, suspend, PUSync, confirms, shown, online: () => fire(winOn, 'online'), visible: () => fire(docOn, 'visibilitychange'), hide: () => fire(winOn, 'pagehide') };
+  return { api, $, tap, ls, server, clk, advance, suspend, PUSync, confirms, shown, nav: navigator, online: () => fire(winOn, 'online'), visible: () => fire(docOn, 'visibilitychange'), hide: () => fire(winOn, 'pagehide') };
 }
 // 훈련 n개 저장
 const trainSave = async (w, n) => { await w.advance(1000); w.$('tReset').onclick(); for (let i = 0; i < n; i++) w.$('tPlus1').onclick(); w.tap('tSave'); };
@@ -523,4 +532,166 @@ test('쉬는 날·훈련 처음 값과 초안 복원이 어긋나지 않는다(�
 test('주석이 같은 줄의 코드를 삼키지 않는다: 기록이 처음 들어오면 훈련 모드로(검토 2026-12-27)', () => {
   const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'index.html'), 'utf8');
   assert.match(src, /\n\s*if \(wasEmpty && hist\.length\) homeMode\(\);/); // 줄 맨 앞에서 시작한다
+});
+
+/* 잘못 저장한 기록 지우기(2026-12-27): 행을 지우지 않고 「훈련 0개」로 고친다. 진짜 sync.js eraseSet을 가짜 서버로 돌린다 */
+const del = (w, id) => w.$('hist').onclick({ target: { closest: () => ({ dataset: { del: id }, disabled: false }) } }); // 「나」 탭 기록 줄의 「지우기」
+const OLD = Date.parse('2026-12-10T09:00:00+09:00'); // 닫힌 주(12-07 주 — 12-15 화요일 0시에 닫힘)
+const histIds = w => [...w.$('hist').innerHTML.matchAll(/data-del="([^"]+)"/g)].map(m => m[1]);
+const signedIn = async (H, sets = H.filter(h => h.owner).map(row), extra = {}) => {
+  const ls = makeLS({ 'pu.hist': H, 'pu.linked': UID, 'pu.badges': { first: 1 }, [AK]: { access_token: 'ok' }, ...extra }), server = makeServer({ ls, session: 'ok', sets });
+  const w = await boot({ ls, server }); await w.advance(1000); return { w, ls, server };
+};
+
+test('안 올린 기록 지우기: 확인 창에 날짜·종류·개수, 배열에서 빼지 않고 「훈련 0개」로 바꾸고, 목록·더 보기·모두 지우기에서 빠지며 최고·계급이 내려간다', async () => {
+  const H = [rec(1, { mode: 'test', n: 12 }), ...[2, 3, 4, 5, 6].map(i => rec(i, { mode: 'test', n: 6 }))];
+  const ls = makeLS({ 'pu.hist': H, 'pu.badges': { first: 1, r12: 1 } }), w = await boot({ ls });
+  assert.equal(String(w.$('sBest').textContent), '12'); assert.equal(w.$('sTier').textContent, '상병');
+  assert.ok(w.shown('histMore')); assert.match(w.$('histMore').textContent, /더 보기\(1개\)/);
+  assert.match(w.$('hist').innerHTML, /aria-label="12월 2\d일 \d\d:\d\d 측정 12개 지우기"/);
+  del(w, rec(1).id); await w.advance(10);
+  assert.equal(w.confirms.length, 1); assert.match(w.confirms[0], /^12월 2\d일 \d\d:\d\d 측정 12개를 지울까요\?\n되돌릴 수 없어요$/);
+  const d = ls.json('pu.hist'); assert.equal(d.length, 6, '배열에서 빼지 않는다');
+  assert.deepEqual([d.find(h => h.id === rec(1).id).n, d.find(h => h.id === rec(1).id).mode], [0, 'train']);
+  assert.doesNotMatch(w.$('hist').innerHTML, /12개/); assert.ok(!w.shown('histMore'), '더 보기 개수도 지운 것을 빼고 센다');
+  assert.equal(String(w.$('sBest').textContent), '6'); assert.equal(w.$('sTier').textContent, '이병'); // 지운 뒤 최고·계급이 내려간다
+  assert.match(w.$('toast').textContent, /지웠어요/);
+  assert.ok(ls.json('pu.badges').r12, '이미 받은 배지는 그대로');
+  for (const id of H.slice(1).map(h => h.id)) { del(w, id); await w.advance(10); }
+  assert.match(w.$('hist').innerHTML, /완료한 기록이 여기에 남아요/); assert.ok(!w.shown('clear'), '모두 지우기는 지운 기록만 있으면 숨긴다');
+  assert.equal(ls.json('pu.hist').length, 6);
+});
+
+test('취소하면 아무것도 바뀌지 않고, 닫힌 주 기록에는 「지우기」가 없으며 눌러도 바뀌지 않는다', async () => {
+  const H = [rec(1), rec(2, { at: OLD })];
+  const ls = makeLS({ 'pu.hist': H, 'pu.badges': { first: 1 } }), w = await boot({ ls, confirmAns: false });
+  assert.deepEqual(histIds(w), [rec(1).id], '열린 주 기록 줄에만');
+  del(w, rec(1).id); await w.advance(10); assert.equal(w.confirms.length, 1); assert.deepEqual(ls.json('pu.hist').map(h => h.n), [8, 8]);
+  del(w, rec(2).id); await w.advance(10); assert.equal(w.confirms.length, 1, '닫힌 주는 묻지도 않는다'); assert.match(w.$('toast').textContent, /이번 주 기록만 지울 수 있어요/);
+  assert.deepEqual(ls.json('pu.hist').map(h => h.n), [8, 8]);
+});
+
+test('다른 창의 옛 배열이 지운 기록을 되살리지 않는다(지운 창·안 지운 창 어느 쪽이 저장해도)', async () => {
+  const ls = makeLS({ 'pu.hist': [rec(1), rec(2)], 'pu.badges': { first: 1 } });
+  const A = await boot({ ls }), B = await boot({ ls });
+  del(A, rec(1).id); await A.advance(10);
+  await trainSave(B, 5); // B는 지우기 전 배열을 들고 있다
+  const d = ls.json('pu.hist'); assert.equal(d.length, 3); assert.equal(d.find(h => h.id === rec(1).id).n, 0, 'B의 옛 배열이 되살리지 않는다');
+  assert.doesNotMatch(B.$('hist').innerHTML, new RegExp(rec(1).id));
+  await trainSave(A, 4); assert.equal(ls.json('pu.hist').find(h => h.id === rec(1).id).n, 0);
+  del(B, rec(1).id); await B.advance(10); assert.match(B.$('toast').textContent, /이미 지운 기록/); assert.equal(B.confirms.length, 0);
+});
+
+test('계정 기록 지우기: 서버가 0개 훈련으로 고친 뒤에만 휴대폰도 바꾸고, 내 행만 집으며, 새 경험치를 다시 받아 온다 · 두 번 누르기 막기', async () => {
+  const H = [rec(1, { owner: UID, mode: 'test', n: 12 }), rec(2, { owner: UID, mode: 'test', n: 6 })];
+  const { w, ls, server } = await signedIn(H);
+  let open; server.gateIf = q => q.ops.some(o => o[0] === 'update'); server.gate = new Promise(r => { open = r; });
+  del(w, rec(1).id); await w.advance(10);
+  assert.equal(ls.json('pu.hist').find(h => h.id === rec(1).id).n, 12, '서버가 답하기 전에는 바꾸지 않는다');
+  del(w, rec(1).id); await w.advance(10); assert.equal(w.confirms.length, 1, '두 번째 누르기는 받지 않는다');
+  open(); server.gate = null; await w.advance(100);
+  assert.equal(server.updates.length, 1); assert.deepEqual(server.updates[0], { id: rec(1).id, user: UID, patch: { n: 0, mode: 'train', challenge: false, challenge_ok: false, target: null } });
+  assert.deepEqual([server.sets.get(rec(1).id).n, server.sets.get(rec(1).id).mode], [0, 'train']); assert.equal(server.sets.size, 2, '행을 지우지 않는다');
+  const h = ls.json('pu.hist').find(x => x.id === rec(1).id); assert.deepEqual([h.n, h.mode, h.sxp, h.owner], [0, 'train', 0, UID]);
+  assert.equal(String(w.$('sBest').textContent), '6'); assert.match(w.$('toast').textContent, /지웠어요/);
+  const pulls = server.calls.filter(q => q.table === 'sets' && q.ops.some(o => o[0] === 'range')).length;
+  await w.advance(4000); assert.ok(server.calls.filter(q => q.table === 'sets' && q.ops.some(o => o[0] === 'range')).length > pulls, '서버가 다시 계산한 값을 받아 온다');
+  assert.equal(ls.json('pu.hist').find(x => x.id === rec(1).id).n, 0);
+});
+
+test('계정 기록은 신호가 없거나 실패하면 아무것도 바꾸지 않는다: 오프라인 · 로그인 확인 못 함 · 0행 응답 · 연결 오류 · 서버 거부', async () => {
+  const H = () => [rec(1, { owner: UID, mode: 'test', n: 12 })];
+  const same = (ls, why) => { const h = ls.json('pu.hist')[0]; assert.deepEqual([h.n, h.mode], [12, 'test'], why); };
+  { const { w, ls, server } = await signedIn(H()); w.nav.onLine = false; del(w, rec(1).id); await w.advance(10);
+    assert.equal(w.confirms.length, 0); assert.equal(server.updates.length, 0); assert.match(w.$('toast').textContent, /연결된 뒤에 지울 수 있어요/); same(ls, '오프라인'); }
+  { const ls = makeLS({ 'pu.hist': H(), 'pu.linked': UID, [AK]: { access_token: 'old' } }), w = await boot({ ls, server: makeServer({ ls, session: 'fail' }) });
+    del(w, rec(1).id); await w.advance(10); assert.equal(w.confirms.length, 0); assert.match(w.$('toast').textContent, /연결된 뒤에/); same(ls, '로그인 확인 못 함'); }
+  for (const [mode, msg] of [['zero', /지우지 못했어요/], ['net', /연결된 뒤에/]]) {
+    const { w, ls, server } = await signedIn(H()); server.updateMode = mode; del(w, rec(1).id); await w.advance(100);
+    assert.equal(server.updates.length, 1); assert.match(w.$('toast').textContent, msg); same(ls, mode); assert.equal(String(w.$('sBest').textContent), '12');
+  }
+  { const { w, ls, server } = await signedIn(H()); server.sets.get(rec(1).id).user_id = OTHER; del(w, rec(1).id); await w.advance(100); // 다른 사람 행(RLS에서 0행)
+    assert.match(w.$('toast').textContent, /지우지 못했어요/); same(ls, '다른 사람 행'); }
+});
+
+test('올리는 중에는 지우지 않고 잠시 뒤에 하라고 알린다(안 올린 기록·계정 기록 모두)', async () => {
+  const { w, ls, server } = await signedIn([rec(1, { owner: UID }), rec(2)], [row(rec(1))]);
+  let open; server.gateIf = q => !q.ops.some(o => o[0] === 'update'); server.gate = new Promise(r => { open = r; });
+  w.online(); await w.advance(600); assert.ok(server.held >= 1);
+  for (const id of [rec(1).id, rec(2).id]) { del(w, id); await w.advance(10); assert.match(w.$('toast').textContent, /올리는 중이에요/); }
+  assert.equal(w.confirms.length, 0); assert.deepEqual(ls.json('pu.hist').map(h => h.n), [8, 8]);
+  open(); server.gate = null; await w.advance(1000);
+});
+
+test('다른 휴대폰에서 지운 기록은 동기화로 이 휴대폰도 지움으로 바꾼다(목록에서 빠지고 최고가 내려간다)', async () => {
+  const H = [rec(1, { owner: UID, mode: 'test', n: 12 }), rec(2, { owner: UID, mode: 'test', n: 6 })];
+  const { w, ls } = await signedIn(H, [row({ ...H[0], mode: 'train', n: 0 }), row(H[1])]);
+  const h = ls.json('pu.hist').find(x => x.id === rec(1).id); assert.deepEqual([h.n, h.mode, h.sxp], [0, 'train', 0]);
+  assert.deepEqual(histIds(w), [rec(2).id]); assert.equal(String(w.$('sBest').textContent), '6');
+});
+
+test('이 휴대폰은 지웠는데 서버 행이 살아 있으면: 열린 주는 다시 지우고(실패하면 다음 동기화에서 다시), 닫힌 주는 서버 값을 따른다', async () => {
+  { const H = [{ ...rec(1, { owner: UID }), n: 0, mode: 'train' }], ls = makeLS({ 'pu.hist': H, 'pu.linked': UID, [AK]: { access_token: 'ok' } });
+    const server = makeServer({ ls, session: 'ok', sets: [row(rec(1))] }); server.updateMode = 'net';
+    const w = await boot({ ls, server }); await w.advance(1000);
+    assert.equal(server.updates.length, 1); assert.equal(server.sets.get(rec(1).id).n, 8, '실패'); assert.equal(ls.json('pu.hist')[0].n, 0, '휴대폰은 지운 채');
+    server.updateMode = 'ok'; w.online(); await w.advance(1000);
+    assert.equal(server.updates.length, 2); assert.equal(server.sets.get(rec(1).id).n, 0, '다음 동기화에서 다시 지운다'); }
+  { const H = [{ ...rec(1, { owner: UID, at: OLD }), n: 0, mode: 'train' }], { ls, server } = await signedIn(H, [row(rec(1, { at: OLD }))]);
+    assert.equal(server.updates.length, 0); const h = ls.json('pu.hist')[0]; assert.deepEqual([h.n, h.mode], [8, 'train'], '닫힌 주는 서버 값'); }
+});
+
+test('지운 계정 기록은 다른 휴대폰(지우기 전 기록을 가진)이 동기화·저장해도 서버에서 되살아나지 않는다', async () => {
+  const H = [rec(1, { owner: UID, mode: 'test', n: 12 })];
+  const { w, server } = await signedIn(H); del(w, rec(1).id); await w.advance(100); assert.equal(server.sets.get(rec(1).id).n, 0);
+  const ls2 = makeLS({ 'pu.hist': H, 'pu.linked': UID, 'pu.badges': { first: 1 }, [AK]: { access_token: 'ok' } }), s2 = makeServer({ ls: ls2, session: 'ok' }); s2.sets = server.sets;
+  const p2 = await boot({ ls: ls2, server: s2 }); await p2.advance(1000); await trainSave(p2, 5); await p2.advance(1000);
+  assert.deepEqual([server.sets.get(rec(1).id).n, server.sets.get(rec(1).id).mode], [0, 'train']); assert.equal(server.sets.size, 2);
+  assert.equal(ls2.json('pu.hist').find(h => h.id === rec(1).id).n, 0, '그 휴대폰도 지움으로 바뀐다');
+});
+
+test('저장 결과의 「방금 기록 지우기」: 지우면 대기 화면으로 돌아가고 뽐내기·PB·축하가 남지 않는다', async () => {
+  const ls = makeLS({ 'pu.hist': [rec(30, { mode: 'test', n: 10 })], 'pu.badges': { first: 1 } }), w = await boot({ ls });
+  await measure(w, 12); w.tap('stop'); w.tap('done');
+  assert.equal(w.api.view, 'done'); assert.ok(w.api.last.pb); assert.ok(w.shown('rErase')); assert.ok(w.shown('cele'), 'PB 축하 창');
+  await w.advance(1000); w.tap('rErase'); await w.advance(10);
+  assert.match(w.confirms[0], /측정 12개를 지울까요/);
+  assert.equal(w.api.view, 'idle'); assert.equal(w.api.last, null); assert.ok(!w.shown('brag')); assert.ok(!w.shown('cele'), '축하 창도 닫는다'); assert.ok(!w.shown('rQuote'));
+  assert.equal(w.$('tAch').textContent, '오늘 · 상병 진급', '「오늘 PB」 줄 대신 받은 배지(최근 성취) — 배지는 그대로 둔다'); // 오늘 PB가 있으면 이 줄이 아니라 PB 줄을 그린다 assert.equal(String(w.$('sBest').textContent), '10');
+  assert.deepEqual(ls.json('pu.hist').map(h => h.n).sort((a, b) => a - b), [0, 10]); assert.equal(ls.json('pu.draft'), null);
+  const w2 = await boot({ ls, clock: w.clk.now + 1000 }); assert.equal(w2.api.view, 'idle', '지운 세트를 초안으로 되살리지 않는다');
+});
+
+test('로그아웃 뒤 다시 로그인해도 지운 기록은 보이지 않는다(서버에 0개로 남아 있다)', async () => {
+  const H = [rec(1, { owner: UID, mode: 'test', n: 12 }), rec(2, { owner: UID, mode: 'test', n: 6 })];
+  const { w, ls, server } = await signedIn(H); del(w, rec(1).id); await w.advance(100);
+  w.$('logout').onclick(); await w.advance(100); assert.deepEqual(ls.json('pu.hist'), []);
+  server.session = 'ok'; ls.setItem(AK, JSON.stringify({ access_token: 'ok' })); server.emit('SIGNED_IN', SESSION); await w.advance(1500);
+  assert.equal(ls.json('pu.hist').length, 2); assert.deepEqual(histIds(w), [rec(2).id]); assert.equal(String(w.$('sBest').textContent), '6');
+});
+
+test('첫날 훈련 0개로 입대한 기록은 목록에 안 보이지만 입대 배지는 남고, 기록이 없는 것으로 보아 앱을 열면 측정부터', async () => {
+  const ls = makeLS(), w = await boot({ ls });
+  w.$('mTrain').onclick(); w.tap('tSave'); await w.advance(1000);
+  assert.equal(ls.json('pu.hist').length, 1); assert.ok(ls.json('pu.badges').first, '입대 배지'); assert.deepEqual(w.api.last.got.slice(0, 1), ['first']);
+  w.$('again').onclick(); assert.match(w.$('hist').innerHTML, /완료한 기록이 여기에 남아요/);
+  const w2 = await boot({ ls, clock: w.clk.now + 1000 }); assert.equal(w2.$('mTest').attrs['aria-pressed'], 'true'); assert.match(w2.$('bCount').textContent, /^1\//);
+});
+
+test('옛 sync.js와 섞이면(eraseSet 없음) 계정 기록은 지우지 않고 「다시 열면」으로 알린다 · 판 섞임 가드에 eraseSet이 있다', async () => {
+  const oldSync = () => ({ user: null, async init() { return null; }, signIn: async () => {}, signOut: async () => {}, ensureProfile: async () => null, pullProfile: async () => null, mileageBoard: async () => [] });
+  const ls = makeLS({ 'pu.hist': [rec(1, { owner: UID })], 'pu.linked': UID, [AK]: { access_token: 'old' } });
+  const w = await boot({ ls, sync: oldSync }); del(w, rec(1).id); await w.advance(10);
+  assert.equal(w.confirms.length, 0); assert.match(w.$('toast').textContent, /다시 열면/); assert.equal(ls.json('pu.hist')[0].n, 8);
+  assert.match(html, /PUSync\.recheck && PUSync\.eraseSet;/);
+});
+
+test('복귀 첫 주: 입력 처음 값·「오늘 권장」·「지금 N개」·결과 화면 「근력엔 권장」이 같은 낮춘 숫자(최고 12 → 6)', async () => {
+  const ls = makeLS({ 'pu.hist': [rec(1, { mode: 'test', n: 12, at: T0 - 20 * 864e5 })], 'pu.badges': { first: 1 } }), w = await boot({ ls });
+  assert.equal(w.api.view, 'idle'); assert.equal(w.api.count, 6); assert.match(w.$('cue').textContent, /오늘 권장 6개/);
+  assert.match(w.$('tBoxes').innerHTML, /지금 6개/); assert.match(w.$('tPlan').textContent, /복귀 첫 주 · 훈련 6개 × 3세트/);
+  w.tap('tSave'); assert.match(w.$('rNext').textContent, /근력엔 권장 6개/);
+  await w.advance(1000); w.$('again').onclick(); assert.equal(w.api.count, 6, '그날 마지막 훈련 개수');
+  w.$('mTest').onclick(); assert.match(w.$('tPush').textContent, /이번 주는 몸 풀기다/); w.$('mTrain').onclick();
+  const w8 = await boot({ ls, clock: T0 + 7 * 864e5 }); assert.equal(w8.api.count, 10, '8일째는 평소 권장');
 });

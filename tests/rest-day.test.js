@@ -10,7 +10,7 @@ const Q = require('../quotes.js');
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 const cut = (from, to) => { const a = html.indexOf(from), b = html.indexOf(to, a); assert.ok(a >= 0 && b > a, from); return html.slice(a, b); };
 const PURE = cut('/* 오늘 카드 — 순수 함수', '/* 오늘 카드 — 순수 함수 끝 */');
-const T = new Function('PU', PURE + '\nreturn { restOf, trainStart };')(PU);
+const T = new Function('PU', PURE + '\nreturn { restOf, trainStart };')(PU), T2 = new Function('PU', PURE + '\nreturn { todaySuggest };')(PU);
 
 const at = (day, h = 12) => PU.kts(day, h, 0);
 let seq = 0;
@@ -138,10 +138,14 @@ test('감봉 경고 띠: 쉬는 날에는 끄고, 휴가가 끝난 다음 날 ga
 });
 
 test('훈련 입력·결과 화면: 쉬는 날에는 권장 개수를 말하지 않고, 입력칸 처음 값은 trainStart 한 곳에서 정한다', () => {
-  assert.match(html, /const suggestNow = \(\) => \{ const now = Date\.now\(\); return trainStart\(hist, dayKey\(now\), PU\.trainSuggest\(PU\.scoreHistory\(hist, ropts\(\)\)\), restNow\(now\)\); \};/);
+  // 권장 개수는 todaySuggest 한 곳(쉬는 날 0 · 복귀 첫 주 · 평소 — 2026-12-27 복귀 첫 주와 함께 모음). 쉬는 날 0은 comeback.test.js가 실행해 본다
+  assert.match(html, /const suggestToday = now => todaySuggest\(hist, PU\.scoreHistory\(hist, ropts\(\)\), dayKey\(now\), restNow\(now\)\);/);
+  assert.match(html, /const suggestNow = \(\) => \{ const now = Date\.now\(\); return trainStart\(hist, dayKey\(now\), suggestToday\(now\)\.sg, restNow\(now\)\); \};/);
+  assert.deepEqual(T2.todaySuggest([S('2026-09-04', 12)], PU.scoreHistory([S('2026-09-04', 12)], {}), '2026-09-08', T.restOf('2026-09-08', [], ['2026-09-07'], NOHOL)), { sg: 0, back: null });
   assert.match(html, /count = suggestNow\(\)\.n; show\('idle'\)/); // 다시 시작
   assert.match(html, /count = m === 'train' \? suggestNow\(\)\.n : 0/); // 모드 바꾸기
   assert.match(cut('function show(v)', 'function fmtDate'), /tr\.rest \? '쉬는 날이에요 · 했으면 개수를 넣어 주세요' : tr\.last \? `지난 세트 \$\{tr\.n\}개로 채웠어요/);
-  assert.match(cut('function showResult()', '// 오늘 보급 열기'), /const sg = restOf\(r\.day, sick, leaves, HOL\) \? 0 : PU\.trainSuggest\(sc\);/);
+  assert.match(cut('function showResult()', '// 오늘 보급 열기'), /const sg = todaySuggest\(hist, sc, r\.day, restOf\(r\.day, sick, leaves, HOL\)\)\.sg;/);
+  assert.match(cut('function drawToday(now, sc)', '/* 내 위치 — 화면'), /ts = todaySuggest\(hist, sc, day, rest\), st = trainStart\(hist, day, ts\.sg, rest\)/); // 오늘 카드도 같은 숫자
   assert.doesNotMatch(html, /count = suggestNow\(\);/); // 옛 호출(권장 개수로 되돌림)은 남지 않는다
 });

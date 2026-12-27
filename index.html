@@ -85,6 +85,8 @@ h2{font-size:17px;margin:20px 0 6px}
 ol{list-style:none;margin:0;padding:0}
 ol li{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
 ol li b{font:800 22px/1 "Barlow Condensed",system-ui,sans-serif}
+/* 기록 줄의 「지우기」: 작은 밑줄 글씨, 누르는 높이는 44px(줄 높이는 위아래 음수 여백으로 그대로) */
+.hnum{flex:none;display:inline-flex;align-items:center;gap:2px;white-space:nowrap}.hdel{min-height:44px;white-space:nowrap;margin:-10px -6px -10px 4px;padding:0 10px;background:none;color:var(--soft);font-size:13px;font-weight:600;text-decoration:underline;border-radius:10px}.hdel:disabled{opacity:.45}
 .empty{color:var(--soft);font-size:15px}
 .note{color:var(--soft);font-size:13px;margin:10px 0 0}
 .link{background:none;min-height:44px;padding:0 4px;color:var(--soft);font-size:14px;text-decoration:underline}
@@ -350,6 +352,7 @@ ol.ladder.lock li:not(.on):not(.cur){background:transparent;border:1px dashed va
     <div class="nudge hidden" id="rNudge"><span>로그인하면 이 기록이 순위에 올라가요</span><button class="kakao" id="rLogin">카카오 로그인</button></div>
     <p class="warn hidden" id="rFail" role="alert">이 휴대폰에 저장하지 못했어요(저장 공간이 꽉 찼거나 브라우저가 막았어요). 앱을 닫으면 이 기록이 사라질 수 있어요. 로그인돼 있으면 계정에 올려 지켜요</p>
     <button class="link hidden" id="rAcct"></button>
+    <button class="link hidden" id="rErase">방금 기록 지우기</button>
   </section>
   <button class="big" id="again">다시 시작</button>
 </div>
@@ -485,6 +488,7 @@ ol.ladder.lock li:not(.on):not(.cur){background:transparent;border:1px dashed va
     <div><h3>안드로이드 (Chrome)</h3><ol class="steps"><li>오른쪽 위 <b>⋮</b> 메뉴를 눌러요.</li><li><b>홈 화면에 추가</b>(또는 <b>앱 설치</b>)를 골라요.</li><li><b>추가</b>를 눌러요.</li></ol></div>
   </div>
   <p class="note">로그인하지 않으면 기록은 이 휴대폰에만 남아요. 카카오로 로그인하면 계정에 저장되고 동료 순위표에 나와요. 홈 화면 앱으로 쓰면 로그인이 가장 오래 유지돼요.</p>
+  <p class="note">잘못 저장한 기록은 「나」 탭 기록에서 지울 수 있어요. 이번 주 기록만 지울 수 있어요(다음 주 월요일까지). 지운 기록은 되돌릴 수 없어요.</p>
   <h3>앞으로 추가될 것</h3>
   <p class="howp">이 앱은 계속 강해집니다. 아래 기능을 차례로 추가할 예정이에요.</p>
   <ol class="steps">
@@ -498,13 +502,13 @@ ol.ladder.lock li:not(.on):not(.cur){background:transparent;border:1px dashed va
 <script src="vendor/supabase-2.120.1.js"></script>
 <script>
 // 판 표시(빌드 날짜 + 식별자). game.js·sync.js를 고칠 때마다 이 한 곳만 올린다 — 옛 파일이 브라우저 캐시에 남아 판이 섞이는 것을 막는다
-const PU_BUILD = '20261227a';
+const PU_BUILD = '20261227b';
 document.write('<script src="game.js?v=' + PU_BUILD + '"><\/script><script src="sync.js?v=' + PU_BUILD + '"><\/script><script src="quotes.js?v=' + PU_BUILD + '"><\/script>');
 </script>
 <script>
 // 그래도 판이 섞였으면(RULE_V2·pullProfile·마일리지 순위·「내 위치」 함수가 없음) 한 번만 다시 불러온다
 (function () {
-  var ok = window.PU && PU.RULE_V2 && window.PUSync && PUSync.pullProfile && PU.mileBoardRows && PU.mileBoardGap && PU.norwayLine && PU.marineGoal && PU.peerLine && PUSync.mileageBoard && PUSync.recheck;
+  var ok = window.PU && PU.RULE_V2 && window.PUSync && PUSync.pullProfile && PU.mileBoardRows && PU.mileBoardGap && PU.norwayLine && PU.marineGoal && PU.peerLine && PUSync.mileageBoard && PUSync.recheck && PUSync.eraseSet;
   try {
     if (ok) sessionStorage.removeItem('pu.stale');
     else if (!sessionStorage.getItem('pu.stale')) { sessionStorage.setItem('pu.stale', '1'); location.reload(); }
@@ -776,8 +780,10 @@ function restoreDraft() {
   return true;
 }
 const restNow = now => restOf(dayKey(now), sick, leaves, HOL); // 오늘이 부상 휴가·휴가권 날이면 {kind, end, text, sub}
-// 훈련 입력의 처음 값 {n, last, sg, rest}: 오늘 훈련 세트가 있으면 그 마지막 개수, 없으면 권장 개수(최고 − 2, 측정 전·쉬는 날이면 0)
-const suggestNow = () => { const now = Date.now(); return trainStart(hist, dayKey(now), PU.trainSuggest(PU.scoreHistory(hist, ropts())), restNow(now)); };
+// 오늘 권장 개수 {sg, back}(todaySuggest): 최고 − 2, 복귀 첫 주면 최고의 절반, 측정 전·쉬는 날이면 0. 입력칸·오늘 카드·결과 화면이 이 한 곳의 숫자를 쓴다
+const suggestToday = now => todaySuggest(hist, PU.scoreHistory(hist, ropts()), dayKey(now), restNow(now));
+// 훈련 입력의 처음 값 {n, last, sg, rest}: 오늘 훈련 세트가 있으면 그 마지막 개수, 없으면 권장 개수
+const suggestNow = () => { const now = Date.now(); return trainStart(hist, dayKey(now), suggestToday(now).sg, restNow(now)); };
 function show(v) {
   view = v;
   for (const [id, name] of [['vIdle', 'idle'], ['vRun', 'run'], ['vStopped', 'stopped'], ['vDone', 'done']]) $(id).classList.toggle('hidden', v !== name);
@@ -802,14 +808,58 @@ function fmtDate(ts) {
   const d = new Date(ts), p = n => String(n).padStart(2, '0');
   return `${d.getMonth() + 1}월 ${d.getDate()}일 ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
+// 기록 목록: 지운 기록(훈련 0개)은 보이지 않는다. 열린 주 기록 줄에만 「지우기」(닫힌 주는 서버가 고칠 수 없다)
 function drawHist() {
-  const shown = histAll ? hist : hist.slice(0, 5);
-  $('hist').innerHTML = hist.length
-    ? shown.map(h => `<li><span>${fmtDate(h.at)} <small class="note">· ${(h.mode || 'test') === 'train' ? '훈련' : `측정 ${h.up}/${h.down}초${h.challenge ? ' 도전' : ''}`}</small></span><b>${h.n}개</b></li>`).join('')
+  const live = liveSets(hist), shown = histAll ? live : live.slice(0, 5), now = Date.now();
+  $('hist').innerHTML = live.length
+    ? shown.map(h => `<li><span>${fmtDate(h.at)} <small class="note">· ${(h.mode || 'test') === 'train' ? '훈련' : `측정 ${h.up}/${h.down}초${h.challenge ? ' 도전' : ''}`}</small></span><span class="hnum"><b>${h.n}개</b>` +
+      (erasable(h, now) ? `<button class="hdel" data-del="${esc(h.id)}" aria-label="${esc(setName(h))} 지우기"${erasing ? ' disabled' : ''}>지우기</button>` : '') + '</span></li>').join('')
     : '<li class="empty">완료한 기록이 여기에 남아요.</li>';
-  $('histMore').classList.toggle('hidden', histAll || hist.length <= 5); $('histMore').textContent = `더 보기(${hist.length - 5}개)`;
-  $('clear').classList.toggle('hidden', !hist.length || !!PUSync.user || authUnsure()); // 로그인을 확인하지 못한 동안은 계정 기록이 섞여 있을 수 있다
+  $('histMore').classList.toggle('hidden', histAll || live.length <= 5); $('histMore').textContent = `더 보기(${live.length - 5}개)`;
+  $('clear').classList.toggle('hidden', !live.length || !!PUSync.user || authUnsure()); // 로그인을 확인하지 못한 동안은 계정 기록이 섞여 있을 수 있다
 }
+/* 기록 지우기 — 화면. 지움 표시는 위 순수 함수 블록, 서버는 sync.js eraseSet */
+// 계정에 올라간 기록(owner)은 서버가 먼저 고친 뒤에만 휴대폰도 바꾼다: 연결됨·로그인 확인됨·그 계정에 연결됨·동기화 중 아님·열린 주일 때만.
+// 신호가 없거나 실패하면 아무것도 바꾸지 않고 알린다. 대기열은 만들지 않는다(나중에 저절로 지워지면 언제 무엇이 지워졌는지 모른다).
+// 안 올린 기록은 휴대폰에서 지움 표시로 바꾼다(배열에서 빼면 다른 창의 옛 배열이 되살린다). 그대로 올라가도 서버에는 0개로 들어간다
+let erasing = false; // 지우는 중: 두 번 누르기를 막고, 그동안의 동기화는 끝난 뒤로 미룬다
+function setName(h) { return `${fmtDate(h.at)} ${(h.mode || 'test') === 'train' ? '훈련' : h.challenge ? '박자 도전' : '측정'} ${h.n}개`; }
+async function eraseRec(id) {
+  if (erasing) return;
+  const h = histNow().find(x => x && x.id === id);
+  if (!h || isErased(h)) { toast('이미 지운 기록이에요'); hist = histNow(); drawHist(); drawGame(); return; }
+  if (!erasable(h, Date.now())) { toast('이번 주 기록만 지울 수 있어요'); drawHist(); return; }
+  if (syncing) { toast('기록을 올리는 중이에요 · 잠시 뒤에 지워 주세요'); return; }
+  const uid = h.owner || null;
+  if (uid && !PUSync.eraseSet) { toast('앱을 다시 열면 지울 수 있어요'); return; } // 옛 sync.js와 섞임(판 섞임 가드가 다시 불러온다)
+  if (uid && !(navigator.onLine && PUSync.user && PUSync.user.id === uid && store.get('pu.linked', null) === uid)) { toast('연결된 뒤에 지울 수 있어요'); return; }
+  if (!confirm(`${setName(h)}를 지울까요?\n되돌릴 수 없어요`)) return;
+  erasing = true; drawHist(); $('rErase').disabled = true;
+  try {
+    if (uid) {
+      let ok = false;
+      try { ok = await PUSync.eraseSet(id); } catch (e) { toast('연결된 뒤에 지울 수 있어요'); return; }
+      if (!ok) { toast('지우지 못했어요 · 잠시 뒤 다시 해 주세요'); return; }
+      if (!PUSync.user || PUSync.user.id !== uid) return; // 기다리는 사이 로그아웃·계정 바뀜: 서버는 고쳐졌고, 다시 로그인하면 지운 대로 내려온다
+    }
+    const next = histNow().map(x => (x && x.id === id ? erasedCopy(x) : x));
+    if (!store.set('pu.hist', next) && !uid) { toast('이 휴대폰에 저장하지 못해 지우지 못했어요'); return; } // 계정 기록은 서버가 이미 고쳤다 — 화면은 바꾸고 다음 동기화가 저장소를 맞춘다
+    hist = next; afterErase(id); toast('지웠어요');
+    if (uid) { clearTimeout(refreshTimer); refreshTimer = setTimeout(() => refreshServer(uid), 3500); } // 서버가 다시 계산한 경험치·호봉을 받아 온다
+  } finally { erasing = false; $('rErase').disabled = false; drawHist(); if (pending) { pending = false; syncSoon(); } }
+}
+// 지운 뒤: 방금 기록이면 결과 화면을 닫고 대기 화면으로(뽐내기·PB·축하가 남지 않게). 그 세트의 초안도 지운다
+function afterErase(id) {
+  const d = store.get('pu.draft', null); if (d && d.id === id) dropDraft();
+  if (draftId === id) draftId = null;
+  if (last && last.id === id) {
+    last = null; queue = []; celeNow = null; cardFrom = null; $('cele').classList.add('hidden'); $('share').classList.add('hidden');
+    if (view === 'done') { holdUntil = Date.now() + HOLD_MS; count = cfg.mode === 'train' ? suggestNow().n : 0; offset = 0; capCount = 0; show('idle'); }
+  }
+  drawHist(); drawGame(); drawCfg(); if (view === 'done' && last) showResult();
+}
+$('hist').onclick = e => { const b = e.target && e.target.closest && e.target.closest('[data-del]'); if (b && !b.disabled) eraseRec(b.dataset.del); };
+$('rErase').onclick = () => { if (last) eraseRec(last.id); };
 function drawHint() { $('chalHint').classList.toggle('hidden', !(cfg.chal && cfg.mode === 'test') || view === 'run' || view === 'stopped'); }
 function drawCfg() {
   const sc = PU.scoreHistory(hist, ropts());
@@ -866,7 +916,8 @@ function histNow() {
   if (!Array.isArray(disk)) return hist;
   if (wipe !== wipeSeen) { wipeSeen = wipe; return disk; }
   const ids = new Set(disk.map(h => h.id)), linked = store.get('pu.linked', null);
-  return PU.mergeHist(hist.filter(h => ids.has(h.id) || !h.owner || h.owner === linked), disk);
+  // 같은 id면 지움 표시가 이긴다(eraseWins) — 다른 창이 지운 기록을 이 창의 옛 배열이, 이 창이 지운 기록을 저장소의 옛 값이 되살리지 않게
+  return eraseWins(PU.mergeHist(hist.filter(h => ids.has(h.id) || !h.owner || h.owner === linked), disk), disk.concat(hist));
 }
 // 이 창에서 기록을 비웠다는 표시(다른 창이 저장 직전에 본다)
 function markWipe() { wipeSeen = PU.uuid(); store.set('pu.wipe', wipeSeen); }
@@ -875,6 +926,7 @@ function finish(mode) {
   const test = mode === 'test', id = test && draftId ? draftId : PU.uuid();
   hist = histNow();
   const dup = hist.find(h => h.id === id); // 되살린 초안을 다른 창이 이미 저장했다(같은 id) — 두 번 저장하지 않는다
+  if (dup && isErased(dup) && test) { dropDraft(); draftId = null; count = 0; show('idle'); drawHist(); drawGame(); drawCfg(); toast('지운 기록이에요 · 새로 시작해 주세요'); return; } // 되살린 초안의 세트를 다른 창에서 지웠다 — 같은 id로 되살리지 않는다
   if (dup && dup.n === count) { dropDraft(); draftId = null; count = 0; show('idle'); drawHist(); drawGame(); drawCfg(); toast('이미 저장된 기록이에요'); return; }
   if (dup) { // 개수가 다르면 조용히 버리지 않는다. 계정에 올라간 세트는 바꿀 수 없어 알리고, 안 올린 세트는 물어서 같은 id로 바꾼다(검토 P2-2)
     if (dup.owner) { toast(`이 세트는 이미 ${dup.n}개로 계정에 올라가 바꿀 수 없어요 · 버리기를 눌러 주세요`); return; }
@@ -891,7 +943,7 @@ function finish(mode) {
   const sc = PU.scoreHistory(hist, ropts()), row = sc.rows.find(r => r.h === rec);
   if (rec.challenge && row.chalOk) { cfg.chal = false; store.set('pu.cfg2', cfg); } // 도전 성공이면 끈다 — 다음 측정이 모르고 도전 박자로 돌아 최고·계급에 안 들어가지 않게. 실패면 다시 하게 켜 둔다(검토 workout-7)
   // PB 배지용 이전 최고는 박자 신분별·도전 제외 최고(row.prevBest). statsOf는 연속일·누적용(c.st)으로만 쓴다
-  const c = { n: count, up: rec.up, down: rec.down, at, prevBest: row.prevBest, test, mode, si: row.si, challenge: !!rec.challenge, st: statsOf(hist, at) };
+  const c = { n: count, up: rec.up, down: rec.down, at, prevBest: row.prevBest, test, mode, si: row.si, challenge: !!rec.challenge, st: statsOf(liveSets(hist).concat(isErased(rec) ? [rec] : []), at) }; // 연속일·누적은 지운 기록을 빼고 센다(첫날 0개 입대 기록은 이 세트라 넣는다 — 입대 배지)
   const got = newBadges(c, have); got.forEach(id => have[id] = at); store.set('pu.badges', have);
   last = Object.assign({ got, row, near: PU.nearMiss(sc, row), label: PU.statusOf(sc).label, opened: sc.unlocked > before.unlocked && PU.STATUSES[sc.unlocked - 1].open ? PU.STATUSES[sc.unlocked - 1].name : '' }, c);
   last.topBefore = Math.max(...before.best); // 결과 화면의 「내 위치」 줄: 이 세트 전의 최고
@@ -976,10 +1028,11 @@ function showResult() {
   $('rPay').textContent = pay;
   drawPosResult(r, last.topBefore);
   if (last.quote) { $('rQuoteT').textContent = last.quote.text; $('rQuoteBy').textContent = last.quote.by; }
-  const sg = restOf(r.day, sick, leaves, HOL) ? 0 : PU.trainSuggest(sc); // 쉬는 날에는 권장 개수를 말하지 않는다
+  const sg = todaySuggest(hist, sc, r.day, restOf(r.day, sick, leaves, HOL)).sg; // 쉬는 날에는 0(권장 개수를 말하지 않는다), 복귀 첫 주면 낮춘 개수 — 오늘 카드와 같은 숫자
   $('rNext').textContent = PU.nearMiss(sc, r) + (last.challenge ? ' · 도전 기록은 최고·계급에 넣지 않아요' : '') + (!last.test && !r.capped && sg > 0 ? ` · 근력엔 권장 ${sg}개` : '');
   $('rCheck').classList.toggle('hidden', !r.flag); // 확인 권장: 본인 화면에만 보인다
   $('rNudge').classList.toggle('hidden', !last.nudge); $('rFail').classList.toggle('hidden', !last.saveFail); drawAcct();
+  $('rErase').classList.toggle('hidden', !erasable(rec, Date.now())); if (rec) $('rErase').setAttribute('aria-label', `방금 기록(${setName(rec)}) 지우기`);
   $('rNew').innerHTML = last.got.map(id => `<span>${BADGES.find(b => b.id === id).name}</span>`).join('') + (last.opened ? `<span>${last.opened} 박자 해금</span>` : '');
   $('rBar').parentElement.classList.toggle('hidden', !ok);
   if (!last.test) { $('rTier').textContent = `훈련 ${last.n}개`; return; }
@@ -1052,7 +1105,7 @@ function confetti() {
   el.classList.remove('hidden'); setTimeout(() => el.classList.add('hidden'), 3800);
 }
 function drawGame() {
-  const now = Date.now(), st = statsOf(hist, now), o = ropts(), sc = PU.scoreHistory(hist, o), hb = PU.hobongOf(sc, leaves, now, o), bd = PU.badgeOf(sc, leaves, now, o), ss = PU.statusOf(sc);
+  const now = Date.now(), st = statsOf(liveSets(hist), now), o = ropts(), sc = PU.scoreHistory(hist, o), hb = PU.hobongOf(sc, leaves, now, o), bd = PU.badgeOf(sc, leaves, now, o), ss = PU.statusOf(sc);
   const hbN = shownHobong(hb.hobong), bdL = shownBadge(bd.label);
   $('chip').innerHTML = `${ss.label} · ${plateSvg(hbN, 26)}`; $('trial').classList.toggle('hidden', !TRIAL);
   // 세 칸 신분증: 계급장 │ 근속 각인판 │ 출석 엠블럼(28일)
@@ -1110,7 +1163,7 @@ const measuredToday = now => hist.some(x => x.mode !== 'train' && x.n > 0 && day
 // 빈 세트 칸: 개수를 적고 저장하는 곳(첫 측정 전이면 측정 시작)으로 데려간다
 $('tBoxes').onclick = e => {
   if (!e.target.closest('button')) return;
-  const now = Date.now(), first = PU.todayPlan(hist, now, ropts()).kind === 'first' || (cfg.mode === 'test' && !measuredToday(now)); // 측정 모드면 그대로 측정으로
+  const now = Date.now(), first = PU.todayPlan(hist, now, ropts()).kind === 'first' || (cfg.mode === 'test' && !measuredToday(now) && !suggestToday(now).back); // 측정 모드면 그대로 측정으로(복귀 첫 주는 훈련으로)
   const want = first ? 'test' : 'train';
   if (cfg.mode !== want || view !== 'idle') setMode(want); // 이미 개수를 넣고 있었으면 그대로 둔다(setMode는 권장 개수로 바꾼다)
   const go = $(first ? 'start' : 'tSave'); go.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); go.focus({ preventScroll: true });
@@ -1122,16 +1175,19 @@ function drawToday(now, sc) {
   const noBox = plan.kind === 'sick' || plan.kind === 'weekFull' || (sets === 0 && PU.weekDaysUsed(hist, now, o) >= R.weekDays);
   // 쉬는 날(부상 휴가·휴가권): 재촉·측정 권유·숨 쉬는 칸을 끄고 「부상 휴가 중 · ○일까지」만. 칸은 눌러서 기록하러 갈 수 있게 남긴다(부상 휴가는 원래 칸이 없다)
   // st.n = 훈련 입력의 처음 값(오늘 마지막 훈련 개수 또는 권장 개수) — 「지금 N개」 칸·재촉 문구가 입력칸과 같은 숫자를 말한다
-  const rest = restOf(day, sick, leaves, HOL), st = trainStart(hist, day, PU.trainSuggest(sc), rest);
+  const rest = restOf(day, sick, leaves, HOL), ts = todaySuggest(hist, sc, day, rest), st = trainStart(hist, day, ts.sg, rest);
   // 재촉 한 줄: 쉬어야 할 때(부상·휴가·주 한도)와 첫 측정 전에는 계획 문구만 보인다
   const push = !rest && !noBox && plan.kind !== 'first' && window.PUQuotes && PUQuotes.pushLine ? PUQuotes.pushLine({ sets, slots: R.dailySets, n: st.n, day, hour }) : null;
+  // 복귀 첫 주(ts.back): 우선순위는 쉬는 날 > 밤 > 복귀 > 평소. 측정을 권하지 않고(「이번 주 측정해 보세요」 숨김) 낮춘 권장 개수로 훈련에 데려간다
+  const back = !!ts.back && plan.kind !== 'first', bk = back && push && !late ? backCard({ sets, slots: R.dailySets, n: st.n, sg: ts.sg, test: cfg.mode === 'test' }) : null;
+  const planText = back && plan.kind === 'test' ? '이번 주는 몸 풀기다. 측정은 다음 주에.' : plan.text;
   // 측정 모드면 문구·다음 칸을 측정에 맞춘다(칸·단백질·목표·보급은 두 모드가 같다 — 측정도 한 세트로 센다)
-  const tc = push && cfg.mode === 'test' && sets < R.dailySets && !late ? testCard({ best: sc.best[PU.beatStatus(cfg, sc.unlocked)] || 0, goal: cfg.chal ? PU.challengeGoal(sc) : 0, measured: measuredToday(now) }) : null;
-  $('tPush').textContent = rest ? rest.text : tc ? tc.push : push ? push.text : plan.text; $('tPush').classList.toggle('done', !!push && push.kind === 'done');
-  const sub = !!rest || (push && !plan.done && !late); $('tPlan').textContent = rest ? rest.sub : sub ? (tc ? tc.sub : plan.text) : ''; $('tPlan').classList.toggle('hidden', !sub);
+  const tc = !back && push && cfg.mode === 'test' && sets < R.dailySets && !late ? testCard({ best: sc.best[PU.beatStatus(cfg, sc.unlocked)] || 0, goal: cfg.chal ? PU.challengeGoal(sc) : 0, measured: measuredToday(now) }) : null;
+  $('tPush').textContent = rest ? rest.text : bk ? bk.push : tc ? tc.push : push ? push.text : planText; $('tPush').classList.toggle('done', !!push && push.kind === 'done');
+  const sub = !!rest || (push && !plan.done && !late); $('tPlan').textContent = rest ? rest.sub : sub ? (bk ? bk.sub : tc ? tc.sub : planText) : ''; $('tPlan').classList.toggle('hidden', !sub);
   if (boxSeen.day === day && sets > boxSeen.sets && sets <= R.dailySets) { boxFresh = sets - 1; setTimeout(() => { boxFresh = -1; }, 900); }
   boxSeen = { day, sets };
-  setHtml('tBoxes', noBox ? '' : boxesHtml(boxes, { n: plan.kind === 'first' ? 0 : st.n, fresh: boxFresh, calm: late || !!rest, label: cfg.mode === 'test' && !measuredToday(now) ? '측정하기' : '' })); $('tBoxes').classList.toggle('hidden', noBox);
+  setHtml('tBoxes', noBox ? '' : boxesHtml(boxes, { n: plan.kind === 'first' ? 0 : st.n, fresh: boxFresh, calm: late || !!rest, label: cfg.mode === 'test' && !measuredToday(now) && !back ? '측정하기' : '' })); $('tBoxes').classList.toggle('hidden', noBox);
   drawPro(day, sets >= R.dailySets && !late && plan.kind !== 'sick' && !rest);
   // 오늘 PB가 있으면 PB 마크와 함께 강조, 없으면 최근 성취
   const todayKey = dayKey(now), pbRow = sc.rows.filter(r => r.day === todayKey && r.targetHit && r.prevBest > 0).pop();
@@ -1249,12 +1305,44 @@ function setMode(m) {
   drawCfg();
 }
 // 앱을 열 때·기록이 통째로 비거나 처음 들어올 때의 모드. 대기 화면에서만 바꾼다(운동 중·결과 화면은 건드리지 않음)
-const homeMode = () => { if (view === 'idle') setMode(hist.length ? 'train' : 'test'); };
+const homeMode = () => { if (view === 'idle') setMode(liveSets(hist).length ? 'train' : 'test'); }; // 지운 기록만 있으면 기록이 없는 것으로 본다
 $('mTest').onclick = () => setMode('test');
 $('mTrain').onclick = () => setMode('train');
 let tt = 0;
 function toast(msg) { const el = $('toast'); el.textContent = msg; el.classList.add('show'); clearTimeout(tt); tt = setTimeout(() => el.classList.remove('show'), 3200); }
 
+/* 기록 지우기 — 순수 함수(시험: tests/erase.test.js가 이 블록을 꺼내 실행한다. 화면·저장소를 건드리지 않는다) */
+// 지움 표시 = 「훈련 0개」(mode 'train', n 0). 기록을 배열·서버에서 빼지 않는다 — 빼면 그 기록을 아직 가진 다른 창·다른 휴대폰이 되살린다(서버는 sync.js eraseSet).
+// 첫날 훈련 0개로 입대한 기록도 같은 모양이라 함께 목록에서 빠진다(입대 배지는 pu.badges에 그대로 남는다). 계산(game.js)은 n > 0만 세므로 따로 거르지 않는다
+function isErased(h) { return !!h && (h.mode || 'test') === 'train' && Number(h.n) === 0; }
+// 사람이 보는 기록: 목록·더 보기 개수·모두 지우기 표시·연속일(statsOf)·「기록이 있는가」 판단에 쓴다
+function liveSets(list) { return (Array.isArray(list) ? list : []).filter(h => !isErased(h)); }
+// 지움 표시로 바꾼 사본: 도전 표시·서버 경험치(sxp)도 지운다. id·시각·박자·주인(owner)은 그대로
+function erasedCopy(h) { const c = Object.assign({}, h, { n: 0, mode: 'train', sxp: 0 }); delete c.challenge; delete c.challengeOk; delete c.target; return c; }
+// 같은 id면 지움 표시가 이긴다: others(저장소·다른 창 배열) 어디서든 지워진 기록은 list에서도 지움으로. 지운 기록은 다시 살아나는 길이 없다
+function eraseWins(list, others) {
+  const gone = new Set((others || []).filter(isErased).map(h => h.id));
+  return list.map(h => (h && gone.has(h.id) && !isErased(h) ? erasedCopy(h) : h));
+}
+// 서버 행과 맞추기: 서버에서 지워졌으면(다른 휴대폰) 이 휴대폰도 지운다. 이 휴대폰에서만 지워졌으면 열린 주는 again(다시 보낼 id)에 넣고,
+// 닫힌 주라 서버가 고치지 않으면 서버 값을 따른다(fromRow = sync.js fromRow). 돌려줌 { list, again }
+function matchErased(list, rows, now, fromRow) {
+  const by = new Map((rows || []).map(r => [r.id, r])), again = [];
+  const out = list.map(h => {
+    const r = h && by.get(h.id); if (!r) return h;
+    const gone = isErased({ mode: r.mode, n: r.n });
+    if (gone && !isErased(h)) return erasedCopy(h);
+    if (!gone && isErased(h)) {
+      if (PU.weekClosed(h.at, now)) return fromRow(r);
+      again.push(h.id); return erasedCopy(h);
+    }
+    return h;
+  });
+  return { list: out, again };
+}
+// 지울 수 있는 기록: 아직 안 지웠고 열린 주(서버 sets_guard·game.js weekClosed와 같은 기준 — 다음 주 월요일 끝까지)
+function erasable(h, now) { return !!h && !isErased(h) && !PU.weekClosed(h.at, now); }
+/* 기록 지우기 — 순수 함수 끝 */
 /* 오늘 카드 — 순수 함수(시험: tests/today-card.test.js가 이 블록을 꺼내 실행한다. 화면·저장소를 건드리지 않는다) */
 // 오늘 경험치 세트 칸: 한 칸마다 그 세트 개수(시간순), 빈칸은 null. 칸 수 = 하루 경험치 세트 수
 function setBoxes(sc, day, slots) {
@@ -1330,6 +1418,36 @@ function trainStart(hist, today, suggest, rest) {
   for (const h of Array.isArray(hist) ? hist : []) if (h && h.mode === 'train' && Number(h.n) > 0 && PU.dayKey(h.at) === today && (!lastT || h.at > lastT.at)) lastT = h;
   const sg = rest ? 0 : suggest;
   return { n: lastT ? Number(lastT.n) : sg, last: !!lastT, sg, rest: rest || null };
+}
+// 복귀 첫 주(2026-12-27, 화면만 — 경험치 규칙은 그대로): 마지막 운동(1개 이상 — 지운 기록·0개는 빠진다)에서 KST 날짜로 14일 이상 지났으면 복귀다.
+// 복귀한 날 = 14일 이상 빈 뒤 첫 운동 날, 그날부터 7일(첫날 포함). 아직 안 돌아왔으면(오늘이 14일 이상 빈 상태) 오늘을 첫날로 본다. 돌려줌: 첫날 또는 null
+const BACK_GAP = 14, BACK_DAYS = 7;
+function backStart(hist, today) {
+  const days = [...new Set((Array.isArray(hist) ? hist : []).filter(h => h && Number(h.n) > 0 && Number.isFinite(h.at)).map(h => PU.dayKey(h.at)).filter(d => d <= today))].sort();
+  if (!days.length) return null;
+  if (PU.ddiff(days[days.length - 1], today) >= BACK_GAP) return today;
+  for (let i = days.length - 1; i > 0 && PU.ddiff(days[i], today) < BACK_DAYS; i--) if (PU.ddiff(days[i - 1], days[i]) >= BACK_GAP) return days[i];
+  return null;
+}
+// 오늘 권장 개수 {sg, back}: 훈련 입력의 처음 값(trainStart)·「오늘 권장 N개」·「지금 N개」 칸·결과 화면 「근력엔 권장 N개」가 모두 이 숫자를 쓴다.
+// 쉬는 날 > 복귀 > 평소. 쉬는 날은 0(말하지 않는다). 측정 기록이 없으면(평소 권장 0) 복귀를 보지 않는다.
+// 복귀 첫 주 = max(1, 최고의 절반 반올림)이되 평소 권장(trainSuggest = 최고 − 2)보다 크지 않게. 최고는 trainSuggest와 같은 신분의 최고
+function todaySuggest(hist, sc, today, rest) {
+  const base = PU.trainSuggest(sc);
+  if (rest) return { sg: 0, back: null };
+  const back = base > 0 ? backStart(hist, today) : null;
+  if (!back) return { sg: base, back: null };
+  const st = PU.statusOf(sc), best = sc.best[st.si >= 0 ? st.si : 0];
+  return { sg: Math.min(base, Math.max(1, Math.round(best / 2))), back };
+}
+// 복귀 첫 주 오늘 카드 {push, sub}: 채운 칸 수(sets/slots)에 따라. n = 입력 처음 값(「지금 N개」와 같은 숫자), sg = 권장 개수,
+// test = 측정 모드(최고 + 1 도전 대신 몸 풀기 — 시작 단추로 재는 것은 막지 않는다). 다 채웠으면 null(평소 「완수」 문구)
+function backCard({ sets, slots, n, sg, test }) {
+  if (sets >= slots) return null;
+  const k = Math.max(1, n | 0);
+  const push = test ? '이번 주는 몸 풀기다. 측정은 다음 주에.' : sets === 0 ? `다시 왔다. 오늘은 ${k}개면 충분하다.`
+    : sets === slots - 1 ? `한 칸 남았다. ${k}개로 끝내라.` : `잘 왔다. 다음 칸도 ${k}개면 된다.`;
+  return { push, sub: `복귀 첫 주 · 훈련 ${sg}개 × ${slots}세트` };
 }
 /* 오늘 카드 — 순수 함수 끝 */
 /* 뽐내기 카드 — 순수 함수(시험: tests/brag-card.test.js가 이 블록을 꺼내 실행한다. 화면·저장소를 건드리지 않는다) */
@@ -1747,7 +1865,7 @@ async function afterLogin() {
 // 답할 때까지 운동 탭 위·저장 결과에 안내를 둔다(drawAcct, 검토 2026-12-27 data-2)
 let goBoard = false; // 카카오 로그인에서 막 돌아왔다(PUSync.fresh — 주소는 sync.js만 읽는다). init이 끝나면 정한다
 function proceed(uid) {
-  const own = PU.mine(hist, uid).length, step = PU.loginStep({ hasProfile: !!profile, localCount: own, linked: store.get('pu.linked', null), uid });
+  const own = liveSets(PU.mine(hist, uid)).length, step = PU.loginStep({ hasProfile: !!profile, localCount: own, linked: store.get('pu.linked', null), uid });
   $('nickBox').classList.toggle('hidden', step !== 'nick');
   acctStep = step === 'sync' ? null : step;
   if (acctStep && goBoard && view !== 'run' && view !== 'stopped') setTab('Board');
@@ -1759,7 +1877,7 @@ function proceed(uid) {
 async function syncAll() {
   const uid = PUSync.user && PUSync.user.id;
   if (!uid || !profile || store.get('pu.linked', null) !== uid) return;
-  if (syncing) { pending = true; return; } // 돌고 있는 동안 들어온 요청은 끝난 뒤 한 번 더
+  if (syncing || erasing) { pending = true; return; } // 돌고 있는 동안(기록을 지우는 동안 포함) 들어온 요청은 끝난 뒤 한 번 더
   syncing = true; pending = false; setSyncNote('동기화 중…');
   let plan = null;
   try {
@@ -1767,16 +1885,21 @@ async function syncAll() {
     const same = () => PUSync.user && PUSync.user.id === uid && store.get('pu.linked', null) === uid;
     const rows = await PUSync.pullSets();
     if (!same()) return;
-    const wasEmpty = !hist.length;
+    const wasEmpty = !liveSets(hist).length;
     hist = PU.mergeHist(histNow(), rows.map(PUSync.fromRow)); // pu.hist를 쓰는 곳은 모두 쓰기 직전 저장소와 합친다 — 기다리는 사이 다른 창이 저장한 세트를 덮지 않게(검토 P2-1)
     if (wasEmpty && hist.length) homeMode(); // 새 휴대폰에서 로그인해 기록이 처음 들어옴
     PU.markOwned(hist, rows.map(r => r.id), uid);
-    PU.setServerXp(hist, rows); store.set('pu.hist', hist); // 이미 있던 기록에도 서버 xp(sxp)를 붙인다(mergeHist는 있는 기록을 바꾸지 않음)
+    PU.setServerXp(hist, rows); // 이미 있던 기록에도 서버 xp(sxp)를 붙인다(mergeHist는 있는 기록을 바꾸지 않음)
+    // 지움 맞추기: 다른 휴대폰에서 지운 행은 여기서도 지우고, 여기서만 지운 열린 주 기록은 아래에서 다시 지운다(닫힌 주면 서버 값을 따른다)
+    const me = matchErased(hist, rows, Date.now(), PUSync.fromRow); hist = me.list; store.set('pu.hist', hist);
     // xp는 보내지 않는다(서버 rescore가 계산). 닫힌 주라 서버가 거부할 기록은 미리 빼서 센다
     plan = PU.planPush(hist, rows, uid, { now: Date.now(), createdAt: profile.created_at });
     const pushed = await PUSync.pushSets(plan.push);
     if (!same()) return;
     hist = histNow(); PU.markOwned(hist, pushed.ok, uid); store.set('pu.hist', hist); // 서버에 올라간 것이 확인된 뒤에만 표시(id로 찾으므로 합친 배열에도 붙는다)
+    // 여기서 지웠는데 서버 행이 살아 있으면(올리는 사이에 지움 등) 다시 지운다. 실패하면 다음 동기화에서 다시 한다. 옛 sync.js면 건너뛴다
+    let reErased = 0;
+    if (PUSync.eraseSet) for (const id of me.again) { try { if (await PUSync.eraseSet(id)) reErased++; } catch (e) { break; } if (!same()) return; }
     const lv = await PUSync.pullLeaves();
     if (!same()) return;
     const lvNo = []; // 서버가 거부한 휴가권(그날이 지났거나 그달 2장 초과) — 이 휴대폰에서도 지워 서버와 맞춘다
@@ -1797,16 +1920,16 @@ async function syncAll() {
     if (!same()) return;
     // 계급 이름·호봉·휘장(profiles)은 서버가 계산해 쓴다 — 여기서 올리지 않는다
     backfillRanks(hist, have); store.set('pu.badges', have);
-    const bad = PU.invalidSets(hist, uid).length, closed = plan.closed.length, failed = pushed.failed.length;
+    const bad = PU.invalidSets(hist, uid).length, closed = liveSets(plan.closed).length, failed = pushed.failed.length;
     setSyncNote([bad && `올릴 수 없는 기록 ${bad}세트(개수 100 초과 등)`, closed && `지난주 기록 ${closed}세트는 마감되어 올리지 못했어요`,
       failed && `서버가 기록 ${failed}세트를 받지 않았어요(코드 ${pushed.failed[0].error.code})`,
       lvNo.length && `휴가권 ${lvNo.length}장은 지난 날짜라 올리지 못했어요`].filter(Boolean).join(' · '));
     const seen = store.get('pu.closedN.' + uid, 0); // 마감돼 못 올린 지난주 기록은 개수가 바뀔 때 한 번만 알린다(로컬 기록은 지우지 않는다)
     if (closed !== seen) { store.set('pu.closedN.' + uid, closed); if (closed) toast(`지난주 기록 ${closed}세트는 마감되어 올리지 못했어요`); }
-    if (pushed.ok.length) { clearTimeout(refreshTimer); refreshTimer = setTimeout(() => refreshServer(uid), 3500); } // 올린 직후엔 rescore가 아직일 수 있어 늦게 한 번 더
+    if (pushed.ok.length || reErased) { clearTimeout(refreshTimer); refreshTimer = setTimeout(() => refreshServer(uid), 3500); } // 올린 직후엔 rescore가 아직일 수 있어 늦게 한 번 더
     drawHist(); drawGame(); drawCfg(); drawBoard();
   } catch (e) {
-    const kind = PU.syncErrorKind(e), n = plan ? plan.push.length : PU.mine(hist, uid).filter(h => !h.owner).length;
+    const kind = PU.syncErrorKind(e), n = liveSets(plan ? plan.push : PU.mine(hist, uid).filter(h => !h.owner)).length;
     setSyncNote(kind === 'server' ? `서버가 기록을 거부했어요(코드 ${e.code})` : `동기화 대기 ${n}세트 · 연결되면 다시 올려요`);
   }
   finally { syncing = false; if (pending) { pending = false; syncSoon(); } }
@@ -1817,7 +1940,8 @@ async function refreshServer(uid) {
   try {
     const [rows, pf] = await Promise.all([PUSync.pullSets(), PUSync.pullProfile()]);
     if (!PUSync.user || PUSync.user.id !== uid || store.get('pu.linked', null) !== uid) return;
-    hist = histNow(); if (PU.setServerXp(hist, rows)) store.set('pu.hist', hist);
+    hist = histNow(); const xpN = PU.setServerXp(hist, rows), me = matchErased(hist, rows, Date.now(), PUSync.fromRow); // 다른 휴대폰에서 지운 것도 반영
+    if (xpN || me.list.some((h, i) => h !== hist[i])) { hist = me.list; store.set('pu.hist', hist); }
     if (pf && profile) Object.assign(profile, pf);
     drawGame(); if (view === 'done') showResult(); drawBoard();
   } catch (e) {}
@@ -1890,7 +2014,7 @@ $('logout').onclick = () => {
     () => { dropAccount(); drawAuth(); toast('로그아웃했어요. 계정 기록은 다시 로그인하면 돌아와요'); }).catch(() => toast('로그아웃하지 못했어요'))
     .finally(() => { b.disabled = false; b.textContent = '로그아웃'; });
 };
-$('linkYes').onclick = () => { const uid = PUSync.user.id; store.set('pu.linked', uid); $('linkBox').classList.add('hidden'); acctStep = null; drawAcct(); toast(`기록 ${PU.mine(hist, uid).length}세트를 올려요`); syncAll(); };
+$('linkYes').onclick = () => { const uid = PUSync.user.id; store.set('pu.linked', uid); $('linkBox').classList.add('hidden'); acctStep = null; drawAcct(); toast(`기록 ${liveSets(PU.mine(hist, uid)).length}세트를 올려요`); syncAll(); };
 $('nickOk').onclick = async () => {
   const v = PU.cut12($('nickNew').value.trim()), uid = PUSync.user && PUSync.user.id;
   if (!v) { toast('별명을 입력해 주세요'); return; }
