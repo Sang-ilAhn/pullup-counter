@@ -139,13 +139,14 @@ test('감봉 경고 띠: 쉬는 날에는 끄고, 휴가가 끝난 다음 날 ga
 
 test('훈련 입력·결과 화면: 쉬는 날에는 권장 개수를 말하지 않고, 입력칸 처음 값은 trainStart 한 곳에서 정한다', () => {
   // 권장 개수는 todaySuggest 한 곳(쉬는 날 0 · 복귀 첫 주 · 평소 — 2026-12-27 복귀 첫 주와 함께 모음). 쉬는 날 0은 comeback.test.js가 실행해 본다
-  assert.match(html, /const suggestToday = now => todaySuggest\(hist, PU\.scoreHistory\(hist, ropts\(\)\), dayKey\(now\), restNow\(now\)\);/);
-  assert.match(html, /const suggestNow = \(\) => \{ const now = Date\.now\(\); return trainStart\(hist, dayKey\(now\), suggestToday\(now\)\.sg, restNow\(now\)\); \};/);
+  // 2026-12-27 나의 훈련 계획: 같은 todaySuggest가 계획(pl = planAt — plan.js가 없으면 null)을 마지막 인자로 받는다. 한 곳이라는 약속은 그대로
+  assert.match(html, /const suggestToday = \(now, pl = planAt\(now\)\) => todaySuggest\(hist, PU\.scoreHistory\(hist, ropts\(\)\), dayKey\(now\), restNow\(now\), pl\);/);
+  assert.match(html, /const suggestNow = \(\) => \{ const now = Date\.now\(\), pl = planAt\(now\), ts = suggestToday\(now, pl\); return Object\.assign\(trainStart\(hist, dayKey\(now\), ts\.sg, restNow\(now\) \|\| \(ts\.pain \? \{ kind: 'pain' \} : null\), ts\.plan \? pl : null\), \{ plan: !!ts\.plan \}\); \};/);
   assert.deepEqual(T2.todaySuggest([S('2026-09-04', 12)], PU.scoreHistory([S('2026-09-04', 12)], {}), '2026-09-08', T.restOf('2026-09-08', [], ['2026-09-07'], NOHOL)), { sg: 0, back: null });
   assert.match(html, /count = suggestNow\(\)\.n; show\('idle'\)/); // 다시 시작
   assert.match(html, /count = m === 'train' \? suggestNow\(\)\.n : 0/); // 모드 바꾸기
   assert.match(cut('function show(v)', 'function fmtDate'), /tr\.rest \? '쉬는 날이에요 · 했으면 개수를 넣어 주세요' : tr\.last \? `지난 세트 \$\{tr\.n\}개로 채웠어요/);
-  assert.match(cut('function showResult()', '// 오늘 보급 열기'), /const sg = todaySuggest\(hist, sc, r\.day, restOf\(r\.day, sick, leaves, HOL\)\)\.sg;/);
-  assert.match(cut('function drawToday(now, sc)', '/* 내 위치 — 화면'), /ts = todaySuggest\(hist, sc, day, rest\), st = trainStart\(hist, day, ts\.sg, rest\)/); // 오늘 카드도 같은 숫자
+  assert.match(cut('function showResult()', '// 오늘 보급 열기'), /const pl = planAt\(Date\.now\(\)\), sg = todaySuggest\(hist, sc, r\.day, restOf\(r\.day, sick, leaves, HOL\), pl\)\.sg;/);
+  assert.match(cut('function drawToday(now, sc)', '/* 내 위치 — 화면'), /pl = planAt\(now\), ts = todaySuggest\(hist, sc, day, rest, pl\), st = trainStart\(hist, day, ts\.sg, rest, ts\.plan \? pl : null\)/); // 오늘 카드도 같은 숫자
   assert.doesNotMatch(html, /count = suggestNow\(\);/); // 옛 호출(권장 개수로 되돌림)은 남지 않는다
 });

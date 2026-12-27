@@ -134,6 +134,31 @@ ol.ladder li b{display:block;font:800 16px/1 "Barlow Condensed",system-ui,sans-s
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 /* 오늘 세트 체크칸: 빈 네모 / 체크된 네모 + 그 세트 개수 */
 .push{margin:6px 0 0;font-size:22px;line-height:1.3;font-weight:800;word-break:keep-all}.push.done{color:var(--red)}
+/* 나의 훈련 계획(plan.js): 큰 글 = 오늘 할 일, 그 아래 굵은 처방 한 줄, 재촉은 작은 글. 색은 빨강·회색만(단백질의 파랑과 섞지 않는다) */
+.today .push.kind::before{content:"";display:inline-block;width:10px;height:10px;margin:0 8px 3px 0;border-radius:2px;background:var(--red);vertical-align:middle}
+.today .push.kind.k-slow::before{background:transparent;border:2px solid var(--red);height:10px}
+.today .push.kind.k-split::before{width:4px;box-shadow:6px 0 0 var(--red)}
+.today .push.kind.k-rest::before{background:var(--steel)}
+.today>.rx{margin:2px 0 0;color:var(--ink);font-size:17px;font-weight:800;word-break:keep-all}
+.today>.tcue{margin:2px 0 4px}
+.ck.part{border-color:var(--red);color:var(--ink);font-size:19px;font-weight:800;background:linear-gradient(to top,color-mix(in srgb,var(--red) 32%,transparent) var(--f),transparent var(--f))}.ck.part svg{opacity:.28}
+.tpain{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;margin:0}.tpain .link{min-height:44px;font-size:13px}.tpain .ghost{min-height:44px;padding:0 14px;font-size:14px}
+.aux{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,1fr);gap:10px;align-items:center;margin:0 0 10px;font-size:14px;font-weight:700}.aux>span{color:var(--soft);font-size:13px}
+.aux button{min-height:46px;border-radius:12px;border:2px solid var(--line);background:transparent;color:var(--soft);font-weight:700}.aux button[aria-pressed=true]{border-color:var(--red);background:var(--red);color:#fff}
+.rplan{margin:8px 0 0;font-size:17px;font-weight:800;color:var(--ink);word-break:keep-all}
+.rir{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:8px 0 0}.rir>span{flex:1 0 100%;color:var(--soft);font-size:13px}
+.rir [data-r]{min-height:44px;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:var(--panel);font-size:14px;font-weight:700}.rir [data-r][aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.rir .link{margin-left:auto}
+.review{margin-top:12px}.review .rtop b{font-size:17px}.review p{margin:4px 0 0}.rvact{color:var(--ink);font-size:15px;font-weight:700}
+.plan .prow{display:grid;grid-template-columns:4.5em minmax(0,1fr);gap:8px;align-items:center;padding:6px 0;border-top:1px solid var(--line);font-size:15px}.plan .prow:first-of-type{border-top:0}
+.plan .prow>span:first-child{color:var(--soft);font-size:13px}.plan .pdiag{margin:0 0 4px;font-size:15px;font-weight:700}.plan .pdiag b{font:800 22px/1 "Barlow Condensed",system-ui,sans-serif}
+.gstep{display:inline-flex;gap:6px;margin-left:6px;vertical-align:middle}.gstep button{min-height:44px;min-width:44px;padding:0;border-radius:12px;border:1px solid var(--line);background:var(--panel);font-weight:800}
+.gbar{position:relative;height:10px;background:var(--line);border-radius:5px;margin:8px 0 2px;overflow:hidden}.gbar .gr{position:absolute;left:0;top:0;bottom:0;background:var(--red)}.gbar .gf{position:absolute;top:0;bottom:0;background:var(--steel);opacity:.55}
+.fc{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:6px 0 0;padding:0;list-style:none;text-align:center}.fc li{display:block;border:1px solid var(--line);border-radius:12px;padding:6px 2px;white-space:nowrap}.fc small{display:block;color:var(--soft);font-size:12px}
+.fc b{font:800 22px/1.2 "Barlow Condensed",system-ui,sans-serif}.fc li.ref{opacity:.6}.fc li.ref small::after{content:" · 참고"}
+.painp{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.painp button{min-height:44px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--panel);font-weight:700}.painp button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.painb{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}.painb button{min-height:52px;font-weight:800}.painb .go{background:var(--red);color:#fff}.painb .ghost{grid-column:1/-1}
+@media(max-height:600px){.push{font-size:20px}.today>.rx{font-size:16px}}
 .cks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:8px 0 10px}
 .ck{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;min-height:92px;padding:8px 4px;border-radius:16px;border:2px solid var(--line);background:transparent;color:var(--soft);font-size:15px;font-weight:700}
 .ck svg{width:34px;height:34px;flex:none;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;opacity:.28}
@@ -290,14 +315,18 @@ ol.ladder.lock li:not(.on):not(.cur){background:transparent;border:1px dashed va
 <section class="today" id="today" aria-label="오늘">
   <p class="push" id="tPush"></p>
   <p class="note" id="tPlan"></p>
+  <p class="note tcue hidden" id="tCue"></p>
   <div class="cks" id="tBoxes" role="group" aria-label="오늘 세트"></div>
+  <div class="aux hidden" id="tAux" role="group" aria-label="오늘 첫 1개 준비"></div>
   <div class="pros hidden" id="tPro" role="group" aria-label="오늘 단백질"></div>
   <div class="trow hidden" id="tAchRow"><span class="tl">최근 성취</span><span class="tv" id="tAch"></span></div>
   <div class="trow"><span class="tl">다음 목표</span><div class="tv"><span id="tGoal"></span><div class="tbar"><i id="tBar"></i></div></div></div>
   <div class="trow"><span class="tl">보급</span><div class="tv" id="tSupply"></div></div>
   <p class="note" id="tCount"></p>
+  <div class="tpain hidden" id="tPain"></div>
   <p class="motto" id="motto"></p>
 </section>
+<section class="result review hidden" id="wReview" aria-label="지난주 돌아보기"></section>
 <p id="tempo" class="note"></p>
 <section class="stage" aria-live="polite">
   <div class="num" id="num">0</div>
@@ -340,6 +369,8 @@ ol.ladder.lock li:not(.on):not(.cur){background:transparent;border:1px dashed va
 <div id="vDone" class="hidden">
   <section class="result">
     <div class="rtop"><div><small>이번 세트 등급</small><b id="rTier"></b></div><button class="ghost" id="brag">뽐내기</button></div>
+    <p class="rplan hidden" id="rPlan" role="status"></p>
+    <div class="rir hidden" id="rRir"><span id="rRirQ">몇 개 더 할 수 있었나? · 답하지 않아도 돼요</span><button data-r="0" aria-pressed="false">0개</button><button data-r="1" aria-pressed="false">1~2개</button><button data-r="3" aria-pressed="false">3개 이상</button><button class="link" data-pain="open">아파요</button></div>
     <p class="xp" id="rXp"></p>
     <p class="note" id="rParts"></p>
     <div class="supply hidden" id="rSupply"></div>
@@ -403,6 +434,8 @@ ol.ladder.lock li:not(.on):not(.cur){background:transparent;border:1px dashed va
   <div><small>근속 <button class="q" data-q="hobong" aria-label="근속 설명">?</button></small><b id="sHobong">1호봉</b></div>
   <div><small>경험치 <button class="q" data-q="xp" aria-label="경험치 설명">?</button></small><b id="sXp">0</b></div>
 </div>
+<div id="planWrap" class="hidden"><h2>나의 훈련 계획 <button class="q" data-q="plan" aria-label="훈련 계획 설명">?</button></h2>
+<div class="result plan" id="planBox"></div></div>
 <h2>내 위치 <button class="q" data-q="pos" aria-label="내 위치 설명">?</button></h2>
 <div class="result pos">
   <small class="note">한 세트 최고</small>
@@ -466,6 +499,14 @@ ol.ladder.lock li:not(.on):not(.cur){background:transparent;border:1px dashed va
   <div class="shead"><h2 id="sQt"></h2><button class="ghost" data-close>닫기</button></div>
   <p class="stext" id="sQtext"></p><div class="help hidden" id="sQhtml"></div>
 </div></div>
+<div id="sPain" class="sheet hidden" role="dialog" aria-modal="true" aria-labelledby="sPaint"><div class="sbox" tabindex="-1">
+  <div class="shead"><h2 id="sPaint">어디가 아픈가요?</h2><button class="ghost" data-close>닫기</button></div>
+  <p class="note" style="margin-top:0">골라도 되고 안 골라도 돼요. 오늘 훈련은 여기서 멈춰요.</p>
+  <div class="painp" id="painParts" role="group" aria-label="아픈 곳"><button data-part="elbow" aria-pressed="false">팔꿈치</button><button data-part="shoulder" aria-pressed="false">어깨</button><button data-part="wrist" aria-pressed="false">손목·손</button><button data-part="other" aria-pressed="false">그 밖</button></div>
+  <p class="note"><b>바로 진료를 받으세요:</b> 갑자기 심하게 아픔, 팔을 못 움직임, 심하게 부음, 감각이 없음, 소변이 콜라색</p>
+  <div class="painb"><button class="go" data-pain="d3">3일 쉬기</button><button class="go" data-pain="d1">오늘만 쉬기</button><button class="ghost" data-close>취소</button></div>
+  <p class="note">고른 곳과 기간만 이 휴대폰에 적어요. 서버로 보내지 않아요.</p>
+</div></div>
 <div id="sSet" class="sheet full hidden" role="dialog" aria-modal="true" aria-labelledby="sSett"><div class="sbox" tabindex="-1">
   <div class="shead"><h2 id="sSett">설정</h2><button class="ghost" data-close>닫기</button></div>
   <div class="set"><div>개수 음성<small>내려갈 때 하나, 둘, 셋…</small></div><button class="toggle" id="voice" aria-pressed="true" aria-label="개수 음성"></button></div>
@@ -502,8 +543,9 @@ ol.ladder.lock li:not(.on):not(.cur){background:transparent;border:1px dashed va
 <script src="vendor/supabase-2.120.1.js"></script>
 <script>
 // 판 표시(빌드 날짜 + 식별자). game.js·sync.js를 고칠 때마다 이 한 곳만 올린다 — 옛 파일이 브라우저 캐시에 남아 판이 섞이는 것을 막는다
-const PU_BUILD = '20261227b';
-document.write('<script src="game.js?v=' + PU_BUILD + '"><\/script><script src="sync.js?v=' + PU_BUILD + '"><\/script><script src="quotes.js?v=' + PU_BUILD + '"><\/script>');
+const PU_BUILD = '20261227c';
+// plan.js(나의 훈련 계획)는 quotes.js처럼 없어도 된다 — 못 받으면 앱은 예전 권장(최고 − 2)으로 돈다. 판 섞임 검사에는 넣지 않는다
+document.write('<script src="game.js?v=' + PU_BUILD + '"><\/script><script src="sync.js?v=' + PU_BUILD + '"><\/script><script src="quotes.js?v=' + PU_BUILD + '"><\/script><script src="plan.js?v=' + PU_BUILD + '"><\/script>');
 </script>
 <script>
 // 그래도 판이 섞였으면(RULE_V2·pullProfile·마일리지 순위·「내 위치」 함수가 없음) 한 번만 다시 불러온다
@@ -780,10 +822,10 @@ function restoreDraft() {
   return true;
 }
 const restNow = now => restOf(dayKey(now), sick, leaves, HOL); // 오늘이 부상 휴가·휴가권 날이면 {kind, end, text, sub}
-// 오늘 권장 개수 {sg, back}(todaySuggest): 최고 − 2, 복귀 첫 주면 최고의 절반, 측정 전·쉬는 날이면 0. 입력칸·오늘 카드·결과 화면이 이 한 곳의 숫자를 쓴다
-const suggestToday = now => todaySuggest(hist, PU.scoreHistory(hist, ropts()), dayKey(now), restNow(now));
-// 훈련 입력의 처음 값 {n, last, sg, rest}: 오늘 훈련 세트가 있으면 그 마지막 개수, 없으면 권장 개수
-const suggestNow = () => { const now = Date.now(); return trainStart(hist, dayKey(now), suggestToday(now).sg, restNow(now)); };
+// 오늘 권장 개수 {sg, back, plan}(todaySuggest): 계획의 처방(plan.js), 없으면 최고 − 2, 복귀 첫 주면 최고의 절반, 측정 전·쉬는 날이면 0. 입력칸·오늘 카드·결과 화면이 이 한 곳의 숫자를 쓴다
+const suggestToday = (now, pl = planAt(now)) => todaySuggest(hist, PU.scoreHistory(hist, ropts()), dayKey(now), restNow(now), pl);
+// 훈련 입력의 처음 값 {n, last, sg, rest, why, plan}: 오늘 훈련 세트가 있으면 그 마지막 개수(처방이 바뀌었거나 그보다 적었으면 처방), 없으면 권장 개수
+const suggestNow = () => { const now = Date.now(), pl = planAt(now), ts = suggestToday(now, pl); return Object.assign(trainStart(hist, dayKey(now), ts.sg, restNow(now) || (ts.pain ? { kind: 'pain' } : null), ts.plan ? pl : null), { plan: !!ts.plan }); }; // 통증으로 쉬는 날은 쉬는 날처럼(처음 값 0)
 function show(v) {
   view = v;
   for (const [id, name] of [['vIdle', 'idle'], ['vRun', 'run'], ['vStopped', 'stopped'], ['vDone', 'done']]) $(id).classList.toggle('hidden', v !== name);
@@ -797,10 +839,13 @@ function show(v) {
   if (v === 'stopped') setCue('중단됨 · 개수를 확인하고 완료를 눌러 주세요', '');
   const train = cfg.mode === 'train';
   $('idleTest').classList.toggle('hidden', train); $('idleTrain').classList.toggle('hidden', !train);
-  document.querySelector('.modes').classList.toggle('hidden', going); $('today').classList.toggle('hidden', going);
+  document.querySelector('.modes').classList.toggle('hidden', going); $('today').classList.toggle('hidden', going); $('wReview').classList.toggle('hidden', going || !reviewOpen);
   const tr = v === 'idle' && train ? suggestNow() : null, sg = tr ? tr.sg : 0; // 권장 개수는 문구로만 — 오늘 훈련을 이미 했으면 입력칸은 지난 세트 개수(검토 workout-2)
-  if (v === 'idle') setCue(train ? (tr.rest ? '쉬는 날이에요 · 했으면 개수를 넣어 주세요' : tr.last ? `지난 세트 ${tr.n}개로 채웠어요${sg > 0 ? ` · 권장 ${sg}개` : ''}`
-    : sg > 0 ? `오늘 권장 ${sg}개 · −/+로 고쳐서 저장` : '세트가 끝나면 개수를 넣어 주세요') : '시작을 누르면 10초 준비 뒤에 시작해요', '');
+  // 계획이 있으면 「권장」 대신 「처방」. 처방으로 채웠으면 왜인지(처방이 바뀜·지난 세트가 적음) 말한다
+  const word = tr && tr.plan ? '처방' : '권장';
+  if (v === 'idle') setCue(train ? (tr.rest ? '쉬는 날이에요 · 했으면 개수를 넣어 주세요' : tr.last ? `지난 세트 ${tr.n}개로 채웠어요${sg > 0 ? ` · ${word} ${sg}개` : ''}`
+    : tr.why === 'short' ? `지난 세트가 처방보다 적어 처방 ${tr.n}개로 채웠어요` : tr.why ? `처방이 ${tr.n}개로 바뀌어 그 개수로 채웠어요`
+    : sg > 0 ? (tr.plan ? `오늘 처방 ${sg}개 · −/+로 고쳐서 저장` : `오늘 권장 ${sg}개 · −/+로 고쳐서 저장`) : '세트가 끝나면 개수를 넣어 주세요') : '시작을 누르면 10초 준비 뒤에 시작해요', '');
   if (v === 'run' && matchMedia('(orientation: landscape) and (max-height: 500px)').matches) document.querySelector('.stage').scrollIntoView({ block: 'start' }); // 가로 낮은 화면: 큰 숫자가 위로 잘리지 않게(검토 a11y-5)
   render();
 }
@@ -953,6 +998,8 @@ function finish(mode) {
   if (nq) { last.quote = nq.quote; store.set('pu.quotes', nq.seen); }
   last.id = rec.id; last.saveFail = !saved; last.nudge = !PUSync.user && !authUnsure() && store.get('pu.nudge', '') !== dayKey(at); // 로그인 권유는 하루 한 번(로그인을 확인하지 못한 동안은 권하지 않는다)
   if (last.nudge) store.set('pu.nudge', dayKey(at));
+  // 나의 훈련 계획: 기록을 저장한 뒤에만, 감싸서 부른다 — 계획 계산이나 pu.plan이 깨져도 기록·동기화·결과 화면은 그대로 간다
+  last.plan = null; try { planAfterSave(rec, at); } catch (e) { last.plan = null; }
   if (row.supplyPending && PUSync.user) { last.opening = true; openSupply(row.day).then(() => { if (last) last.opening = false; if (view === 'done') showResult(); }); } // 오늘 처음 문턱을 넘음: 보급 상자 열기
   drawHist(); drawGame(); drawCfg(); showResult(); show('done'); setCue(saved ? `오늘 ${count}개 기록했어요` : '이 휴대폰에 저장하지 못했어요', saved ? 'up' : ''); window.scrollTo(0, 0);
   // 입대는 무조건 먼저 축하하고, 진급은 가장 높은 계급으로 이어서 축하
@@ -1029,8 +1076,10 @@ function showResult() {
   $('rPay').textContent = pay;
   drawPosResult(r, last.topBefore);
   if (last.quote) { $('rQuoteT').textContent = last.quote.text; $('rQuoteBy').textContent = last.quote.by; }
-  const sg = todaySuggest(hist, sc, r.day, restOf(r.day, sick, leaves, HOL)).sg; // 쉬는 날에는 0(권장 개수를 말하지 않는다), 복귀 첫 주면 낮춘 개수 — 오늘 카드와 같은 숫자
-  $('rNext').textContent = PU.nearMiss(sc, r) + (last.challenge ? ' · 도전 기록은 최고·계급에 넣지 않아요' : '') + (!last.test && !r.capped && sg > 0 ? ` · 근력엔 권장 ${sg}개` : '');
+  const pl = planAt(Date.now()), sg = todaySuggest(hist, sc, r.day, restOf(r.day, sick, leaves, HOL), pl).sg; // 쉬는 날에는 0(권장 개수를 말하지 않는다), 복귀 첫 주면 낮춘 개수, 계획이 있으면 처방 — 오늘 카드와 같은 숫자
+  // 처방이 있던 훈련 세트에는 「경험치는 5개면 다 차요」를 빼고 한 줄 평가(rPlan)를 보인다 — 5개만 채우라는 말로 읽히지 않게(경험치 값은 rXp에 그대로)
+  $('rNext').textContent = (last.plan && !last.test && !r.capped ? '' : PU.nearMiss(sc, r)) + (last.challenge ? ' · 도전 기록은 최고·계급에 넣지 않아요' : '') + (!last.test && !r.capped && sg > 0 && !last.plan ? ` · 근력엔 권장 ${sg}개` : '');
+  try { drawPlanResult(pl, sg); } catch (e) { $('rPlan').classList.add('hidden'); $('rRir').classList.add('hidden'); } // 계획 되먹임이 깨져도 결과 화면은 그린다
   $('rCheck').classList.toggle('hidden', !r.flag); // 확인 권장: 본인 화면에만 보인다
   $('rNudge').classList.toggle('hidden', !last.nudge); $('rFail').classList.toggle('hidden', !last.saveFail); drawAcct();
   $('rErase').classList.toggle('hidden', !erasable(rec, Date.now())); if (rec) $('rErase').setAttribute('aria-label', `방금 기록(${setName(rec)}) 지우기`);
@@ -1142,6 +1191,7 @@ function drawGame() {
   $('sickBtn').classList.toggle('hidden', !(act || !used)); // 끝낸 뒤·올해 이미 쓴 뒤에는 버튼을 숨긴다(다시 시작할 수 없다)
   $('sickBtn').textContent = act ? '끝내기' : '시작하기';
   $('sickNote').textContent = endedToday ? '오늘까지 부상 휴가 · 내일부터 정상 경험치' : act ? `부상 휴가 중 · 평일 최대 ${PU.SICK_WEEKDAYS}일 · 끝내면 오늘까지 쉬고 내일 복귀` : used ? '올해는 이미 썼어요 · 1년에 한 번' : `1년에 한 번 · 평일 최대 ${PU.SICK_WEEKDAYS}일`;
+  try { drawPlanMe(now); } catch (e) { $('planWrap').classList.add('hidden'); $('wReview').classList.add('hidden'); reviewOpen = false; } // 계획이 깨져도 나머지는 그린다
   drawToday(now, sc);
 }
 // 오늘 카드: 오늘 할 일(+●○○)·최근 성취·다음 목표·보급 줄, 그 아래 오늘 n/3세트 · 이번 주 n/5일
@@ -1176,7 +1226,8 @@ function drawToday(now, sc) {
   const noBox = plan.kind === 'sick' || plan.kind === 'weekFull' || (sets === 0 && PU.weekDaysUsed(hist, now, o) >= R.weekDays);
   // 쉬는 날(부상 휴가·휴가권): 재촉·측정 권유·숨 쉬는 칸을 끄고 「부상 휴가 중 · ○일까지」만. 칸은 눌러서 기록하러 갈 수 있게 남긴다(부상 휴가는 원래 칸이 없다)
   // st.n = 훈련 입력의 처음 값(오늘 마지막 훈련 개수 또는 권장 개수) — 「지금 N개」 칸·재촉 문구가 입력칸과 같은 숫자를 말한다
-  const rest = restOf(day, sick, leaves, HOL), ts = todaySuggest(hist, sc, day, rest), st = trainStart(hist, day, ts.sg, rest);
+  // pl = 나의 훈련 계획(plan.js가 없거나 깨지면 null — 그러면 아래는 예전 그대로). 개수는 todaySuggest 한 곳에서 나온다
+  const rest = restOf(day, sick, leaves, HOL), pl = planAt(now), ts = todaySuggest(hist, sc, day, rest, pl), st = trainStart(hist, day, ts.sg, rest, ts.plan ? pl : null);
   // 재촉 한 줄: 쉬어야 할 때(부상·휴가·주 한도)와 첫 측정 전에는 계획 문구만 보인다
   const push = !rest && !noBox && plan.kind !== 'first' && window.PUQuotes && PUQuotes.pushLine ? PUQuotes.pushLine({ sets, slots: R.dailySets, n: st.n, day, hour }) : null;
   // 복귀 첫 주(ts.back): 우선순위는 쉬는 날 > 밤 > 복귀 > 평소. 측정을 권하지 않고(「이번 주 측정해 보세요」 숨김) 낮춘 권장 개수로 훈련에 데려간다
@@ -1184,12 +1235,19 @@ function drawToday(now, sc) {
   const planText = back && plan.kind === 'test' ? '이번 주는 몸 풀기다. 측정은 다음 주에.' : plan.text;
   // 측정 모드면 문구·다음 칸을 측정에 맞춘다(칸·단백질·목표·보급은 두 모드가 같다 — 측정도 한 세트로 센다)
   const tc = !back && push && cfg.mode === 'test' && sets < R.dailySets && !late ? testCard({ best: sc.best[PU.beatStatus(cfg, sc.unlocked)] || 0, goal: cfg.chal ? PU.challengeGoal(sc) : 0, measured: measuredToday(now) }) : null;
-  $('tPush').textContent = rest ? rest.text : bk ? bk.push : tc ? tc.push : push ? push.text : planText; $('tPush').classList.toggle('done', !!push && push.kind === 'done');
-  const sub = !!rest || (push && !plan.done && !late); $('tPlan').textContent = rest ? rest.sub : sub ? (bk ? bk.sub : tc ? tc.sub : planText) : ''; $('tPlan').classList.toggle('hidden', !sub);
+  const resting = !!rest || (!!pl && pl.mode === 'pain'); // 통증으로 쉬는 날도 쉬는 날처럼 칸이 숨 쉬지 않는다
+  let drawn = false; // 계획 문구가 깨지면(plan.js 오류) 예전 문구로 — drawToday는 저장 직후에도 불리므로 여기서 던지면 저장 뒤 절차가 끊긴다
+  if (pl) try { drawPlanCard(pl, { rest, late, push, tc, bk, sets, slots: R.dailySets, backSg: ts.sg, measured: measuredToday(now), first: plan.kind === 'first' }); drawn = true; } catch (e) {}
+  if (!drawn) {
+    if (planShown) hidePlanCard();
+    $('tPush').textContent = rest ? rest.text : bk ? bk.push : tc ? tc.push : push ? push.text : planText; $('tPush').classList.toggle('done', !!push && push.kind === 'done');
+    const sub = !!rest || (push && !plan.done && !late); $('tPlan').textContent = rest ? rest.sub : sub ? (bk ? bk.sub : tc ? tc.sub : planText) : ''; $('tPlan').classList.toggle('hidden', !sub);
+  }
   if (boxSeen.day === day && sets > boxSeen.sets && sets <= R.dailySets) { boxFresh = sets - 1; setTimeout(() => { boxFresh = -1; }, 900); }
   boxSeen = { day, sets };
-  setHtml('tBoxes', noBox ? '' : boxesHtml(boxes, { n: plan.kind === 'first' ? 0 : st.n, fresh: boxFresh, calm: late || !!rest, label: cfg.mode === 'test' && !measuredToday(now) && !back ? '측정하기' : '' })); $('tBoxes').classList.toggle('hidden', noBox);
-  drawPro(day, sets >= R.dailySets && !late && plan.kind !== 'sick' && !rest);
+  const tg = pl ? boxIds(sc, day, R.dailySets).map(id => { const t = id && pl.tgOf(id); return t ? t.t : null; }) : [];
+  setHtml('tBoxes', noBox ? '' : boxesHtml(boxes, { n: plan.kind === 'first' ? 0 : st.n, fresh: boxFresh, calm: late || resting, label: cfg.mode === 'test' && !measuredToday(now) && !back ? '측정하기' : '', tg })); $('tBoxes').classList.toggle('hidden', noBox);
+  drawPro(day, sets >= R.dailySets && !late && plan.kind !== 'sick' && !resting);
   // 오늘 PB가 있으면 PB 마크와 함께 강조, 없으면 최근 성취
   const todayKey = dayKey(now), pbRow = sc.rows.filter(r => r.day === todayKey && r.targetHit && r.prevBest > 0).pop();
   const ach = PU.recentAchievement(have, now); $('tAchRow').classList.toggle('hidden', !pbRow && !ach);
@@ -1197,7 +1255,44 @@ function drawToday(now, sc) {
   else if (ach) $('tAch').textContent = `${ach.when} · ${ach.name}`;
   const g = PU.nextGoal(sc); $('tGoal').textContent = g.text; $('tBar').style.width = g.pct + '%';
   drawSupplyRow($('tSupply'), sc, dayKey(now));
-  $('tCount').textContent = `오늘 ${PU.todaySets(hist, now, o)}/${R.dailySets}세트 · 이번 주 ${PU.weekDaysUsed(hist, now, o)}/${R.weekDays}일`;
+  // 나눠서 하는 날(5세트)·세트 하나 더(4세트): 경험치 칸은 3개 그대로, 넘는 세트는 「덤」으로 센다
+  const extra = pl && pl.sets > R.dailySets && (pl.mode === 'plan' || pl.mode === 'tired') ? ` · 덤 ${Math.min(pl.sets - R.dailySets, Math.max(0, pl.done - R.dailySets))}/${pl.sets - R.dailySets}세트` : '';
+  $('tCount').textContent = `오늘 ${PU.todaySets(hist, now, o)}/${R.dailySets}세트 · 이번 주 ${PU.weekDaysUsed(hist, now, o)}/${R.weekDays}일` + extra;
+}
+/* 나의 훈련 계획 — 오늘 카드(시험: tests/plan-screen.test.js). 계산·문구는 plan.js. plan.js가 없거나 계산이 깨지면 planAt이 null을 돌려 drawToday가 예전 그대로 그린다 */
+let planShown = false; // 계획 카드 요소(처방·작은 글·아파요·첫 1개 준비)를 한 번이라도 그렸나 — 그 뒤 plan.js가 깨지면 숨긴다
+// 이 휴대폰의 계획 상태(pu.plan, 서버로 보내지 않는다). 깨진 값은 plan.js load가 기본값으로
+function planState() { return window.PUPlan ? window.PUPlan.load(store.get('pu.plan', null)) : null; }
+// 오늘(now)의 처방. list = 계산에 쓸 기록(저장 직후 「이 세트를 넣기 전」을 볼 때). 실패하면 null
+function planAt(now, list) {
+  const P = window.PUPlan; if (!P) return null;
+  try {
+    const h = list || hist, day = dayKey(now), stt = planState(), sc = PU.scoreHistory(h, ropts());
+    const p = P.today({ hist: h, now, state: stt, rest: !!restOf(day, sick, leaves, HOL), back: PU.trainSuggest(sc) > 0 && !!backStart(h, day) });
+    return Object.assign(p, { tgOf: id => (Object.hasOwn(stt.tg, id) ? stt.tg[id] : null) });
+  } catch (e) { return null; }
+}
+function hidePlanCard() { planShown = false; for (const id of ['tCue', 'tAux', 'tPain']) $(id).classList.add('hidden'); $('tPush').className = 'push'; $('tPlan').className = 'note'; }
+// 큰 글 = 오늘 할 일(「오늘은 힘의 날」), 굵은 처방 한 줄, 재촉은 작은 글. 측정 모드면 측정 문구를 쓰고 작은 글에 그날의 종류를 남긴다
+function drawPlanCard(pl, { rest, late, push, tc, bk, sets, slots, backSg, measured, first }) {
+  const P = window.PUPlan; planShown = true;
+  const test = cfg.mode === 'test' && !!tc && (pl.mode === 'plan' || pl.mode === 'measure' || pl.mode === 'tired' || first);
+  const c = test ? { big: tc.push, rx: tc.sub, cue: P.kindLine(pl) }
+    : P.card(pl, { night: late, nightText: push && push.kind === 'night' ? push.text : '', push: push && push.kind !== 'done' ? push.text : '', xpSets: sets, slots, rest, backSg, backPush: bk ? bk.push : '', measured });
+  // 큰 글 앞 작은 표식: 훈련 종류가 있는 날만(빨간 네모 = 힘, 빈 네모 = 천천히, 두 줄 = 나눠서), 쉬는 날은 회색. 그 밖(질문·첫 측정·복귀)은 표식 없음
+  const k = pl.mode === 'pain' || pl.mode === 'rest' ? 'rest' : pl.mode === 'measure' ? 'power' : pl.mode === 'plan' || pl.mode === 'tired' ? pl.kind : '';
+  $('tPush').textContent = c.big; $('tPush').className = 'push' + (/완수$/.test(c.big) ? ' done' : '') + (k && !test && !late && /^오늘은 /.test(c.big) ? ` kind k-${k}` : '');
+  $('tPlan').textContent = c.rx; $('tPlan').className = test ? 'note' : 'note rx'; $('tPlan').classList.toggle('hidden', !c.rx);
+  $('tCue').textContent = c.cue; $('tCue').classList.toggle('hidden', !c.cue);
+  // 질문 칸(처방 바로 아래 한 줄): 첫 1개 준비면 매달리기·버티며 내려오기 확인(이 휴대폰에만 — 개수 기록이 아니라 세트로 저장하지 않는다),
+  // 통증이 끝난 다음 날이면 「괜찮아요 / 아직 아파요(3일 더)」 — 묻는 글(처방 자리) 바로 아래에 둔다
+  const zero = pl.mode === 'zero' || pl.mode === 'zeroReady', ask = pl.mode === 'ask', a = pl.auxToday || { hang: false, neg: 0 };
+  $('tAux').classList.toggle('hidden', !zero && !ask);
+  if (ask) setHtml('tAux', '<span>몸 상태</span><button data-pain="fine">괜찮아요</button><button data-pain="more">아직 아파요(3일 더)</button>');
+  else if (zero) setHtml('tAux', `<span>오늘</span><button data-aux="hang" aria-pressed="${a.hang}">매달리기 3번</button><button data-aux="neg" aria-pressed="${a.neg > 0}">${a.neg ? `내려오기 ${a.neg}초 × 3` : '내려오기 3번'}</button>`);
+  // 아파요: 세트를 저장하지 않아도 누를 수 있다. 쉬는 중이면 「이제 괜찮아요」, 끝난 다음에는 한 번 묻는다
+  setHtml('tPain', pl.mode === 'pain' ? '<button class="link" data-pain="ok">이제 괜찮아요</button>' : rest || ask ? '' : '<button class="link" data-pain="open">아파요</button>');
+  $('tPain').classList.toggle('hidden', (!!rest && pl.mode !== 'pain') || ask);
 }
 /* 내 위치 — 화면(시험: tests/position.test.js가 이 블록을 꺼내 가짜 화면으로 실행한다). 계산·문구는 game.js */
 let mileUnit = 'week'; // 저장하지 않는다 — 앱을 열면 늘 주
@@ -1252,6 +1347,127 @@ function drawPosResult(r, topBefore) {
   $('rPos').textContent = text;
 }
 /* 내 위치 — 화면 끝 */
+/* 나의 훈련 계획 — 화면(계산·문구는 plan.js, 오늘 카드는 drawPlanCard). 상태 pu.plan은 이 휴대폰에만 있고 sync.js·game.js는 모른다.
+   어디서든 plan.js가 없거나 깨지면 이 구역만 비고 기록·동기화는 그대로 간다(부르는 곳이 try로 감싼다) */
+let reviewOpen = false, painPart = '';
+function planSave(stt, now) { const P = window.PUPlan; return !!P && !!stt && store.set('pu.plan', P.prune(stt, dayKey(now || Date.now()))); }
+// 저장 직후(finish): 그날의 종류를 고정하고, 처방이 있던 훈련 세트에 그 처방(t)과 종류(k)를 적는다. 처방은 이 세트를 넣기 전 기록으로 다시 계산한다(입력칸·「지금 N개」와 같은 숫자)
+function planAfterSave(rec, at) {
+  if (!window.PUPlan || !last) return;
+  const before = hist.filter(h => h !== rec), pl = planAt(at, before); if (!pl) return;
+  const stt = planState(), day = dayKey(at);
+  if (rec.n > 0 && !Object.hasOwn(stt.days, day)) stt.days[day] = pl.kind;
+  const ts = todaySuggest(before, PU.scoreHistory(before, ropts()), day, restOf(day, sick, leaves, HOL), pl);
+  if (rec.mode === 'train' && rec.n > 0 && ts.plan && (pl.mode === 'plan' || pl.mode === 'measure' || pl.mode === 'tired')) stt.tg[rec.id] = { t: ts.sg, k: pl.kind };
+  if (planSave(stt, at) && stt.tg[rec.id]) last.plan = { t: stt.tg[rec.id].t, k: pl.kind };
+}
+// 결과 화면: 한 줄 평가(처방이 있던 훈련 세트만) · 「몇 개 더 할 수 있었나?」 · 아파요(측정·훈련 어느 쪽을 저장해도). sg = 지금 처방(todaySuggest)
+function drawPlanResult(pl, sg) {
+  const P = window.PUPlan, rec = last && hist.find(x => x.id === last.id), on = !!(P && rec);
+  $('rRir').classList.toggle('hidden', !on);
+  if (!on) { $('rPlan').classList.add('hidden'); return; }
+  const lp = last.plan, stt = planState(), v = Object.hasOwn(stt.rir, rec.id) ? stt.rir[rec.id] : null;
+  const more = !!pl && pl.done < pl.sets && (pl.mode === 'plan' || pl.mode === 'measure' || pl.mode === 'tired');
+  const fb = lp && Number(rec.n) > 0 ? P.feedback({ n: Number(rec.n), t: lp.t, next: sg, more }) : null;
+  $('rPlan').textContent = fb ? fb.text : ''; $('rPlan').classList.toggle('hidden', !fb);
+  $('rRirQ').classList.toggle('hidden', !fb);
+  $('rRir').querySelectorAll('[data-r]').forEach(b => { b.classList.toggle('hidden', !fb); b.setAttribute('aria-pressed', String(v === Number(b.dataset.r))); });
+}
+$('rRir').addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('[data-r]'); if (!b || !last || !window.PUPlan) return;
+  try {
+    const stt = planState(), v = Number(b.dataset.r), had = stt.rir[last.id] === v;
+    delete stt.rir[last.id]; if (!had) stt.rir[last.id] = v; // 같은 답을 다시 누르면 지운다(답하지 않아도 된다)
+    if (!planSave(stt)) { toast('이 휴대폰에 저장하지 못했어요'); return; }
+  } catch (e2) { return; }
+  showResult(); drawGame();
+});
+// 아파요(오늘 카드 맨 아래 · 결과 화면) → 부위 고르기 창 → 3일 쉬기 / 오늘만 쉬기. 쉬는 중 「이제 괜찮아요」, 끝난 다음에는 「괜찮아요 / 아직 아파요(3일 더)」
+const DOCTOR = '병원 진료를 권해요 · 「나」 탭 부상 휴가를 쓰면 감봉이 멈춰요';
+$('painParts').onclick = e => {
+  const b = e.target.closest && e.target.closest('[data-part]'); if (!b) return;
+  painPart = painPart === b.dataset.part ? '' : b.dataset.part;
+  [...$('painParts').children].forEach(x => x.setAttribute('aria-pressed', String(x.dataset.part === painPart)));
+};
+document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('[data-pain]'), P = window.PUPlan; if (!b || !P) return;
+  const k = b.dataset.pain, now = Date.now(), day = dayKey(now);
+  if (k === 'open') { painPart = ''; [...$('painParts').children].forEach(x => x.setAttribute('aria-pressed', 'false')); openSheet('sPain', b); return; }
+  let stt;
+  try {
+    stt = planState();
+    if (k === 'd3' || k === 'd1') stt = P.reportPain(stt, day, painPart, k === 'd1' ? 1 : 3);
+    else if (k === 'ok' || k === 'fine') stt = P.painOk(stt, day);
+    else if (k === 'more') stt = P.painMore(stt, day);
+    else return;
+  } catch (e2) { return; }
+  if (k === 'd3' || k === 'd1') closeSheet();
+  if (!planSave(stt, now)) { toast('이 휴대폰에 저장하지 못했어요'); return; }
+  let pn = {}; try { pn = P.painNow(stt, day); } catch (e2) {}
+  toast(pn.doctor ? DOCTOR : k === 'd3' || k === 'd1' ? '오늘 훈련은 여기서 멈춰요 · 푹 쉬세요' : k === 'more' ? '3일 더 쉬어요 · 무리하지 마세요' : '다시 시작해요 · 가볍게 나눠서부터');
+  drawGame();
+  if (view === 'done') showResult(); else if (view === 'idle' && cfg.mode === 'train') { count = suggestNow().n; show('idle'); }
+});
+// 첫 1개 준비 확인 칸: 매달리기(한 번 누르면 했다), 버티며 내려오기(없음 → 3초 → 5초 → 없음). 세트로 저장하지 않는다
+$('tAux').onclick = e => {
+  const b = e.target.closest && e.target.closest('[data-aux]'); if (!b || !window.PUPlan) return;
+  try {
+    const stt = planState(), day = dayKey(Date.now()), a = Object.assign({ hang: false, neg: 0 }, stt.aux[day]);
+    if (b.dataset.aux === 'hang') a.hang = !a.hang; else a.neg = a.neg === 0 ? 3 : a.neg === 3 ? 5 : 0;
+    stt.aux[day] = a; if (!planSave(stt)) { toast('이 휴대폰에 저장하지 못했어요'); return; }
+  } catch (e2) { return; }
+  drawGame();
+};
+$('wReview').onclick = e => {
+  const b = e.target.closest && e.target.closest('[data-rv]'); if (!b || !window.PUPlan) return;
+  try { const stt = planState(); if (stt.review) { stt.review.closed = true; planSave(stt); } } catch (e2) { return; }
+  drawGame();
+};
+$('planBox').onclick = e => {
+  const b = e.target.closest && e.target.closest('[data-goal]'), P = window.PUPlan; if (!b || !P) return;
+  try {
+    const stt = planState(), pl = planAt(Date.now()), R = pl ? pl.R : 0, g = P.goalOf(R, stt.goal).goal;
+    stt.goal = b.dataset.goal === 'reset' ? null : Math.max(1, Math.min(P.C.goalMax, g + Number(b.dataset.goal)));
+    planSave(stt);
+  } catch (e2) { return; }
+  drawGame();
+};
+// 「나」 탭 계획 카드와 운동 탭 「지난주 돌아보기」. 이번 주에 바꿀 것은 그 주 처음 그릴 때 정해 저장한다
+function drawPlanMe(now) {
+  const P = window.PUPlan;
+  if (!P) { reviewOpen = false; $('wReview').classList.add('hidden'); $('planWrap').classList.add('hidden'); return; }
+  let stt = planState();
+  const wk = P.weekly({ hist, now, state: stt }), rv = wk.review;
+  if (wk.changed) { stt = wk.state; planSave(stt, now); }
+  const pl = planAt(now), dg = pl ? pl.dg : P.diagnose(hist, now, stt), R = dg.R, md = d => `${Number(d.slice(5, 7))}월 ${Number(d.slice(8))}일`;
+  const rvLine = rv ? `운동 ${rv.days}일 · ${rv.sets}세트${rv.planned ? ` · 계획 달성 ${rv.hit}/${rv.planned}세트` : ''} · 합계 ${rv.total}개${rv.prevTotal ? `(그 전 주 ${rv.prevTotal}개)` : ''}` : '';
+  reviewOpen = !!rv && !rv.closed;
+  setHtml('wReview', reviewOpen ? `<div class="rtop"><b>지난주 돌아보기</b><button class="ghost" data-rv="close">닫기</button></div><p class="note">${esc(rvLine)}</p><p class="note">${esc(rv.line)}</p><p class="rvact">이번 주에 바꿀 것 · ${esc(rv.actionText)}</p>` : '');
+  $('wReview').classList.toggle('hidden', !reviewOpen || view === 'run' || view === 'stopped');
+  const row = (k, v) => `<div class="prow"><span>${k}</span><span>${v}</span></div>`;
+  let h = dg.kind === 'first' ? '<p class="pdiag">측정 모드로 첫 세트를 재면 계획이 시작돼요</p>'
+    : dg.kind === 'zero' ? '<p class="pdiag">첫 1개를 준비하는 중이에요</p><p class="note" style="margin:0 0 6px">매달리기와 버티며 내려오기부터 · 개수 예상은 첫 1개 뒤에 보여 드려요</p>'
+    : `<p class="pdiag">지금 실력 <b>${R}</b>개 · ${dg.stale ? `${md(dg.staleDay)} 기록이에요 · 다시 재면 계획이 정확해져요` : '최근 4주 측정 최고'}</p>`;
+  h += `<p class="note" style="margin:0 0 6px">최근 4주 운동 ${dg.days28}일 · ${dg.sets28}세트${dg.planned28 ? ` · 계획 달성 ${dg.hit28}/${dg.planned28}세트` : ''}</p>`;
+  if (pl && (pl.mode === 'plan' || pl.mode === 'measure' || pl.mode === 'tired')) h += row('오늘', esc(`${pl.mode === 'measure' ? '측정하는 날' : pl.mode === 'tired' ? '쉬어 가는 날' : pl.name} · ${pl.count}개 × ${pl.sets}세트`));
+  const wp = P.weekPlan({ hist, now, state: stt }, rv ? rv.days : 0);
+  h += row('이번 주', `주 ${wp.days}일 × 3세트 · ${wp.goal}세트 중 ${Math.min(wp.done, wp.goal)}${wp.done >= wp.goal ? ' · 다 채웠어요' : ''}`);
+  if (rv) h += row('바꿀 것', esc(rv.actionText)) + row('지난주', esc(rvLine));
+  if (dg.kind === 'ok') {
+    const g = P.goalOf(R, stt.goal), fc = P.forecast(R, P.slopeOf(hist, now)), show = dg.days28 >= 8; // 최근 4주 주 2일 미만이면 예상 대신 안내
+    const m3 = fc && show ? fc.rows[1] : null, top = Math.max(g.goal, R, m3 ? m3.hi : 0), pct = v => Math.round(Math.min(100, v / top * 100));
+    h += row('목표', `${g.goal}개${g.custom ? ' <button class="link" data-goal="reset">기본으로</button>' : ''}<span class="gstep"><button data-goal="-1" aria-label="목표 1개 낮추기">−</button><button data-goal="1" aria-label="목표 1개 올리기">+</button></span>`);
+    if (g.reached) h += `<p class="rvact">목표 ${g.reached}개 달성! 다음 목표는 ${g.goal}개예요</p>`;
+    h += `<div class="gbar" role="img" aria-label="${esc(`지금 ${R}개${m3 ? `, 3개월 예상 ${m3.lo}~${m3.hi}개` : ''}, 목표 ${g.goal}개`)}">${m3 ? `<i class="gf" style="left:${pct(m3.lo)}%;width:${Math.max(1, pct(m3.hi) - pct(m3.lo))}%"></i>` : ''}<i class="gr" style="width:${pct(R)}%"></i></div>`;
+    h += `<p class="note" style="margin-top:2px">빨강 = 지금 ${R}개${m3 ? ` · 회색 = 3개월 예상 ${m3.lo}~${m3.hi}개` : ''} · 목표 ${g.goal}개</p>`;
+    if (!show) h += '<p class="note">주 3일부터 채우면 예상을 보여 드려요</p>';
+    else if (fc) {
+      h += `<ol class="fc">${fc.rows.map(x => `<li class="${x.m === 6 ? 'ref' : ''}"><small>${x.m}개월</small><b>${x.lo === x.hi ? x.lo : `${x.lo}~${x.hi}`}</b></li>`).join('')}</ol>`;
+      h += `<p class="note">${fc.flat ? `지금 속도로는 그대로예요 · 바꿀 것: ${esc(rv ? rv.actionText : P.ACTION_TEXT.moreset)} · ` : fc.personal ? '내 측정 속도를 섞었어요 · ' : ''}계획을 주 3일 이상 지켰을 때 · 약속이 아니에요</p>`;
+    }
+  }
+  $('planWrap').classList.remove('hidden'); setHtml('planBox', h);
+}
 /* 최근 4주 차트: 막대 = 하루 합계, 점 = 그날 측정 최고. 같은 축(개수) 하나 */
 const WD = ['일', '월', '화', '수', '목', '금', '토'], md = d => `${Number(d.slice(5, 7))}.${Number(d.slice(8))}`;
 const dayText = d => `${Number(d.slice(5, 7))}월 ${Number(d.slice(8))}일(${WD[new Date(PU.parseDay(d)).getUTCDay()]})`;
@@ -1350,13 +1566,20 @@ function setBoxes(sc, day, slots) {
   const done = sc.rows.filter(r => r.day === day && r.h.n > 0 && !r.sick && !r.capped).sort((a, b) => a.h.at - b.h.at).map(r => r.h.n);
   return Array.from({ length: slots }, (_, i) => i < done.length ? done[i] : null);
 }
+// 같은 칸의 기록 id(setBoxes와 같은 기준·순서) — 계획의 처방(pu.plan.tg)을 칸마다 찾는다
+function boxIds(sc, day, slots) {
+  const done = sc.rows.filter(r => r.day === day && r.h.n > 0 && !r.sick && !r.capped).sort((a, b) => a.h.at - b.h.at).map(r => r.h.id);
+  return Array.from({ length: slots }, (_, i) => i < done.length ? done[i] : null);
+}
 const CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg>';
 // 다 채운 칸은 붉은 바탕에 개수, 다음 칸 하나만 점선·흐린 체크로 숨 쉰다(움직이는 것은 화면에 하나). 빈칸은 누르면 저장하는 곳으로 간다 — 눌러서 채워지지는 않는다
 // n = 권장 개수(0이면 「지금」), fresh = 방금 채운 칸 번호(없으면 -1), calm = 재촉하지 않는 때(밤)
-function boxesHtml(boxes, { n = 0, fresh = -1, calm = false, label = '' } = {}) {
-  const next = boxes.indexOf(null), done = boxes.filter(v => v != null);
-  return `<span class="sr">오늘 ${done.length}/${boxes.length}세트${done.length ? ': ' + done.map(v => v + '개').join(', ') : ''}</span>` + boxes.map((v, i) => v != null
-    ? `<span class="ck on${i === fresh ? ' fresh' : ''}" aria-hidden="true">${CHECK}${v}개</span>`
+// tg = 칸마다 그 세트의 처방 개수(계획이 있던 세트만). 처방보다 적은 세트는 개수만큼만 아래부터 차오른 칸에 「5/10」(경험치는 그대로). 처방이 없으면 지금 모양
+function boxesHtml(boxes, { n = 0, fresh = -1, calm = false, label = '', tg = [] } = {}) {
+  const next = boxes.indexOf(null), done = boxes.filter(v => v != null), short = (v, i) => Number.isInteger(tg[i]) && v < tg[i];
+  return `<span class="sr">오늘 ${done.length}/${boxes.length}세트${done.length ? ': ' + boxes.map((v, i) => v == null ? '' : short(v, i) ? `처방 ${tg[i]}개 중 ${v}개` : v + '개').filter(Boolean).join(', ') : ''}</span>` + boxes.map((v, i) => v != null
+    ? short(v, i) ? `<span class="ck part${i === fresh ? ' fresh' : ''}" style="--f:${Math.round(v / tg[i] * 100)}%" aria-hidden="true">${CHECK}${v}/${tg[i]}</span>`
+    : `<span class="ck on${i === fresh ? ' fresh' : ''}" aria-hidden="true">${CHECK}${v}개</span>`
     : `<button class="ck${i === next && !calm ? ' next' : ''}" aria-label="${i + 1}번째 세트 하러 가기">${CHECK}${i === next && !calm ? label || (n > 0 ? `지금 ${n}개` : '지금') : `${i + 1}세트`}</button>`).join('');
 }
 // 측정 모드의 오늘 카드 문구. best = 고른 박자의 최고(0이면 그 박자 첫 측정), goal = 박자 도전 목표(도전이 꺼져 있으면 0), measured = 오늘 이미 쟀나
@@ -1414,10 +1637,16 @@ function restOf(today, sick, leaves, hol) {
 }
 // 훈련 입력의 처음 값 {n, last, sg, rest} (검토 workout-2): 오늘 이미 훈련 세트가 있으면 그 마지막 개수(last), 없으면 권장 개수.
 // sg = 문구로 보일 권장 개수(쉬는 날은 0). 오늘 카드 「지금 N개」 칸·재촉 문구도 같은 n을 쓴다. 처음 세트에 잘못 넣은 값은 다음 세트에 이어지지만 고쳐서 저장할 수 있다
-function trainStart(hist, today, suggest, rest) {
+// pl = 계획(처방 개수를 쓸 때만, planAt 결과 — tgOf(id)가 그 세트의 처방). 그날 훈련을 했어도 처방이 바뀌었거나(「0개 남음」으로 −1 등) 마지막 세트가
+// 처방보다 적었으면 처방 개수로 채우고 why('changed'·'short')로 알린다 — 처방보다 많이 했으면 지금처럼 그 개수
+function trainStart(hist, today, suggest, rest, pl) {
   let lastT = null;
   for (const h of Array.isArray(hist) ? hist : []) if (h && h.mode === 'train' && Number(h.n) > 0 && PU.dayKey(h.at) === today && (!lastT || h.at > lastT.at)) lastT = h;
   const sg = rest ? 0 : suggest;
+  if (lastT && pl && pl.tgOf && sg > 0) {
+    const tg = pl.tgOf(lastT.id), why = tg && tg.t !== sg ? 'changed' : Number(lastT.n) < sg ? 'short' : '';
+    if (why) return { n: sg, last: false, sg, rest: rest || null, why };
+  }
   return { n: lastT ? Number(lastT.n) : sg, last: !!lastT, sg, rest: rest || null };
 }
 // 복귀 첫 주(2026-12-27, 화면만 — 경험치 규칙은 그대로): 마지막 운동(1개 이상 — 지운 기록·0개는 빠진다)에서 KST 날짜로 14일 이상 지났으면 복귀다.
@@ -1431,12 +1660,15 @@ function backStart(hist, today) {
   return null;
 }
 // 오늘 권장 개수 {sg, back}: 훈련 입력의 처음 값(trainStart)·「오늘 권장 N개」·「지금 N개」 칸·결과 화면 「근력엔 권장 N개」가 모두 이 숫자를 쓴다.
-// 쉬는 날 > 복귀 > 평소. 쉬는 날은 0(말하지 않는다). 측정 기록이 없으면(평소 권장 0) 복귀를 보지 않는다.
+// 쉬는 날 > 통증 > 복귀 > 계획 > 평소. 쉬는 날·통증으로 쉬는 날은 0(말하지 않는다). 측정 기록이 없으면(평소 권장 0) 복귀를 보지 않는다.
 // 복귀 첫 주 = max(1, 최고의 절반 반올림)이되 평소 권장(trainSuggest = 최고 − 2)보다 크지 않게. 최고는 trainSuggest와 같은 신분의 최고
-function todaySuggest(hist, sc, today, rest) {
+// pl = 나의 훈련 계획(plan.js today — planAt). 처방 개수가 있으면 그것(plan: true), plan.js가 없거나 깨졌으면(null) 예전 권장
+function todaySuggest(hist, sc, today, rest, pl) {
   const base = PU.trainSuggest(sc);
   if (rest) return { sg: 0, back: null };
+  if (pl && pl.mode === 'pain') return { sg: 0, back: null, pain: true };
   const back = base > 0 ? backStart(hist, today) : null;
+  if (!back && pl && pl.count > 0) return { sg: pl.count, back: null, plan: true };
   if (!back) return { sg: base, back: null };
   const st = PU.statusOf(sc), best = sc.best[st.si >= 0 ? st.si : 0];
   return { sg: Math.min(base, Math.max(1, Math.round(best / 2))), back };
@@ -1748,6 +1980,21 @@ function helpHtml(key) {
       '동료에게는 이번 주·이번 달 합계가 보여요. 월요일이나 1일처럼 기록이 적을 때는 그날 한 개수를 짐작할 수 있어요',
       '이번 기간에 기록한 사람과 나만 보여요. 개수가 같으면 같은 순위예요']) };
   }
+  if (key === 'plan') { // 나의 훈련 계획 — 근거: docs/research/2026-12-27-training-plan-rules.md. 숫자 중 「설계값」은 연구로 정한 값이 아니다
+    const note = list => `<ul class="hnote">${list.map(x => `<li>${x}</li>`).join('')}</ul>`;
+    return { title: '나의 훈련 계획', html: '<p class="hlead">내 기록으로 오늘 할 일을 정하고, 해 본 결과로 다음 처방을 고쳐요. 순서는 꾸준히 → 바른 자세 → 개수 → 무게예요.</p>' +
+      '<h4><b>지금 실력</b>최근 4주 측정 최고</h4>' + note(['병 박자 이상으로 잰 측정만 써요. 박자 도전은 넣지 않아요', '4주 안에 측정이 없으면 마지막 측정을 쓰고 다시 재기를 권해요', '계급·최고 기록은 그대로예요. 계획에만 이 값을 써요']) +
+      '<h4><b>세 종류의 날</b>운동한 날마다 돌려요</h4>' + note(['힘의 날: 지금 실력보다 조금 적게, 2개쯤 남기고 멈춰요', '천천히의 날: 실력의 60%쯤을 3~4초에 걸쳐 내려와요', '나눠서 하는 날: 실력의 절반쯤을 하루에 다섯 번 나눠서 해요', '힘의 날은 연달아 오지 않아요. 그날의 종류는 첫 세트를 저장하면 그날 안에서 바뀌지 않아요',
+        '천천히 내려오기와 무게는 앱이 재지 못해요. 처방 글로만 안내하고, 해냈는지는 개수로 봐요']) +
+      '<h4><b>되먹임</b>세트마다, 주마다</h4>' + note(['처방을 채운 세트는 꽉 찬 칸, 모자란 세트는 개수만큼 차오른 칸(5/10)이에요. 경험치는 칸 모양과 상관없이 규칙 그대로 받아요',
+        '「몇 개 더 할 수 있었나?」에 0개라고 하면 다음 세트를 1개 낮춰요. 힘의 날에 처방을 채우고 3개 이상이 두 번 이어지면 다음 힘의 날부터 1개 올려요(새로 재면 처음부터)',
+        '나눠서 하는 날의 4·5번째 세트는 「덤」이에요. 경험치는 하루 3세트까지예요', '월요일에는 지난주를 돌아보고 이번 주에 바꿀 것 하나를 골라 드려요. 정체되면 세트 하나 더 → 5초 내려오기 → (15개 이상) 무게 → 다시 재기 순서예요']) +
+      '<h4><b>아플 때</b>모든 처방보다 먼저예요</h4>' + note(['「아파요」를 누르면 쉬는 날로 바꿔요. 세트를 저장하지 않아도 누를 수 있어요', '바로 진료를 받으세요: 갑자기 심하게 아픔, 팔을 못 움직임, 심하게 부음, 감각이 없음, 소변이 콜라색', '2주 넘게 낫지 않거나 4주 안에 세 번째면 진료를 권해요',
+        '「아파요」만으로는 경험치·감봉 규칙이 바뀌지 않아요. 감봉을 멈추려면 「나」 탭의 부상 휴가를 쓰세요']) +
+      '<h4><b>예상</b>약속이 아니에요</h4>' + note(['턱걸이 연구에서 4주당 늘어난 범위로 계산해요. 1~5개는 0.5~2.4개, 6~12개는 0.2~2.0개, 13개 이상은 0.2~1.0개(근거가 약해요)예요', '달이 갈수록 덜 늘어나는 것으로 봐요(설계값). 6개월은 참고로만 보세요',
+        '대부분 젊은 남성의 짧은 연구예요. 40대 이상 자료는 찾지 못했어요', '최근 90일에 세 번 넘게 쟀으면 내 속도를 섞어요. 계획을 주 3일 이상 지켰을 때의 예상이에요']) +
+      note(['계획의 기록(답·통증·목표)은 이 휴대폰에만 저장되고 서버로 보내지 않아요. 로그아웃하면 지워져요']) };
+  }
   return null;
 }
 document.addEventListener('click', e => {
@@ -1778,7 +2025,7 @@ $('leave').onclick = () => {
   if (!confirm(`휴가권을 쓸까요?\n오늘부터 평일 ${PU.LEAVE_DAYS}일은 쉰 날로 세지 않아요. 쓴 뒤에는 되돌릴 수 없어요.`)) return;
   leaves.push(today); store.set('pu.leaves', leaves); drawGame(); syncSoon(); toast(`휴가권을 썼어요. 평일 ${PU.LEAVE_DAYS}일은 쉰 날로 세지 않아요`);
 };
-$('clear').onclick = () => { if (!confirm('이 휴대폰의 기록을 모두 지울까요? 되돌릴 수 없어요')) return; hist = []; store.set('pu.hist', hist); markWipe(); drawHist(); drawGame(); drawCfg(); homeMode(); };
+$('clear').onclick = () => { if (!confirm('이 휴대폰의 기록을 모두 지울까요? 되돌릴 수 없어요')) return; hist = []; store.set('pu.hist', hist); markWipe(); try { localStorage.removeItem('pu.plan'); } catch (e) {} drawHist(); drawGame(); drawCfg(); homeMode(); };
 $('voice').onclick = () => { cfg.voice = !cfg.voice; store.set('pu.cfg2', cfg); drawCfg(); };
 $('proOn').onclick = () => { cfg.pro = cfg.pro === false; store.set('pu.cfg2', cfg); drawCfg(); drawGame(); };
 $('awake').onclick = () => { cfg.awake = !cfg.awake; store.set('pu.cfg2', cfg); drawCfg(); };
@@ -1839,6 +2086,7 @@ function dropAccount() {
   if (synced) { leaves = []; store.set('pu.leaves', leaves); } // 다시 로그인하면 pullLeaves로 돌아온다
   sick = []; store.set('pu.sick', sick); // 부상 휴가는 서버에 올라간 것만 있다(로그인해야 시작 가능) — 다시 로그인하면 pullSick으로 돌아온다
   if (view !== 'run' && view !== 'stopped') dropDraft(); // 저장 전 초안도 정리한다. 지금 그 세트를 하고 있으면 손에 든 개수라 남긴다
+  try { localStorage.removeItem('pu.plan'); } catch (e) {} // 나의 훈련 계획(통증·답·목표)도 그 계정 사람의 것이다
   curUid = null; loginDone = false; profile = null; profLoaded = false; acctStep = null;
   drawHist(); drawGame(); drawCfg(); homeMode();
 }

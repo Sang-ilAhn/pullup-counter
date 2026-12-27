@@ -9,6 +9,7 @@
 
 ## 구조
 - `index.html` 화면 · `game.js` 계산(시험: `node --test`) · `sync.js` Supabase 연결(publishable 키만)
+- `plan.js` 나의 훈련 계획(오늘의 처방·되먹임·예상, 순수 함수). 상태 `pu.plan`은 이 휴대폰에만 두고 서버로 보내지 않는다. 못 받아도 앱은 예전 권장(최고 − 2)으로 돈다. 설계: `docs/superpowers/specs/2026-12-27-training-plan-design.md`
 - `supabase/schema.sql` 표·접근 규칙·순위표 함수(SQL Editor에서 실행, 다시 실행해도 안전), `supabase/check_rls.sh` 비로그인 접근 차단 확인
 - 설계: `docs/superpowers/specs/2026-12-21-gamification-design.md`, 계획: `docs/superpowers/plans/2026-12-21-gamification.md`
 - 시작점: claude.ai에서 만든 판(2026-12-21)을 그대로 옮김.
