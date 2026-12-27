@@ -30,7 +30,7 @@ function simulate(m) {
     if (!m.days.includes(dow)) continue;
     if (p.mode === 'first' || p.mode === 'measure' || p.mode === 'zeroReady') save(Math.max(0, Math.floor(maxNow)), 'test', p);
     if (p.mode === 'zero') { const st = P.load(state); st.aux[day] = { hang: true, neg: 5 }; state = st; }
-    for (let k = p.mode === 'measure' ? 1 : 0; k < (p.sets || 3); k++) {
+    for (let k = p.mode === 'measure' ? 1 : 0; k < Math.min(p.sets || 3, m.setsMax || 99); k++) { // setsMax: 하루 세트 수를 정해 두고 하는 회원(예: 늘 3세트)
       p = P.today({ hist, now: kts(day, h), state });
       if (!(p.count > 0) || !P.PLAN_MODES.includes(p.mode)) break; // 쉬는 날·처방 없는 날은 하지 않는다
       const n = Math.max(1, Math.min(m.does(p.count, maxNow, p), Math.max(1, Math.floor(maxNow)) + 3)), rec = save(n, 'train', p);

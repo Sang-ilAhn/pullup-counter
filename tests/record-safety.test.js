@@ -765,7 +765,7 @@ test('계획: 7개(처방의 70%)는 「조금 모자람 · 다음도 10개」 �
   await w.advance(1000); w.docClick({ target: target({ pain: 'open' }) }); assert.ok(w.shown('sPain'));
   w.docClick({ target: target({ pain: 'd1' }) }); assert.equal(w.$('tPush').textContent, '오늘은 쉬는 날');
   assert.equal(w.$('rPlan').textContent, '조금 모자람 · 오늘은 여기까지', '결과 화면도 완수가 아니라 여기까지');
-  w.$('again').onclick(); assert.equal(w.api.count, 7, '쉬는 날 규칙 그대로: 오늘 한 세트가 있으면 그 개수'); assert.equal(w.$('cue').textContent, '쉬는 날이에요 · 했으면 개수를 넣어 주세요');
+  w.$('again').onclick(); assert.equal(w.api.count, 0, '통증 날 처음 값은 오늘 세트가 있어도 0(검토 2차 P1-A, 승인)'); assert.equal(w.$('cue').textContent, '쉬는 날이에요 · 했으면 개수를 넣어 주세요');
   w.docClick({ target: target({ pain: 'ok' }) });
   assert.equal(planOf(ls).days['2026-12-23'], 'split', '같은 날 괜찮아요: 오늘은 나눠서로');
   assert.equal(w.$('tPush').textContent, '오늘은 나눠서 하는 날'); assert.equal(w.$('tPlan').textContent, '6개 × 5세트 · 하루에 나눠서'); assert.equal(w.api.count, 6);
@@ -842,11 +842,12 @@ test('계획: 측정을 저장한 결과에도 「아파요」가 있고(몇 개
 // 지난주(12-14~20) 2일만 운동한 회원: 월요일(12-21) 첫 열기에 이번 주 바꿀 것(횟수부터: −1)이 입력칸보다 먼저 정해져야 한다
 const FEW = () => ({ 'pu.hist': [['2026-12-14', 12, 'test'], ['2026-12-17', 10, 'train']].map(([d, n, mode], i) => ({ id: `dddddddd-dddd-4ddd-8ddd-${String(i).padStart(12, '0')}`, at: PU.kts(d, 9, 0), n, up: 1.5, down: 1.5, mode })) });
 const MON = Date.parse('2026-12-21T10:00:00+09:00'), num = s => Number((String(s).match(/(\d+)개 ×/) || [])[1]);
+const bt = w => w.$('tBoxes').innerHTML.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '); // 칸 글(4·5칸 날은 「지금」과 개수가 두 줄)
 
 test('P1-1a 월요일 첫 열기: 주간 결정(횟수부터 −1)이 먼저 — 큰 숫자(입력)와 처방이 같은 5개(나눠서 6 − 1)로 저장된다', async () => {
   const ls = makeLS(FEW()), w = await boot({ ls, plan: PUPlan, clock: MON });
   assert.equal(planOf(ls).review.action, 'freq'); assert.equal(w.$('tPlan').textContent, '5개 × 5세트 · 하루에 나눠서');
-  assert.equal(w.api.count, 5); assert.match(w.$('tBoxes').innerHTML, /지금 5개/);
+  assert.equal(w.api.count, 5); assert.match(bt(w), /지금 5개/);
   w.tap('tSave'); assert.equal(ls.json('pu.hist')[0].n, 5);
 });
 
@@ -854,7 +855,7 @@ test('P1-1b 켜 둔 채 날이 바뀌면: 개수를 만지지 않았으면 새 �
   const SUN = Date.parse('2026-12-20T21:00:00+09:00');
   { const ls = makeLS(FEW()), w = await boot({ ls, plan: PUPlan, clock: SUN });
     const before = w.api.count; w.suspend(12 * 3600e3); w.visible(); await w.advance(100);
-    assert.equal(w.api.count, num(w.$('tPlan').textContent), `일요일 ${before} → 월요일 처방`); assert.match(w.$('tBoxes').innerHTML, new RegExp(`지금 ${w.api.count}개`)); }
+    assert.equal(w.api.count, num(w.$('tPlan').textContent), `일요일 ${before} → 월요일 처방`); assert.match(bt(w), new RegExp(`지금 ${w.api.count}개`)); }
   { const ls = makeLS(FEW()), w = await boot({ ls, plan: PUPlan, clock: SUN });
     w.$('tPlus1').onclick(); const mine = w.api.count; w.suspend(12 * 3600e3); w.visible(); await w.advance(100);
     assert.equal(w.api.count, mine, '만진 개수는 그대로'); assert.match(w.$('cue').textContent, /처방이 \d+개로 바뀌었어요 · 넣은 \d+개는 그대로예요/); }
@@ -887,7 +888,7 @@ test('P2 처방보다 많이 하면 다음 숫자는 처방(「12개만 더」�
   await trainSave(w, t + 3);
   assert.ok(!w.shown('wReview'), '결과 화면에서는 숨긴다');
   w.$('again').onclick(); assert.equal(w.api.count, t); assert.doesNotMatch(w.$('tCue').textContent, new RegExp(`${t + 3}개`));
-  assert.match(w.$('tBoxes').innerHTML, new RegExp(`지금 ${t}개`));
+  assert.match(bt(w), new RegExp(`지금 ${t}개`));
 });
 
 test('P2 나눠서 하는 날은 칸 5개(4·5번째는 덤), 아파요는 세트 수 줄 오른쪽', async () => {
@@ -921,7 +922,7 @@ test('화면 모의 3주: 늘 5개만 · 지난주 2일 회원의 월요일 · �
       if (i) { w.suspend(864e5 - (w.clk.now - (start + (i - 1) * 864e5))); w.visible(); await w.advance(50); }
       const dow = new Date(w.clk.now + 9 * 36e5).getUTCDay(), rx = w.$('tPlan').textContent, n = num(rx);
       if (/쉬는 날/.test(w.$('tPush').textContent)) rests++;
-      if (n) { assert.equal(w.api.count, n, `${name} ${i}일 입력칸 ${w.api.count} ≠ 처방 ${rx}`); assert.match(w.$('tBoxes').innerHTML, new RegExp(`지금 ${n}개`), `${name} ${i}일 칸`); }
+      if (n) { assert.equal(w.api.count, n, `${name} ${i}일 입력칸 ${w.api.count} ≠ 처방 ${rx}`); assert.match(bt(w), new RegExp(`지금 ${n}개`), `${name} ${i}일 칸`); }
       if (!m.days.includes(dow) || !n) continue;
       if (m.measure && i === 8) { await measure(w, m.measure); w.$('stop').onclick(); w.tap('done'); w.$('mTrain').onclick(); continue; }
       const sets = Number((rx.match(/× (\d+)세트/) || [])[1]) || 3;
@@ -939,4 +940,54 @@ test('화면 모의 3주: 늘 5개만 · 지난주 2일 회원의 월요일 · �
     if (name === '매일') assert.ok(rests >= 2, `매일 하는 회원에게 쉬는 날 ${rests}`);
     if (name === '측정내려감') assert.ok(num(w.$('tPlan').textContent) <= 8 || !num(w.$('tPlan').textContent), '측정 9 뒤 처방은 8 이하');
   }
+});
+
+/* 검토 2차(2026-12-27) — 화면 */
+test('2차 P1-A 두 번 누르기: 아파요 창의 모든 단추·괜찮아요·돌아보기 닫기 뒤 0.9초는 아래 단추(저장·단백질)가 눌리지 않는다 · 새 회원도 0개 기록·첫 배지가 생기지 않는다', async () => {
+  for (const k of ['d3', 'd1', 'close']) {
+    const ls = makeLS(P12()), w = await boot({ ls, plan: PUPlan }), n0 = ls.json('pu.hist').length;
+    w.docClick({ target: target({ pain: 'open' }) });
+    if (k === 'close') w.docClick({ target: { closest: s => (s === '[data-close]' ? {} : null) } }); else w.docClick({ target: target({ pain: k }) });
+    assert.equal(w.tap('tSave'), false, `${k} 뒤 저장 막힘`); assert.equal(w.tap('tPro'), false, `${k} 뒤 단백질 막힘`); assert.equal(ls.json('pu.hist').length, n0);
+    await w.advance(1000); assert.equal(w.tap('tPlus1'), true, '0.9초 뒤에는 된다');
+  }
+  { const ls = makeLS(P12()), w = await boot({ ls, plan: PUPlan }); w.docClick({ target: target({ pain: 'open' }) }); w.docClick({ target: target({ pain: 'd1' }) }); await w.advance(1000);
+    w.docClick({ target: target({ pain: 'ok' }) }); assert.equal(w.tap('tSave'), false, '괜찮아요 뒤'); }
+  { const ls = makeLS({ ...FEW() }), w = await boot({ ls, plan: PUPlan, clock: MON }); w.$('wReview').onclick({ target: { closest: () => ({ dataset: { rv: 'close' } }) } });
+    assert.equal(w.tap('tSave'), false, '돌아보기 닫기 뒤'); }
+  { const ls = makeLS({}), w = await boot({ ls, plan: PUPlan }); w.$('mTrain').onclick();
+    w.docClick({ target: target({ pain: 'open' }) }); w.docClick({ target: target({ pain: 'd3' }) }); w.tap('tSave');
+    assert.deepEqual(ls.json('pu.hist') || [], [], '새 회원 0개 훈련 기록이 생기지 않는다'); assert.ok(!(ls.json('pu.badges') || {}).first, '첫 배지도 없다'); }
+});
+
+test('2차 P2 동기화로 측정이 들어와 처방이 바뀌면 입력칸도 다시 정한다(만지지 않았을 때)', async () => {
+  const init = P12(), own = init['pu.hist'].map(h => ({ ...h, owner: UID }));
+  const extra = { id: 'cdcdcdcd-cdcd-4dcd-8dcd-000000000001', at: PU.kts('2026-12-22', 18, 0), n: 9, up: 1.5, down: 1.5, mode: 'test' };
+  const ls = makeLS({ ...init, 'pu.hist': own, 'pu.linked': UID, [AK]: { access_token: 'ok' } });
+  const server = makeServer({ ls, session: 'ok', sets: [...own, extra].map(row) }); let release; server.gate = new Promise(r => { release = r; }); // 받아 오기를 붙잡아 둔다
+  const w = await boot({ ls, server, plan: PUPlan }); await w.advance(1000);
+  const before = w.api.count; release(); await w.advance(3000);
+  assert.equal(ls.json('pu.hist').length, 6, '측정이 들어왔다');
+  assert.equal(before, 10); assert.equal(w.api.count, num(w.$('tPlan').textContent)); assert.equal(w.api.count, 5, '어제 측정 9 → 오늘은 천천히 5(힘의 날 아님)');
+});
+
+test('2차 P2 만진 개수는 아파요 → 괜찮아요를 거쳐도 되살린다', async () => {
+  const ls = makeLS(P12()), w = await boot({ ls, plan: PUPlan });
+  w.$('tReset').onclick(); for (let i = 0; i < 8; i++) w.$('tPlus1').onclick();
+  w.docClick({ target: target({ pain: 'open' }) }); w.docClick({ target: target({ pain: 'd1' }) }); assert.equal(w.api.count, 0);
+  await w.advance(1000); w.docClick({ target: target({ pain: 'ok' }) });
+  assert.equal(w.api.count, 8); assert.match(w.$('cue').textContent, /넣어 둔 8개/);
+});
+
+test('2차 P1-B 나 탭 「지금 실력」은 처방의 근거(마지막 측정일 최고)와 같다 · 가벼운 측정은 빼고라고 말한다', async () => {
+  const init = P12(); init['pu.hist'].push({ id: 'efefefef-efef-4fef-8fef-000000000001', at: PU.kts('2026-12-21', 9, 0), n: 5, up: 1.5, down: 1.5, mode: 'test' });
+  const ls = makeLS(init), w = await boot({ ls, plan: PUPlan });
+  assert.match(w.$('planBox').innerHTML, /지금 실력 <b>12<\/b>개 · 12월 18일 측정 그날 최고 · 12월 21일의 가벼운 측정은 빼고/);
+  assert.equal(num(w.$('tPlan').textContent), 10);
+});
+
+test('2차 화면: 통증·부상으로 쉬는 날 보급·다음 목표 줄을 숨기는 코드, 아파요 줄바꿈 금지, 4·5칸의 「지금」은 두 줄', () => {
+  assert.match(html, /const hush = !!pl && \(pl\.mode === 'pain' \|\| \(!!rest && rest\.kind === 'sick'\)\);/);
+  assert.match(html, /\.tpain button\{white-space:nowrap\}/);
+  assert.match(html, /extra \? `<span>지금<\/span><span>\$\{n\}개<\/span>`/);
 });

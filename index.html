@@ -146,7 +146,7 @@ ol.ladder li b{display:block;font:800 16px/1 "Barlow Condensed",system-ui,sans-s
 .cks.n4{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.cks.n5{grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
 .cks.n4 .ck,.cks.n5 .ck{min-height:84px;padding:6px 2px;font-size:14px;line-height:1.2;text-align:center;word-break:keep-all}.cks.n5 .ck svg{width:26px;height:26px}
 .cks.n4 .ck.on,.cks.n4 .ck.part,.cks.n5 .ck.on,.cks.n5 .ck.part{font-size:16px}.ck.extra{opacity:.72}
-.tpain{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;margin:0}.tpain .link{min-height:44px;font-size:13px}.tpain .ghost{min-height:44px;padding:0 14px;font-size:14px}
+.tpain{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;margin:0;flex:none}.tpain button{white-space:nowrap}.tpain .link{min-height:44px;font-size:13px}.tpain .ghost{min-height:44px;padding:0 14px;font-size:14px}
 .aux{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,1fr);gap:10px;align-items:center;margin:0 0 10px;font-size:14px;font-weight:700}.aux>span{color:var(--soft);font-size:13px}
 .aux button{min-height:46px;border-radius:12px;border:2px solid var(--line);background:transparent;color:var(--soft);font-weight:700}.aux button[aria-pressed=true]{border-color:var(--red);background:var(--red);color:#fff}
 .rplan{margin:8px 0 0;font-size:17px;font-weight:800;color:var(--ink);word-break:keep-all}
@@ -1281,6 +1281,9 @@ function drawToday(now, sc) {
   else if (ach) $('tAch').textContent = `${ach.when} · ${ach.name}`;
   const g = PU.nextGoal(sc); $('tGoal').textContent = g.text; $('tBar').style.width = g.pct + '%';
   drawSupplyRow($('tSupply'), sc, dayKey(now));
+  // 통증·부상 휴가로 쉬는 날에는 「상자까지 6개」·다음 목표 재촉을 숨긴다(계획이 있을 때 — 없으면 예전 그대로)
+  const hush = !!pl && (pl.mode === 'pain' || (!!rest && rest.kind === 'sick'));
+  for (const id of ['tGoal', 'tSupply']) { const row = $(id).closest && $(id).closest('.trow'); if (row) row.classList.toggle('hidden', hush); }
   // 4·5칸인 날: 경험치는 하루 3세트까지라는 것은 이 작은 글(과 도움말)에만
   $('tCount').textContent = `오늘 ${PU.todaySets(hist, now, o)}/${R.dailySets}세트 · 이번 주 ${PU.weekDaysUsed(hist, now, o)}/${R.weekDays}일` + (pbx ? ` · 경험치는 하루 ${R.dailySets}세트까지` : '');
 }
@@ -1391,6 +1394,7 @@ function planAfterSave(rec, at) {
   if (rec.n > 0 && !Object.hasOwn(stt.days, day)) stt.days[day] = pl.kind;
   const ts = todaySuggest(before, PU.scoreHistory(before, ropts()), day, restOf(day, sick, leaves, HOL), pl);
   if (rec.mode === 'train' && rec.n > 0 && ts.plan && (pl.mode === 'plan' || pl.mode === 'measure' || pl.mode === 'tired')) stt.tg[rec.id] = { t: ts.sg, k: pl.kind };
+  else if (rec.mode === 'train' && rec.n > 0 && pl.restT > 0) stt.tg[rec.id] = { t: pl.restT, k: 'split' }; // 계획이 쉬라고 한 날에 한 세트: 나눠서 처방 대비로 평가
   if (planSave(stt, at) && stt.tg[rec.id]) last.plan = { t: stt.tg[rec.id].t, k: pl.kind };
 }
 // 결과 화면: 한 줄 평가(처방이 있던 훈련 세트만) · 「몇 개 더 할 수 있었나?」 · 아파요(측정·훈련 어느 쪽을 저장해도). sg = 지금 처방(todaySuggest)
@@ -1400,8 +1404,9 @@ function drawPlanResult(pl, sg) {
   if (!on) { $('rPlan').classList.add('hidden'); return; }
   const lp = last.plan, stt = planState(), v = Object.hasOwn(stt.rir, rec.id) ? stt.rir[rec.id] : null;
   const stop = !!pl && (pl.mode === 'pain' || !!pl.painToday); // 오늘 「아파요」를 눌렀으면 완수가 아니라 「오늘은 여기까지」
+  const restDay = !!pl && (pl.mode === 'weekfull' || pl.mode === 'restday');
   const more = !!pl && !stop && pl.done < pl.sets && P.PLAN_MODES.includes(pl.mode);
-  const fb = lp && Number(rec.n) > 0 ? P.feedback({ n: Number(rec.n), t: lp.t, next: sg, more, hits: pl ? pl.hits : 0, sets: pl ? pl.sets : 3, stop }) : null;
+  const fb = lp && Number(rec.n) > 0 ? P.feedback({ n: Number(rec.n), t: lp.t, next: sg, more, hits: pl ? pl.hits : 0, sets: pl ? pl.sets : 3, stop, rest: restDay }) : null;
   $('rPlan').textContent = fb ? fb.text : ''; $('rPlan').classList.toggle('hidden', !fb);
   $('rRirQ').classList.toggle('hidden', !fb);
   $('rRir').querySelectorAll('[data-r]').forEach(b => { b.classList.toggle('hidden', !fb); b.setAttribute('aria-pressed', String(v === Number(b.dataset.r))); });
@@ -1422,9 +1427,14 @@ $('painParts').onclick = e => {
   painPart = painPart === b.dataset.part ? '' : b.dataset.part;
   [...$('painParts').children].forEach(x => x.setAttribute('aria-pressed', String(x.dataset.part === painPart)));
 };
+// 두 번 누르기 막기(검토 2026-12-27 2차 P1-A): 창이 열리거나 닫히거나 카드가 바뀌는 누르기는 0.9초 동안 그 자리의 다음 누르기를 받지 않는다.
+// 운동 화면(저장·단백질 등)은 기존 잠금(pWork), 아파요 창은 여기서 막는다 — 「3일 쉬기」를 두 번 누르면 창이 닫힌 자리의 저장 단추가 눌려 하지 않은 세트가 저장됐다
+$('sPain').addEventListener('click', e => { if (Date.now() < holdUntil) { e.stopPropagation(); e.preventDefault(); } }, true);
+let painKept = null; // 아파요 전에 사용자가 만진 개수 — 괜찮아요 뒤에 되살린다
 document.addEventListener('click', e => {
   const b = e.target.closest && e.target.closest('[data-pain]'), P = window.PUPlan; if (!b || !P) return;
   const k = b.dataset.pain, now = Date.now(), day = dayKey(now);
+  holdUntil = now + HOLD_MS;
   if (k === 'open') { painPart = ''; [...$('painParts').children].forEach(x => x.setAttribute('aria-pressed', 'false')); openSheet('sPain', b); return; }
   let stt;
   try {
@@ -1434,12 +1444,16 @@ document.addEventListener('click', e => {
     else if (k === 'more') stt = P.painMore(stt, day);
     else return;
   } catch (e2) { return; }
-  if (k === 'd3' || k === 'd1') closeSheet();
+  if (k === 'd3' || k === 'd1') { closeSheet(); if (countTouched && view === 'idle') painKept = count; }
   if (!planSave(stt, now)) { toast('이 휴대폰에 저장하지 못했어요'); return; }
   let pn = {}; try { pn = P.painNow(stt, day); } catch (e2) {}
   toast(pn.doctor ? DOCTOR : k === 'd3' || k === 'd1' ? '오늘 훈련은 여기서 멈춰요 · 푹 쉬세요' : k === 'more' ? '3일 더 쉬어요 · 무리하지 마세요' : '다시 시작해요 · 가볍게 나눠서부터');
   drawGame();
-  if (view === 'done') showResult(); else if (view === 'idle' && cfg.mode === 'train') { count = suggestNow().n; show('idle'); }
+  if (view === 'done') showResult(); else if (view === 'idle' && cfg.mode === 'train') {
+    if ((k === 'ok' || k === 'fine') && painKept != null) { count = painKept; painKept = null; show('idle'); countTouched = true; setCue(`넣어 둔 ${count}개를 되살렸어요`, ''); } // 만진 개수는 지킨다
+    else { count = suggestNow().n; show('idle'); }
+  }
+  holdUntil = Date.now() + HOLD_MS;
 });
 // 첫 1개 준비 확인 칸: 매달리기(한 번 누르면 했다), 버티며 내려오기(없음 → 3초 → 5초 → 없음). 세트로 저장하지 않는다
 $('tAux').onclick = e => {
@@ -1453,6 +1467,7 @@ $('tAux').onclick = e => {
 };
 $('wReview').onclick = e => {
   const b = e.target.closest && e.target.closest('[data-rv]'); if (!b || !window.PUPlan) return;
+  holdUntil = Date.now() + HOLD_MS; // 카드가 사라지며 아래 단추가 올라온다
   try { const stt = planState(); if (stt.review) { stt.review.closed = true; planSave(stt); } } catch (e2) { return; }
   drawGame();
 };
@@ -1479,7 +1494,7 @@ function drawPlanMe(now) {
   const row = (k, v) => `<div class="prow"><span>${k}</span><span>${v}</span></div>`;
   let h = dg.kind === 'first' ? '<p class="pdiag">측정 모드로 첫 세트를 재면 계획이 시작돼요</p>'
     : dg.kind === 'zero' ? '<p class="pdiag">첫 1개를 준비하는 중이에요</p><p class="note" style="margin:0 0 6px">매달리기와 버티며 내려오기부터 · 개수 예상은 첫 1개 뒤에 보여 드려요</p>'
-    : `<p class="pdiag">지금 실력 <b>${R}</b>개 · ${dg.stale ? `${md(dg.staleDay)} 기록이에요 · 다시 재면 계획이 정확해져요` : '최근 4주 측정 최고'}</p>`;
+    : `<p class="pdiag">지금 실력 <b>${R}</b>개 · ${dg.stale ? `${md(dg.staleDay)} 기록이에요 · 다시 재면 계획이 정확해져요` : `${md(dg.realDay)} 측정 그날 최고${dg.light ? ` · ${md(dg.light)}의 가벼운 측정은 빼고` : ''}`}</p>`; // 처방의 근거와 같은 값
   h += `<p class="note" style="margin:0 0 6px">최근 4주 운동 ${dg.days28}일 · ${dg.sets28}세트${dg.planned28 ? ` · 계획 달성 ${dg.hit28}/${dg.planned28}세트` : ''}</p>`;
   if (pl && (pl.mode === 'plan' || pl.mode === 'measure' || pl.mode === 'tired')) h += row('오늘', esc(`${pl.mode === 'measure' ? '측정하는 날' : pl.mode === 'tired' ? '쉬어 가는 날' : pl.name} · ${pl.count}개 × ${pl.sets}세트`));
   if (!resting && dg.kind === 'ok') { // 이번 주 할 일의 세트 수 = 실제 처방의 합(힘 3·천천히 3·나눠서 5 …)
@@ -1489,7 +1504,7 @@ function drawPlanMe(now) {
   if (rv && !resting) h += row('바꿀 것', esc(rv.actionText));
   if (rv) h += row('지난주', esc(rvLine));
   if (dg.kind === 'ok') {
-    const g = P.goalOf(R, stt.goal), fc = P.forecast(R, P.slopeOf(hist, now)), show = dg.days28 >= 8; // 최근 4주 주 2일 미만이면 예상 대신 안내
+    const sl = P.slopeOf(hist, now), g = P.goalOf(R, stt.goal), fc = P.forecast(R, sl), show = dg.days28 >= 8; // 최근 4주 주 2일 미만이면 예상 대신 안내
     const m3 = fc && show ? fc.rows[1] : null, top = Math.max(g.goal, R, m3 ? m3.hi : 0), pct = v => Math.round(Math.min(100, v / top * 100));
     h += row('목표', `${g.goal}개${g.custom ? ' <button class="link" data-goal="reset">기본으로</button>' : ''}<span class="gstep"><button data-goal="-1" aria-label="목표 1개 낮추기">−</button><button data-goal="1" aria-label="목표 1개 올리기">+</button></span>`);
     if (g.reached) h += `<p class="rvact">목표 ${g.reached}개 달성! 다음 목표는 ${g.goal}개예요</p>`;
@@ -1498,7 +1513,7 @@ function drawPlanMe(now) {
     if (!show) h += '<p class="note">주 3일부터 채우면 예상을 보여 드려요</p>';
     else if (fc) {
       // 내 속도가 0 이하면 두 줄로 나눈다: 지금처럼 하면 / 계획대로 하면(검토: 「그대로예요」와 늘어나는 예상이 함께 나와 헷갈렸다)
-      if (fc.flat) h += `<p class="rvact">지금처럼 하면 ${R}개쯤 그대로</p><p class="rvact">계획대로 하면 3개월 뒤 ${m3.lo}~${m3.hi}개</p><p class="note">${resting || !rv ? '' : `바꿀 것: ${esc(rv.actionText)} · `}주 3일 이상 지켰을 때 · 약속이 아니에요</p>`;
+      if (fc.flat) h += `<p class="rvact">${sl < 0 || dg.trend === 'down' ? '지금처럼 하면 줄고 있어요' : `지금처럼 하면 ${R}개쯤 그대로`}</p><p class="rvact">계획대로 하면 3개월 뒤 ${m3.lo}~${m3.hi}개</p><p class="note">${resting || !rv ? '' : `바꿀 것: ${esc(rv.actionText)} · `}주 3일 이상 지켰을 때 · 약속이 아니에요</p>`;
       else h += `<ol class="fc">${fc.rows.map(x => `<li class="${x.m === 6 ? 'ref' : ''}"><small>${x.m}개월</small><b>${x.lo === x.hi ? x.lo : `${x.lo}~${x.hi}`}</b></li>`).join('')}</ol>`
         + `<p class="note">${fc.personal ? '내 측정 속도를 섞었어요 · ' : ''}계획을 주 3일 이상 지켰을 때 · 약속이 아니에요</p>`;
     }
@@ -1623,7 +1638,7 @@ function boxesHtml(boxes, { n = 0, fresh = -1, calm = false, label = '', tg = []
   return `<span class="sr">오늘 ${done.length}/${boxes.length}세트${done.length ? ': ' + boxes.map((v, i) => v == null ? '' : short(v, i) ? `처방 ${tg[i]}개 중 ${v}개` : v + '개').filter(Boolean).join(', ') : ''}</span>` + boxes.map((v, i) => v != null
     ? short(v, i) ? `<span class="ck part${i === fresh ? ' fresh' : ''}${extra && i >= extra ? ' extra' : ''}" style="--f:${Math.round(v / tg[i] * 100)}%" aria-hidden="true">${CHECK}${v}/${tg[i]}</span>`
     : `<span class="ck on${i === fresh ? ' fresh' : ''}${extra && i >= extra ? ' extra' : ''}" aria-hidden="true">${CHECK}${v}개</span>`
-    : `<button class="ck${i === next && !calm ? ' next' : ''}${extra && i >= extra ? ' extra' : ''}" aria-label="${i + 1}번째 세트 하러 가기">${CHECK}${i === next && !calm ? label || (n > 0 ? `지금 ${n}개` : '지금') : extra && i >= extra ? '덤' : `${i + 1}세트`}</button>`).join('');
+    : `<button class="ck${i === next && !calm ? ' next' : ''}${extra && i >= extra ? ' extra' : ''}" aria-label="${i + 1}번째 세트 하러 가기">${CHECK}${i === next && !calm ? label || (n > 0 ? (extra ? `<span>지금</span><span>${n}개</span>` : `지금 ${n}개`) : '지금') : extra && i >= extra ? '덤' : `${i + 1}세트`}</button>`).join(''); // 4·5칸이면 좁아 두 줄
 }
 // 측정 모드의 오늘 카드 문구. best = 고른 박자의 최고(0이면 그 박자 첫 측정), goal = 박자 도전 목표(도전이 꺼져 있으면 0), measured = 오늘 이미 쟀나
 // 잰 날에는 또 최고에 도전하라고 하지 않는다 — 남은 칸은 훈련으로 안내한다
@@ -1686,6 +1701,7 @@ function trainStart(hist, today, suggest, rest, pl) {
   let lastT = null;
   for (const h of Array.isArray(hist) ? hist : []) if (h && h.mode === 'train' && Number(h.n) > 0 && PU.dayKey(h.at) === today && (!lastT || h.at > lastT.at)) lastT = h;
   const sg = rest ? 0 : suggest;
+  if (rest && rest.kind === 'pain') return { n: 0, last: false, sg: 0, rest }; // 계획이 쉬라고 한 날(통증 등)은 오늘 세트가 있어도 처음 값 0(검토 2차 P1-A)
   if (lastT && pl && pl.tgOf && sg > 0) { const tg = pl.tgOf(lastT.id); return { n: sg, last: false, sg, rest: rest || null, why: tg && tg.t !== sg ? 'changed' : 'plan', lastN: Number(lastT.n) }; }
   return { n: lastT ? Number(lastT.n) : sg, last: !!lastT, sg, rest: rest || null };
 }
@@ -1927,6 +1943,7 @@ function openSheet(id, from) {
   document.body.style.overflow = 'hidden'; sheetEl.querySelector('.sbox').focus();
 }
 function closeSheet() {
+  holdUntil = Date.now() + HOLD_MS; // 창이 닫힌 자리의 단추가 이어서 눌리지 않게(검토 2026-12-27 2차 P1-A)
   if (!sheetEl) return;
   sheetEl.classList.add('hidden'); document.body.style.overflow = ''; sheetEl = null;
   if (sheetFrom && sheetFrom.focus) sheetFrom.focus(); sheetFrom = null;
@@ -2221,7 +2238,7 @@ async function syncAll() {
     const seen = store.get('pu.closedN.' + uid, 0); // 마감돼 못 올린 지난주 기록은 개수가 바뀔 때 한 번만 알린다(로컬 기록은 지우지 않는다)
     if (closed !== seen) { store.set('pu.closedN.' + uid, closed); if (closed) toast(`지난주 기록 ${closed}세트는 마감되어 올리지 못했어요`); }
     if (pushed.ok.length || reErased) { clearTimeout(refreshTimer); refreshTimer = setTimeout(() => refreshServer(uid), 3500); } // 올린 직후엔 rescore가 아직일 수 있어 늦게 한 번 더
-    drawHist(); drawGame(); drawCfg(); drawBoard();
+    drawHist(); drawGame(); drawCfg(); drawBoard(); resyncCount(); // 들어온 측정·기록으로 처방이 바뀌면 입력칸도(만진 개수는 지킨다)
   } catch (e) {
     const kind = PU.syncErrorKind(e), n = liveSets(plan ? plan.push : PU.mine(hist, uid).filter(h => !h.owner)).length;
     setSyncNote(kind === 'server' ? `서버가 기록을 거부했어요(코드 ${e.code})` : `동기화 대기 ${n}세트 · 연결되면 다시 올려요`);
@@ -2238,7 +2255,7 @@ async function refreshServer(uid) {
     if (xpN || me.list.some((h, i) => h !== hist[i])) { hist = me.list; store.set('pu.hist', hist); }
     if (me.again.length) syncSoon(); // 이 휴대폰에서만 지워진 열린 주 기록: 동기화가 서버에 다시 지우기를 보낸다(검토 P2-1)
     if (pf && profile) Object.assign(profile, pf);
-    drawGame(); if (view === 'done') showResult(); drawBoard();
+    drawGame(); if (view === 'done') showResult(); drawBoard(); resyncCount();
   } catch (e) {}
 }
 // 프로필을 못 불러온 상태면 그것부터 다시. 로그인을 확인하지 못한 상태면 세션부터 다시 확인한다(확인되면 init의 onChange가 이어 받는다)
