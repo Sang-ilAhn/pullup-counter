@@ -235,7 +235,9 @@ test('통증: 신고·부위·끝난 다음 날 질문·연장·괜찮아요 뒤
   const same = P.painOk(P.reportPain(sd, d, '', 1), d);
   assert.equal(same.days[d], 'split'); assert.equal(today(one, d, same).kind, 'split');
   assert.equal(today(one, '2027-01-22', same).kind, 'power', '다음 운동일은 나눠서의 다음');
-  const card = P.card(today(one, d, same)); assert.equal(card.big, '오늘은 여기까지', '아파요를 누른 날은 완수가 아니다');
+  assert.equal(P.card(today(one, d, same)).big, '오늘은 나눠서 하는 날', '같은 날 괜찮아요: 카드도 바로 나눠서');
+  const full = [...one, ...[10, 11, 12, 13].map(h => T(d, 6, { h }))], stf = { ...same, tg: Object.fromEntries(full.slice(-4).map(x => [x.id, { t: 6, k: 'split' }])) };
+  assert.equal(P.card(today(full, d, stf)).big, '오늘은 여기까지', '아파요를 누른 날은 다 채워도 완수라고 하지 않는다');
   assert.equal(P.painNow({ pain: { start: d, until: '2027-12-31' } }, d).active, false, '오늘 + 30일보다 먼 끝날은 버린다');
   assert.equal(today(w.hist, d, { ...w.state, pain: { start: '0001-01-01', until: '9999-12-31' } }).mode !== 'pain', true);
 });

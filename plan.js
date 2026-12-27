@@ -354,8 +354,8 @@ function card(p, o = {}) {
   if (p.mode === 'zeroReady') return { big: '오늘은 첫 1개에 도전하는 날', rx: '측정 모드로 1개에 도전', cue: '안 되면 버티며 내려오기를 이어 가요' };
   const name = p.mode === 'measure' ? NAME.power : p.name;
   const rxLine = p.mode === 'measure' ? `측정 1세트 + ${p.count}개 × ${p.sets - 1}세트` : p.mode === 'tired' ? `쉬기 권함 · 한다면 ${p.count}개 × ${p.sets}세트 나눠서` : `${p.count}개 × ${p.sets}세트 · ${p.how}`;
-  if (p.painToday && all > 0) return { big: '오늘은 여기까지', rx: rxLine, cue: `${all}세트 했다 · 아픈 곳이 나아지면 다시 시작해요` };
   if (won) return { big: `${name} 완수`, rx: rxLine, cue: `내일은 ${p.tomorrow}이에요` };
+  if (full && p.painToday) return { big: '오늘은 여기까지', rx: rxLine, cue: `${all}세트 했다 · 아픈 곳이 나아지면 다시 시작해요` }; // 아파요를 누른 날은 완수라고 하지 않는다
   // 세트 수는 채웠지만 처방 개수를 못 채운 세트가 있다: 사실대로 말하고 다음에 할 일을 준다(개수만 채운 것을 완수라고 하지 않는다)
   if (full) return { big: `${name} · ${all}세트 했다`, rx: rxLine, cue: `처방대로는 ${p.hits}세트 · ` + (p.hits === 0 ? `다음 세트는 ${p.count}개를 채워 봐요(세트를 줄여도 돼요)` : `남았으면 ${p.count}개 한 세트 더`) };
   if (p.mode === 'tired') return { big: '오늘은 쉬어 가는 날', rx: rxLine, cue: p.dg.tired === 'rir' ? '최근 세트에 「0개 남음」이 잦았어요' : '최근 이틀 처방보다 적었어요' };
@@ -432,7 +432,7 @@ function weekly(input) {
   }
   const a = st.review.action;
   const line = dg.kind === 'first' ? '측정하면 계획이 시작돼요' : dg.kind === 'zero' ? '첫 1개를 준비하는 중이에요' : dg.tired ? '지친 날이 이어졌어요'
-    : a === 'lower' ? '「0개 남음」이 잦았어요 · 처방이 높았어요' : a === 'fill' ? `지난 2주 처방대로 한 세트가 ${o.hits}/${o.planned}이에요`
+    : a === 'lower' ? '「0개 남음」이 잦았어요 · 처방이 높았어요' : a === 'fill' ? (o.planned ? `지난 2주 처방대로 한 세트가 ${o.hits}/${o.planned}이에요` : '처방 개수를 채운 세트가 적었어요')
     : dg.trend === 'down' ? `3주 사이 측정이 ${-dg.trendDiff}개 줄었어요` : dg.plateau ? '3주 넘게 측정이 그대로예요'
     : dg.trend === 'up' ? `3주 사이 측정이 ${dg.trendDiff}개 늘었어요` : dg.trend === 'flat' ? '측정이 그대로예요 · 주 3일부터 채워 봐요' : '3주 간격으로 두 번 재면 추세가 보여요';
   return { state: st, changed, review: { week: lw, days, sets: lwSets.length, planned: tgs.length, hit: tgs.filter(x => x.n >= st.tg[x.id].t).length, total: sum(lw), prevTotal: sum(pw),

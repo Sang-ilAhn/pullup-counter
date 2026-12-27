@@ -758,16 +758,17 @@ test('계획: 10개를 채우고 「0개」라고 답하면 다음 처방이 9�
   assert.equal(planOf(ls).rir[w.api.last.id], undefined);
 });
 
-test('계획: 7개(처방의 70%)는 「조금 모자람 · 다음도 10개」 · 1세트 뒤 아파요 → 같은 날 괜찮아요면 오늘은 나눠서로 바꾸고 「오늘은 여기까지」(완수 아님)', async () => {
+test('계획: 7개(처방의 70%)는 「조금 모자람 · 다음도 10개」 · 1세트 뒤 아파요는 「오늘은 여기까지」(완수 아님) → 같은 날 괜찮아요면 카드도 나눠서로', async () => {
   const ls = makeLS(P12()), w = await boot({ ls, plan: PUPlan });
   await trainSave(w, 7);
   assert.equal(w.$('rPlan').textContent, '조금 모자람 · 다음도 10개');
-  w.$('again').onclick(); assert.equal(w.api.count, 10);
-  w.docClick({ target: target({ pain: 'open' }) }); assert.ok(w.shown('sPain'));
+  await w.advance(1000); w.docClick({ target: target({ pain: 'open' }) }); assert.ok(w.shown('sPain'));
   w.docClick({ target: target({ pain: 'd1' }) }); assert.equal(w.$('tPush').textContent, '오늘은 쉬는 날');
+  assert.equal(w.$('rPlan').textContent, '조금 모자람 · 오늘은 여기까지', '결과 화면도 완수가 아니라 여기까지');
+  w.$('again').onclick(); assert.equal(w.api.count, 7, '쉬는 날 규칙 그대로: 오늘 한 세트가 있으면 그 개수'); assert.equal(w.$('cue').textContent, '쉬는 날이에요 · 했으면 개수를 넣어 주세요');
   w.docClick({ target: target({ pain: 'ok' }) });
   assert.equal(planOf(ls).days['2026-12-23'], 'split', '같은 날 괜찮아요: 오늘은 나눠서로');
-  assert.equal(w.$('tPush').textContent, '오늘은 여기까지'); assert.doesNotMatch(w.$('tPush').textContent + w.$('tCue').textContent, /완수/);
+  assert.equal(w.$('tPush').textContent, '오늘은 나눠서 하는 날'); assert.equal(w.$('tPlan').textContent, '6개 × 5세트 · 하루에 나눠서'); assert.equal(w.api.count, 6);
 });
 
 test('계획: 운동 전 「아파요」 → 쉬는 날(부위·기간), 처음 값 0, 그래도 직접 넣어 저장할 수 있고 기록·서버 쪽은 그대로', async () => {
@@ -874,6 +875,9 @@ test('P1-5 이번 주 5일을 채운 6일째: 「오늘은 쉬는 날 · 이번 
     .map(([d, n, mode], i) => ({ id: `eeeeeeee-eeee-4eee-8eee-${String(i).padStart(12, '0')}`, at: PU.kts(d, 9, 0), n, up: 1.5, down: 1.5, mode }));
   const ls = makeLS({ 'pu.hist': h }), w = await boot({ ls, plan: PUPlan, clock: Date.parse('2026-12-26T10:00:00+09:00') });
   assert.equal(w.$('tPush').textContent, '오늘은 쉬는 날'); assert.equal(w.$('tPlan').textContent, '이번 주 5일을 채웠어요'); assert.equal(w.api.count, 0);
+  const st5 = { 'pu.hist': [{ id: 'abababab-abab-4bab-8bab-000000000001', at: PU.kts('2026-12-14', 9, 0), n: 12, up: 1.5, down: 1.5, mode: 'test' }].concat(['2026-12-18', '2026-12-19', '2026-12-20', '2026-12-21', '2026-12-22'].map((d, i) => ({ id: `abababab-abab-4bab-8bab-00000000001${i}`, at: PU.kts(d, 9, 0), n: 7, up: 1.5, down: 1.5, mode: 'train' }))) };
+  const w5 = await boot({ ls: makeLS(st5), plan: PUPlan });
+  assert.equal(w5.$('tPlan').textContent, '5일 이어서 운동했어요 · 하루 쉬어요'); assert.doesNotMatch(w5.$('tBoxes').innerHTML, /class="ck next"/, '쉬는 날 칸은 숨 쉬지 않는다'); assert.equal(w5.api.count, 0);
   await trainSave(w, 6); assert.equal(ls.json('pu.hist').length, 6);
 });
 
