@@ -144,8 +144,8 @@ async function boot({ ls, server, hash = '', confirmAns = true, pu = PU, sync = 
   await flush();
   const $ = id => document.getElementById(id);
   // pWork 안의 누르기: 저장 잠금(capture 단계)을 거친 뒤 onclick
-  const tap = id => {
-    let stopped = false; const ev = { stopPropagation: () => { stopped = true; }, preventDefault() {} };
+  const tap = (id, xy) => { // xy = 누른 자리 [x, y](같은 자리 두 번 누르기 잠금을 볼 때). 없으면 좌표 0(키보드 누르기처럼)
+    let stopped = false; const ev = { stopPropagation: () => { stopped = true; }, preventDefault() {}, clientX: xy ? xy[0] : 0, clientY: xy ? xy[1] : 0, target: $(id) };
     for (const { f, cap } of ($('pWork').on.click || [])) if (cap) f(ev);
     if (!stopped) $(id).onclick({ currentTarget: $(id), target: $(id) });
     return !stopped;
@@ -943,21 +943,33 @@ test('화면 모의 3주: 늘 5개만 · 지난주 2일 회원의 월요일 · �
 });
 
 /* 검토 2차(2026-12-27) — 화면 */
-test('2차 P1-A 두 번 누르기: 아파요 창의 모든 단추·괜찮아요·돌아보기 닫기 뒤 0.9초는 아래 단추(저장·단백질)가 눌리지 않는다 · 새 회원도 0개 기록·첫 배지가 생기지 않는다', async () => {
+test('3차 같은 자리 두 번 누르기: 창·카드를 바꾼 누르기 뒤 0.9초는 그 자리(40px 안)의 아래 단추만 막고, 다른 자리 누르기는 통과한다 · 새 회원도 0개 기록·첫 배지가 생기지 않는다', async () => {
+  const at = (o, xy) => Object.assign(o, { clientX: xy[0], clientY: xy[1] }), P1 = [120, 520], FAR = [300, 140];
   for (const k of ['d3', 'd1', 'close']) {
     const ls = makeLS(P12()), w = await boot({ ls, plan: PUPlan }), n0 = ls.json('pu.hist').length;
-    w.docClick({ target: target({ pain: 'open' }) });
-    if (k === 'close') w.docClick({ target: { closest: s => (s === '[data-close]' ? {} : null) } }); else w.docClick({ target: target({ pain: k }) });
-    assert.equal(w.tap('tSave'), false, `${k} 뒤 저장 막힘`); assert.equal(w.tap('tPro'), false, `${k} 뒤 단백질 막힘`); assert.equal(ls.json('pu.hist').length, n0);
-    await w.advance(1000); assert.equal(w.tap('tPlus1'), true, '0.9초 뒤에는 된다');
+    w.docClick(at({ target: target({ pain: 'open' }) }, [40, 60])); await w.advance(600);
+    if (k === 'close') w.docClick(at({ target: { closest: s => (s === '[data-close]' ? {} : null) } }, P1)); else w.docClick(at({ target: target({ pain: k }) }, P1));
+    assert.equal(w.tap('tSave', P1), false, `${k} 뒤 같은 자리 저장 막힘`); assert.equal(w.tap('tPro', [P1[0] + 30, P1[1] + 20]), false, `${k} 뒤 30px 옆 단백질 막힘`); assert.equal(ls.json('pu.hist').length, n0);
+    assert.equal(w.tap('tPlus1', FAR), true, `${k} 뒤 다른 자리 누르기는 통과`);
+    await w.advance(1000); assert.equal(w.tap('tPlus1', P1), true, '0.9초 뒤에는 같은 자리도 된다');
   }
-  { const ls = makeLS(P12()), w = await boot({ ls, plan: PUPlan }); w.docClick({ target: target({ pain: 'open' }) }); w.docClick({ target: target({ pain: 'd1' }) }); await w.advance(1000);
-    w.docClick({ target: target({ pain: 'ok' }) }); assert.equal(w.tap('tSave'), false, '괜찮아요 뒤'); }
-  { const ls = makeLS({ ...FEW() }), w = await boot({ ls, plan: PUPlan, clock: MON }); w.$('wReview').onclick({ target: { closest: () => ({ dataset: { rv: 'close' } }) } });
-    assert.equal(w.tap('tSave'), false, '돌아보기 닫기 뒤'); }
+  { const ls = makeLS(P12()), w = await boot({ ls, plan: PUPlan }); w.docClick(at({ target: target({ pain: 'open' }) }, [40, 60])); await w.advance(600); w.docClick(at({ target: target({ pain: 'd1' }) }, P1)); await w.advance(1000);
+    w.docClick(at({ target: target({ pain: 'ok' }) }, P1)); assert.equal(w.tap('tSave', P1), false, '괜찮아요 뒤 같은 자리'); }
+  { const ls = makeLS({ ...FEW() }), w = await boot({ ls, plan: PUPlan, clock: MON }); w.$('wReview').onclick(at({ target: { closest: () => ({ dataset: { rv: 'close' } }) } }, P1));
+    assert.equal(w.tap('tSave', P1), false, '돌아보기 닫기 뒤 같은 자리'); assert.equal(w.tap('tPlus1', FAR), true); }
   { const ls = makeLS({}), w = await boot({ ls, plan: PUPlan }); w.$('mTrain').onclick();
-    w.docClick({ target: target({ pain: 'open' }) }); w.docClick({ target: target({ pain: 'd3' }) }); w.tap('tSave');
+    w.docClick(at({ target: target({ pain: 'open' }) }, P1)); await w.advance(600); w.docClick(at({ target: target({ pain: 'd3' }) }, P1)); w.tap('tSave', P1);
     assert.deepEqual(ls.json('pu.hist') || [], [], '새 회원 0개 훈련 기록이 생기지 않는다'); assert.ok(!(ls.json('pu.badges') || {}).first, '첫 배지도 없다'); }
+  { const ls = makeLS(P12()), w = await boot({ ls, plan: PUPlan }), n0 = ls.json('pu.hist').length; // 저장 뒤 잠금은 예전 그대로(자리를 보지 않는다)
+    await w.advance(1000); w.tap('tSave', P1); assert.equal(w.tap('tSave', FAR), false, '저장 직후 다른 자리도 막힘'); assert.equal(ls.json('pu.hist').length, n0 + 1); }
+});
+
+test('3차 아파요를 빠르게 두 번: 창이 열린 직후 0.5초는 같은 자리 누르기를 막아 「오늘만 쉬기」가 눌리지 않는다', async () => {
+  const ls = makeLS(P12()), w = await boot({ ls, plan: PUPlan }), xy = { clientX: 300, clientY: 600 };
+  w.docClick({ target: target({ pain: 'open' }), ...xy });
+  w.$('sPain').on.click.forEach(({ f }) => { const ev = { ...xy, target: {}, stopPropagation() { this.stopped = true; }, preventDefault() {} }; f(ev); if (!ev.stopped) w.docClick({ target: target({ pain: 'd1' }), ...xy }); });
+  assert.equal(planOf(ls).pain, null, '같은 자리 두 번째 누르기는 막혔다');
+  await w.advance(600); w.docClick({ target: target({ pain: 'd1' }), ...xy }); assert.ok(planOf(ls).pain, '0.5초 뒤에는 누를 수 있다');
 });
 
 test('2차 P2 동기화로 측정이 들어와 처방이 바뀌면 입력칸도 다시 정한다(만지지 않았을 때)', async () => {
@@ -979,11 +991,12 @@ test('2차 P2 만진 개수는 아파요 → 괜찮아요를 거쳐도 되살린
   assert.equal(w.api.count, 8); assert.match(w.$('cue').textContent, /넣어 둔 8개/);
 });
 
-test('2차 P1-B 나 탭 「지금 실력」은 처방의 근거(마지막 측정일 최고)와 같다 · 가벼운 측정은 빼고라고 말한다', async () => {
+test('3차 P1 많이 낮아진 측정: 처방은 낮은 값대로, 카드와 나 탭에 작은 글 하나 — 나 탭 「지금 실력」은 처방의 근거와 같다', async () => {
   const init = P12(); init['pu.hist'].push({ id: 'efefefef-efef-4fef-8fef-000000000001', at: PU.kts('2026-12-21', 9, 0), n: 5, up: 1.5, down: 1.5, mode: 'test' });
+  init['pu.plan'].days = { '2026-12-21': 'power', '2026-12-22': 'split' };
   const ls = makeLS(init), w = await boot({ ls, plan: PUPlan });
-  assert.match(w.$('planBox').innerHTML, /지금 실력 <b>12<\/b>개 · 12월 18일 측정 그날 최고 · 12월 21일의 가벼운 측정은 빼고/);
-  assert.equal(num(w.$('tPlan').textContent), 10);
+  assert.match(w.$('planBox').innerHTML, /지금 실력 <b>5<\/b>개 · 12월 21일 측정 그날 최고/); assert.match(w.$('planBox').innerHTML, /지난 측정보다 많이 낮아요 · 가볍게 쟀다면 다시 재 주세요/);
+  assert.equal(num(w.$('tPlan').textContent), 4, '힘의 날 R 5 → 4'); assert.equal(w.$('tCue').textContent, '지난 측정보다 많이 낮아요 · 가볍게 쟀다면 다시 재 주세요');
 });
 
 test('2차 화면: 통증·부상으로 쉬는 날 보급·다음 목표 줄을 숨기는 코드, 아파요 줄바꿈 금지, 4·5칸의 「지금」은 두 줄', () => {
@@ -1002,5 +1015,27 @@ test('2차 P1-C 쉬는 날(5일 연속 다음 날)에 한 세트를 하면 나�
 });
 
 test('2차 P1-A 아파요 창 자체도 잠금 중에는 누르기를 받지 않는다(브라우저 두 번 누르기 확인 48회와 함께)', () => {
-  assert.match(html, /\$\('sPain'\)\.addEventListener\('click', e => \{ if \(Date\.now\(\) < holdUntil\) \{ e\.stopPropagation\(\); e\.preventDefault\(\); \} \}, true\);/);
+  assert.match(html, /\$\('sPain'\)\.addEventListener\('click', e => \{ if \(Date\.now\(\) < holdUntil \|\| spotHit\(e\)\) \{ e\.stopPropagation\(\); e\.preventDefault\(\); \} \}, true\);/);
+});
+
+test('3차 P2-5 되살릴 개수는 저장하면 지우고, 날이 바뀌어도 지운다 — 이미 저장한 8개가 다시 나오지 않는다', async () => {
+  { const ls = makeLS(P12()), w = await boot({ ls, plan: PUPlan });
+    w.$('tReset').onclick(); for (let i = 0; i < 8; i++) w.$('tPlus1').onclick();
+    w.docClick({ target: target({ pain: 'open' }) }); await w.advance(600); w.docClick({ target: target({ pain: 'd3' }) }); await w.advance(1000);
+    await trainSave(w, 8); w.$('again').onclick(); await w.advance(1000);
+    w.docClick({ target: target({ pain: 'ok' }) }); assert.notEqual(w.$('cue').textContent, '넣어 둔 8개를 되살렸어요'); assert.equal(w.api.count, num(w.$('tPlan').textContent)); }
+  { const ls = makeLS(P12()), w = await boot({ ls, plan: PUPlan });
+    w.$('tReset').onclick(); for (let i = 0; i < 8; i++) w.$('tPlus1').onclick();
+    w.docClick({ target: target({ pain: 'open' }) }); await w.advance(600); w.docClick({ target: target({ pain: 'd1' }) });
+    w.suspend(864e5); w.visible(); await w.advance(1000);
+    if (w.$('tAux').innerHTML.includes('fine')) w.docClick({ target: target({ pain: 'fine' }) });
+    assert.notEqual(w.api.count, 8, '다음 날에는 되살리지 않는다'); }
+});
+
+test('3차 P2-10 주 5일을 채운 뒤 나눠서 처방을 보이는 날에는 세트 칸도 보인다', async () => {
+  const h = [['2026-12-14', 12, 'test']].concat(['2026-12-15', '2026-12-16', '2026-12-17', '2026-12-18', '2026-12-19'].map(d => [d, 9, 'train']))
+    .map(([d, n, mode], i) => ({ id: `edededed-eded-4ded-8ded-${String(i).padStart(12, '0')}`, at: PU.kts(d, 9, 0), n, up: 1.5, down: 1.5, mode }));
+  const ls = makeLS({ 'pu.hist': h }), w = await boot({ ls, plan: PUPlan, clock: Date.parse('2026-12-20T10:00:00+09:00') });
+  assert.equal(w.$('tPlan').textContent, '6개 × 5세트 · 하루에 나눠서'); assert.match(w.$('tCue').textContent, /오늘 경험치는 0이에요/);
+  assert.ok(!w.$('tBoxes').classList.contains('hidden'), '칸이 보인다'); assert.equal((w.$('tBoxes').innerHTML.match(/class="ck[ "]/g) || []).length, 5);
 });

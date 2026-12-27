@@ -53,12 +53,19 @@ test('실력·상한 = 마지막 측정일의 그날 최고(병 박자끼리): 1
   assert.equal(today(w.hist, w.d, w.state).count, 1, '마지막 측정(이어서 두 번)이 1이면 1');
 });
 
-test('가벼운 측정: 마지막 측정일 최고가 실력의 70% 미만이면 쓰지 않는다 · 그런 날이 이어서 2번이면 진짜로 본다', () => {
-  const st = { days: { '2027-01-19': 'split' } }, base = [S('2027-01-10', 12), T('2027-01-19', 6)];
-  const one = today([...base, S('2027-01-15', 5)], '2027-01-20', st); assert.equal(one.R, 12); assert.equal(one.dg.light, '2027-01-15'); assert.equal(one.count, 10);
-  assert.equal(today([...base, S('2027-01-15', 9)], '2027-01-20', st).R, 9, '70% 이상(8.4)은 진짜');
-  const two = today([...base, S('2027-01-14', 5), S('2027-01-16', 5)], '2027-01-20', st); assert.equal(two.R, 5); assert.equal(two.count, 4);
-  assert.equal(today([...base, S('2027-01-14', 5), S('2027-01-15', 12), S('2027-01-16', 5)], '2027-01-20', st).R, 12, '사이에 진짜 측정이 끼면 다시 하나부터');
+test('3차 P1 R은 언제나 마지막 측정일의 그날 최고 — 건너뛰지 않는다. 앞 측정일보다 30% 넘게 낮으면 처방은 낮은 값대로, 알림 하나만', () => {
+  // 40일 쉬고 돌아와 7개: 복귀 주가 끝난 뒤 처방은 7 기준(힘의 날 5), 「많이 낮아요」
+  const rest = [S('2026-11-07', 12), T('2026-11-08', 10), S('2026-12-19', 7), ...['2026-12-21', '2026-12-22', '2026-12-24'].map(d => T(d, 6))];
+  const r = today(rest, '2026-12-29', { days: { '2026-12-24': 'split' } }); assert.equal(r.R, 7); assert.equal(r.count, 5); assert.equal(r.dg.dropped, true);
+  assert.equal(P.card(r, { push: 'p' }).cue, P.DROPPED);
+  // 쉬지 않고 12 → 8: 처방은 8 기준, 30% 넘게 낮다(8 < 8.4)
+  const n = today([S('2027-01-10', 12), T('2027-01-12', 10), S('2027-01-18', 8)], '2027-01-20', { days: { '2027-01-18': 'split' } });
+  assert.equal(n.R, 8); assert.equal(n.count, 6); assert.equal(n.dg.dropped, true);
+  assert.equal(today([S('2027-01-10', 12), S('2027-01-18', 9)], '2027-01-20', { days: { '2027-01-18': 'split' } }).dg.dropped, false, '9는 30% 안');
+  // 실수로 5개: 처방은 5 기준(4), 알림. 다시 12를 재면 돌아온다
+  const m = [S('2027-01-10', 12), T('2027-01-19', 6), S('2027-01-15', 5)], st = { days: { '2027-01-19': 'split' } };
+  assert.equal(today(m, '2027-01-20', st).count, 4); assert.equal(today(m, '2027-01-20', st).dg.dropped, true);
+  assert.equal(today([...m, S('2027-01-17', 12)], '2027-01-20', st).R, 12);
 });
 
 test('조절값: 새 측정이 직전 실력보다 낮으면 0으로 되돌리지 않는다 · 같거나 높으면 처음부터', () => {
@@ -435,6 +442,63 @@ test('거짓 「0개」: 힘의 날 처방은 실력의 65%(올림) 밑으로 �
   assert.equal(today(s.hist, P.kadd(s.d, 4), s.state).count >= 1, true);
 });
 
+test('3차 P2-1 줄고 있는 회원에게 「그대로」 금지: 주 3일 미만이면 횟수부터(쉰 주여도), 다른 규칙이 없으면 힘의 날 지키기', () => {
+  assert.equal(P.chooseAction({ trend: 'down' }, 4, [], 12).action, 'guard');
+  assert.equal(P.ACTION_TEXT.guard, '힘의 날 지키기 · 처방 개수를 꼭 채워요');
+  assert.equal(P.chooseAction({ trend: 'down' }, 2, [], 12, { hadRest: true }).action, 'freq');
+  assert.equal(P.chooseAction({ trend: 'down', tired: 'drop' }, 4, [], 12).action, 'nopower', '다른 규칙이 고른 것');
+  assert.equal(P.chooseAction({ trend: 'flat' }, 4, [], 12).action, 'keep', '줄지 않았으면 그대로도 된다');
+  // 측정 간격이 들쭉날쭉해 3주 추세가 'unknown'이어도 석 달 기울기가 내려가면 줄고 있는 회원이다(r3 s3 모의의 남은 「그대로」 1~2%)
+  assert.equal(P.chooseAction({ trend: 'unknown' }, 4, [], 12, { slope: -1.2 }).action, 'guard');
+  assert.equal(P.chooseAction({ trend: 'unknown' }, 2, [], 12, { slope: -1.2, hadRest: true }).action, 'freq');
+  const h = [S('2026-09-20', 13), S('2026-10-01', 12), S('2026-11-20', 10)]; // 70일 안에는 한 번(추세 unknown), 90일 안에는 세 번
+  for (const d of ['2026-12-01', '2026-12-02', '2026-12-04', '2026-12-08', '2026-12-09', '2026-12-11']) h.push(T(d, 6));
+  const w = P.weekly({ hist: h, now: Date.parse('2026-12-14T09:00:00+09:00'), state: { days: { '2026-12-08': 'power' } } });
+  assert.equal(w.review.action, 'guard', JSON.stringify(w.review));
+  assert.equal(w.review.line, '요즘 측정이 조금씩 줄고 있어요');
+});
+
+test('3차 P2-2 매일 하는 회원: 측정한 지 4주가 지나면 나눠서 날에도 다시 재기, 연속으로 나눠서가 된 날은 「하루 쉬면 힘의 날이 돌아와요」, 지난주 힘의 날이 없었으면 「하루 쉬고 힘의 날 하기」', () => {
+  const h = [S('2026-12-01', 12)]; for (let i = 0; i < 6; i++) h.push(T(P.kadd('2027-01-04', i), 6));
+  const st = { days: { '2027-01-09': 'split' } };
+  const x = today(h, '2027-01-10', st); assert.equal(x.mode, 'measure'); assert.equal(x.why, 'old', '4주 넘음 → 나눠서 날에도 다시 재기');
+  const y = [S('2027-01-01', 12)]; for (let i = 0; i < 6; i++) y.push(T(P.kadd('2027-01-04', i), 6));
+  const z = today(y, '2027-01-10', st); assert.equal(z.kind, 'split'); assert.equal(z.streakSplit, true); assert.equal(P.card(z, { push: 'p' }).cue, '하루 쉬면 힘의 날이 돌아와요');
+  assert.equal(P.chooseAction({}, 7, [], 12, { noPower: true }).action, 'restpower');
+  const lw = [S('2026-12-30', 12)], sl = { days: {} }; for (let i = 0; i < 7; i++) { const d = P.kadd('2027-01-04', i); lw.push(T(d, 6)); sl.days[d] = i % 2 ? 'slow' : 'split'; }
+  assert.equal(P.weekly({ hist: lw, now: at('2027-01-11'), state: sl }).review.action, 'restpower');
+});
+
+test('3차 P2-6 지침의 평소 비율은 1.0에서 자른다: 처방보다 많이 하던 사람이 처방대로 한 날은 지친 날이 아니다', () => {
+  const pre = ['2027-01-02', '2027-01-03', '2027-01-04'].map(d => T(d, 12)), st = { tg: Object.fromEntries(pre.map(x => [x.id, { t: 10, k: 'power' }])) };
+  const a = T('2027-01-07', 9), b = T('2027-01-08', 9); st.tg[a.id] = { t: 10, k: 'power' }; st.tg[b.id] = { t: 10, k: 'power' };
+  assert.equal(P.diagnose([S('2027-01-01', 12), ...pre, a, b], at('2027-01-09'), st).tired, null, '0.9는 평소(1.0으로 자름)의 80% 이상');
+  const c = T('2027-01-07', 7), e = T('2027-01-08', 7); st.tg[c.id] = { t: 10, k: 'power' }; st.tg[e.id] = { t: 10, k: 'power' };
+  assert.equal(P.diagnose([S('2027-01-01', 12), ...pre, c, e], at('2027-01-09'), st).tired, 'drop');
+});
+
+test('3차 P2-7 실력 8개 이하에서도 「0개」에 1개는 낮아진다: 바닥 = min(65% 올림, 원래 처방 − 1), 최소 1', () => {
+  const w = withKind(8, 'power'); assert.equal(today(w.hist, w.d, w.state).count, 6);
+  ans(w, tag(w, w.hist[w.hist.length] = T(w.d, 6, { h: 9 }), 6, 'power'), 0); assert.equal(today(w.hist, w.d, w.state).count, 5);
+  const v = withKind(3, 'power'); ans(v, tag(v, v.hist[v.hist.length] = T(v.d, 2, { h: 9 }), 2, 'power'), 0); assert.equal(today(v.hist, v.d, v.state).count, 1);
+});
+
+test('3차 P2-8 쉬어 가는 날에 한 세트는 처방을 채워도 완수가 아니라 「가볍게 했다」 · 나눠서 하는 날(R 10, 5개)의 완수는 그대로', () => {
+  const base = [S('2027-01-01', 12), ...['2027-01-02', '2027-01-03', '2027-01-04', '2027-01-05'].map(d => T(d, 10))];
+  const h = [...base, T('2027-01-07', 7), T('2027-01-08', 7)], x0 = today(h, '2027-01-09'); assert.equal(x0.mode, 'tired');
+  const h2 = [...h, ...[9, 10, 11, 12, 13].map(hh => T('2027-01-09', 6, { h: hh }))], x = today(h2, '2027-01-09', { days: { '2027-01-09': 'split' } });
+  assert.equal(x.mode, 'tired'); assert.equal(P.card(x).big, '오늘은 쉬어 가는 날'); assert.match(P.card(x).cue, /5세트 가볍게 했다/);
+  assert.equal(P.feedback({ n: 6, t: 6, next: 6, more: false, hits: 5, sets: 5, tired: true }).text, '가볍게 했다 · 오늘은 쉬어 가는 날이에요');
+  const s = withKind(10, 'split'); [9, 10, 11, 12, 13].forEach(hh => tag(s, s.hist[s.hist.length] = T(s.d, 5, { h: hh }), 5, 'split'));
+  assert.equal(P.card(today(s.hist, s.d, s.state)).big, '나눠서 하는 날 완수');
+});
+
+test('3차 P2-9 부사관 박자만 재는 회원: 4주 안에 어느 박자로든 쟀으면 「4주가 지났어요」를 띄우지 않는다', () => {
+  const w = withKind(15, 'power', '2027-02-10'); w.hist = [S('2026-12-20', 15), S('2027-02-01', 8, 'test', { down: 3 }), T('2027-02-09', 10)];
+  const x = today(w.hist, w.d, w.state); assert.notEqual(x.why, 'old'); assert.equal(x.R, 15);
+  w.hist[1] = S('2027-01-05', 8, 'test', { down: 3 }); assert.equal(today(w.hist, w.d, w.state).why, 'old', '부사관 박자 측정도 4주가 지나면');
+});
+
 /* 12주 모의: 여러 회원 유형(앱의 저장 직후 절차와 같은 방식으로 pu.plan을 쌓는다) */
 const START = '2027-01-04';
 const TYPES = {
@@ -452,7 +516,9 @@ const TYPES = {
 };
 const D30 = { 매일5개30일: { max: 12, grow: 0, days: [0, 1, 2, 3, 4, 5, 6], does: () => 5, rir: () => null, weeks: 5, setsMax: 3 },
   거짓0개10: { max: 10, grow: 0, days: [1, 2, 4, 5], does: () => 5, rir: () => 0, setsMax: 3 }, 거짓0개12: { max: 12, grow: 0, days: [1, 2, 4, 5], does: () => 5, rir: () => 0, setsMax: 3 } };
-Object.assign(TYPES, D30);
+Object.assign(TYPES, D30, {
+  매일60일: { max: 10, grow: 0.03, days: [0, 1, 2, 3, 4, 5, 6], does: t => t, rir: () => 1, weeks: 9, ignoreRest: true },
+  거짓0개다섯세트: { max: 12, grow: 0, days: [1, 2, 4, 5], does: () => 5, rir: () => 0 } });
 const runs = Object.fromEntries(Object.entries(TYPES).map(([k, m]) => [k, simulate(Object.assign({ start: START, weeks: 12 }, m))]));
 
 test('12주 모의: 처방은 1개 이상·R − 1 이하·마지막 측정 − 1 이하, 그날의 종류는 하루 안에 그대로, 힘의 날은 연달아 오지 않는다, 숫자는 카드·처방·되먹임이 같다', () => {
@@ -496,6 +562,13 @@ test('30일 매일 5개 × 3 회원: 「개수 채우기」를 계속 받고 완
   const rest = L.filter(x => x.mode === 'restday' || x.mode === 'weekfull').length; assert.ok(rest <= 10, `쉬는 날 ${rest}`); assert.ok(rest >= 1);
   const rv = L.filter(x => x.review); assert.ok(rv.slice(1).every(x => x.review === 'fill'), rv.map(x => x.review).join());
   for (const k of ['거짓0개10', '거짓0개12']) assert.equal(runs[k].log.filter(x => x.big && /완수/.test(x.big)).length, 0, k);
+});
+
+test('3차 모의: 60일 매일 회원은 「그대로」만 이어지지 않는다 · 정체 회원에게 「그대로」가 나오지 않는다 · 거짓 「0개」 12개 회원은 5세트를 다 해도 완수가 없다', () => {
+  const rv = runs.매일60일.log.filter(x => x.review).map(x => x.review);
+  assert.ok(rv.some(a => a !== 'keep'), rv.join()); assert.ok(rv.includes('restpower'));
+  for (const k of ['정체12', '정체16']) { const r = runs[k].log.filter(x => x.review).map(x => x.review); const i = r.findIndex(a => a !== 'keep' && a !== 'freq'); assert.ok(i >= 0 && r.slice(i).every(a => a !== 'keep'), `${k} ${r.join()}`); }
+  assert.equal(runs.거짓0개다섯세트.log.filter(x => x.big && /완수/.test(x.big)).length, 0);
 });
 
 test('plan.js는 화면·저장소·서버를 모르고, game.js·sync.js는 plan.js·pu.plan을 모른다', () => {
