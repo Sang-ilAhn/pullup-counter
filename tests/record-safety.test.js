@@ -531,7 +531,7 @@ test('쉬는 날·훈련 처음 값과 초안 복원이 어긋나지 않는다(�
 
 test('주석이 같은 줄의 코드를 삼키지 않는다: 기록이 처음 들어오면 훈련 모드로(검토 2026-12-27)', () => {
   const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'index.html'), 'utf8');
-  assert.match(src, /\n\s*if \(wasEmpty && hist\.length\) homeMode\(\);/); // 줄 맨 앞에서 시작한다
+  assert.match(src, /\n\s*if \(wasEmpty && liveSets\(hist\)\.length\) homeMode\(\);/); // 줄 맨 앞에서 시작한다
 });
 
 /* 잘못 저장한 기록 지우기(2026-12-27): 행을 지우지 않고 「훈련 0개」로 고친다. 진짜 sync.js eraseSet을 가짜 서버로 돌린다 */
@@ -694,4 +694,19 @@ test('복귀 첫 주: 입력 처음 값·「오늘 권장」·「지금 N개」�
   await w.advance(1000); w.$('again').onclick(); assert.equal(w.api.count, 6, '그날 마지막 훈련 개수');
   w.$('mTest').onclick(); assert.match(w.$('tPush').textContent, /이번 주는 몸 풀기다/); w.$('mTrain').onclick();
   const w8 = await boot({ ls, clock: T0 + 7 * 864e5 }); assert.equal(w8.api.count, 10, '8일째는 평소 권장');
+});
+
+test('안 올린 줄 알았지만 서버는 받은 기록을 지우면 바로 서버도 지운다 — 주가 닫힌 뒤 되살아나지 않게(검토 P2-1)', async () => {
+  const { w, ls, server } = await signedIn([rec(1, { owner: UID })]); await w.advance(5000); // 첫 동기화는 끝났다
+  const x = rec(2, { mode: 'test', n: 20 }); // 응답만 끊긴 기록: 서버에는 살아 있고 휴대폰에는 owner가 없다
+  ls.setItem('pu.hist', JSON.stringify([x, ...ls.json('pu.hist')])); server.sets.set(x.id, row({ ...x, owner: UID }));
+  del(w, x.id); await w.advance(3000);
+  assert.equal(server.sets.get(x.id).n, 0, '서버도 0개'); assert.equal(ls.json('pu.hist').find(h => h.id === x.id).n, 0);
+});
+
+test('지운 기록만 있는 회원: 동기화해도 훈련 모드와 넣던 개수가 그대로다(검토 P2-2)', async () => {
+  const H = [rec(1, { owner: UID, n: 0, mode: 'train' })], { w } = await signedIn(H, [{ ...row(rec(1, { owner: UID })), n: 0, mode: 'train' }]);
+  w.$('mTrain').onclick(); for (let i = 0; i < 5; i++) w.$('tPlus1').onclick();
+  w.online(); await w.advance(3000);
+  assert.equal(w.$('mTrain').attrs['aria-pressed'], 'true'); assert.equal(String(w.$('num').textContent), '5');
 });

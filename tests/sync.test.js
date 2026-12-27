@@ -237,3 +237,10 @@ test('eraseSet: 고쳐진 행이 0개(없는 id·다른 사람 행)이거나 값
   use(() => ({ data: null, error: { code: 'PGRST301', message: 'JWT expired' } })); await assert.rejects(PUSync.eraseSet('a'));
   PUSync._testSetClient(fake().client, null); await assert.rejects(PUSync.eraseSet('a'), '로그인 전에는 보내지 않는다');
 });
+
+test('eraseSet: 응답이 오지 않으면 12초 뒤 포기한다 — 그동안 새 기록 올리기가 끝없이 막히지 않게(검토 P2-4)', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  use(() => new Promise(() => {}));
+  const p = assert.rejects(PUSync.eraseSet('a'), /응답 없음/);
+  await Promise.resolve(); t.mock.timers.tick(12000); await p;
+});

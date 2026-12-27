@@ -148,9 +148,13 @@ async function pushSets(list) {
 // 닫힌 주는 서버(sets_guard)가 거부한다. 돌려줌: 실제로 고쳐진 행이 1개이고 그 값이 0개 훈련이면 true.
 // 0행(없는 id·다른 사람 행)·서버 거부(닫힌 주 등)는 false, 연결 오류·로그인 만료는 던진다(호출부가 아무것도 바꾸지 않고 「연결된 뒤에」로 알린다)
 const ERASED = Object.freeze({ n: 0, mode: 'train', challenge: false, challenge_ok: false, target: null });
+const ERASE_WAIT_MS = 12000;
 async function eraseSet(id) {
   if (!user || !id) throw new Error('로그인이 필요합니다');
-  const r = await client().from('sets').update(Object.assign({}, ERASED)).eq('id', id).eq('user_id', user.id).select('id, n, mode');
+  // 응답이 오지 않으면 그동안 새 기록도 올라가지 않으므로 12초만 기다린다. 늦게라도 서버가 고쳤으면 다음 동기화가 휴대폰을 맞춘다
+  let timer = 0;
+  const late = new Promise((_, no) => { timer = setTimeout(() => no(new Error('응답 없음')), ERASE_WAIT_MS); });
+  const r = await Promise.race([client().from('sets').update(Object.assign({}, ERASED)).eq('id', id).eq('user_id', user.id).select('id, n, mode'), late]).finally(() => clearTimeout(timer));
   if (r.error) { if (rejected(r.error)) return false; throw r.error; }
   const rows = Array.isArray(r.data) ? r.data : [];
   return rows.length === 1 && rows[0].id === id && Number(rows[0].n) === 0 && rows[0].mode === 'train';

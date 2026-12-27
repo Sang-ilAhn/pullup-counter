@@ -846,6 +846,7 @@ async function eraseRec(id) {
     if (!store.set('pu.hist', next) && !uid) { toast('이 휴대폰에 저장하지 못해 지우지 못했어요'); return; } // 계정 기록은 서버가 이미 고쳤다 — 화면은 바꾸고 다음 동기화가 저장소를 맞춘다
     hist = next; afterErase(id); toast('지웠어요');
     if (uid) { clearTimeout(refreshTimer); refreshTimer = setTimeout(() => refreshServer(uid), 3500); } // 서버가 다시 계산한 경험치·호봉을 받아 온다
+    else syncSoon(); // 안 올린 줄 알았지만 서버는 받고 응답만 끊긴 기록일 수 있다 — 바로 맞춰 보아 주가 닫힌 뒤 되살아나지 않게(검토 P2-1). 로그인 전이면 아무 일도 없다
   } finally { erasing = false; $('rErase').disabled = false; drawHist(); if (pending) { pending = false; syncSoon(); } }
 }
 // 지운 뒤: 방금 기록이면 결과 화면을 닫고 대기 화면으로(뽐내기·PB·축하가 남지 않게). 그 세트의 초안도 지운다
@@ -1887,7 +1888,7 @@ async function syncAll() {
     if (!same()) return;
     const wasEmpty = !liveSets(hist).length;
     hist = PU.mergeHist(histNow(), rows.map(PUSync.fromRow)); // pu.hist를 쓰는 곳은 모두 쓰기 직전 저장소와 합친다 — 기다리는 사이 다른 창이 저장한 세트를 덮지 않게(검토 P2-1)
-    if (wasEmpty && hist.length) homeMode(); // 새 휴대폰에서 로그인해 기록이 처음 들어옴
+    if (wasEmpty && liveSets(hist).length) homeMode(); // 새 휴대폰에서 로그인해 기록이 처음 들어옴
     PU.markOwned(hist, rows.map(r => r.id), uid);
     PU.setServerXp(hist, rows); // 이미 있던 기록에도 서버 xp(sxp)를 붙인다(mergeHist는 있는 기록을 바꾸지 않음)
     // 지움 맞추기: 다른 휴대폰에서 지운 행은 여기서도 지우고, 여기서만 지운 열린 주 기록은 아래에서 다시 지운다(닫힌 주면 서버 값을 따른다)
@@ -1942,6 +1943,7 @@ async function refreshServer(uid) {
     if (!PUSync.user || PUSync.user.id !== uid || store.get('pu.linked', null) !== uid) return;
     hist = histNow(); const xpN = PU.setServerXp(hist, rows), me = matchErased(hist, rows, Date.now(), PUSync.fromRow); // 다른 휴대폰에서 지운 것도 반영
     if (xpN || me.list.some((h, i) => h !== hist[i])) { hist = me.list; store.set('pu.hist', hist); }
+    if (me.again.length) syncSoon(); // 이 휴대폰에서만 지워진 열린 주 기록: 동기화가 서버에 다시 지우기를 보낸다(검토 P2-1)
     if (pf && profile) Object.assign(profile, pf);
     drawGame(); if (view === 'done') showResult(); drawBoard();
   } catch (e) {}
