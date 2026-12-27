@@ -467,6 +467,11 @@ test('3차 P2-2 매일 하는 회원: 측정한 지 4주가 지나면 나눠서 
   assert.equal(P.chooseAction({}, 7, [], 12, { noPower: true }).action, 'restpower');
   const lw = [S('2026-12-30', 12)], sl = { days: {} }; for (let i = 0; i < 7; i++) { const d = P.kadd('2027-01-04', i); lw.push(T(d, 6)); sl.days[d] = i % 2 ? 'slow' : 'split'; }
   assert.equal(P.weekly({ hist: lw, now: at('2027-01-11'), state: sl }).review.action, 'restpower');
+  // 그날 종류 표시가 없는 날(다른 휴대폰·업데이트 전 기록)은 힘의 날이었는지 모른다 — 「힘의 날이 한 번도 없었어요」라고 말하지 않는다
+  const un = P.weekly({ hist: lw, now: at('2027-01-11'), state: {} }).review;
+  assert.notEqual(un.action, 'restpower'); assert.notEqual(un.line, '지난주에 힘의 날이 한 번도 없었어요');
+  const half = { days: Object.fromEntries(Object.entries(sl.days).slice(0, 3)) };
+  assert.notEqual(P.weekly({ hist: lw, now: at('2027-01-11'), state: half }).review.action, 'restpower', '일부만 표시가 있어도 모르는 날이 있으면 고르지 않는다');
 });
 
 test('3차 P2-6 지침의 평소 비율은 1.0에서 자른다: 처방보다 많이 하던 사람이 처방대로 한 날은 지친 날이 아니다', () => {

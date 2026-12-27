@@ -464,7 +464,7 @@ function weekly(input) {
   const p = st.pain, painLast = !!p && p.start < wk && p.until >= lw || st.reports.some(d => d >= lw && d < wk);
   const hadRest = painLast || (Array.isArray(input && input.restDays) && input.restDays.some(d => d >= lw && d < wk));
   const two = L.filter(x => !x.test && x.n > 0 && x.day >= pw && x.day < wk && own(st.tg, x.id)), ans = two.filter(x => own(st.rir, x.id));
-  const lwDays = [...new Set(lwSets.map(x => x.day))], noPower = lwDays.length >= 3 && !lwDays.some(d => st.days[d] === 'power' || L.some(x => x.plain && x.n > 0 && x.day === d));
+  const lwDays = [...new Set(lwSets.map(x => x.day))], noPower = lwDays.length >= 3 && lwDays.every(d => own(st.days, d)) && !lwDays.some(d => st.days[d] === 'power' || L.some(x => x.plain && x.n > 0 && x.day === d)); // 종류 표시가 없는 날(다른 휴대폰·업데이트 전)이 있으면 모른다 — 「힘의 날이 없었다」고 하지 않는다
   const slope = slopeOf(hist, Date.parse(wk + 'T12:00:00+09:00'));
   const o = { hadRest, noPower, slope, planned: two.length, hits: two.filter(x => x.n >= st.tg[x.id].t).length, answered: ans.length, zeros: ans.filter(x => st.rir[x.id] === 0).length };
   let changed = false;
