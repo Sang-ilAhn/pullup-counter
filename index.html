@@ -137,11 +137,15 @@ ol.ladder li b{display:block;font:800 16px/1 "Barlow Condensed",system-ui,sans-s
 /* 나의 훈련 계획(plan.js): 큰 글 = 오늘 할 일, 그 아래 굵은 처방 한 줄, 재촉은 작은 글. 색은 빨강·회색만(단백질의 파랑과 섞지 않는다) */
 .today .push.kind::before{content:"";display:inline-block;width:10px;height:10px;margin:0 8px 3px 0;border-radius:2px;background:var(--red);vertical-align:middle}
 .today .push.kind.k-slow::before{background:transparent;border:2px solid var(--red);height:10px}
-.today .push.kind.k-split::before{width:4px;box-shadow:6px 0 0 var(--red)}
+.today .push.kind.k-split::before{width:4px;box-shadow:6px 0 0 var(--red);margin-right:14px}
 .today .push.kind.k-rest::before{background:var(--steel)}
 .today>.rx{margin:2px 0 0;color:var(--ink);font-size:17px;font-weight:800;word-break:keep-all}
 .today>.tcue{margin:2px 0 4px}
 .ck.part{border-color:var(--red);color:var(--ink);font-size:19px;font-weight:800;background:linear-gradient(to top,color-mix(in srgb,var(--red) 32%,transparent) var(--f),transparent var(--f))}.ck.part svg{opacity:.28}
+.tfoot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0}.tfoot>.note{margin:0;flex:1 1 auto}
+.cks.n4{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.cks.n5{grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.cks.n4 .ck,.cks.n5 .ck{min-height:84px;padding:6px 2px;font-size:14px;line-height:1.2;text-align:center;word-break:keep-all}.cks.n5 .ck svg{width:26px;height:26px}
+.cks.n4 .ck.on,.cks.n4 .ck.part,.cks.n5 .ck.on,.cks.n5 .ck.part{font-size:16px}.ck.extra{opacity:.72}
 .tpain{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;margin:0}.tpain .link{min-height:44px;font-size:13px}.tpain .ghost{min-height:44px;padding:0 14px;font-size:14px}
 .aux{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,1fr);gap:10px;align-items:center;margin:0 0 10px;font-size:14px;font-weight:700}.aux>span{color:var(--soft);font-size:13px}
 .aux button{min-height:46px;border-radius:12px;border:2px solid var(--line);background:transparent;color:var(--soft);font-weight:700}.aux button[aria-pressed=true]{border-color:var(--red);background:var(--red);color:#fff}
@@ -322,8 +326,7 @@ ol.ladder.lock li:not(.on):not(.cur){background:transparent;border:1px dashed va
   <div class="trow hidden" id="tAchRow"><span class="tl">최근 성취</span><span class="tv" id="tAch"></span></div>
   <div class="trow"><span class="tl">다음 목표</span><div class="tv"><span id="tGoal"></span><div class="tbar"><i id="tBar"></i></div></div></div>
   <div class="trow"><span class="tl">보급</span><div class="tv" id="tSupply"></div></div>
-  <p class="note" id="tCount"></p>
-  <div class="tpain hidden" id="tPain"></div>
+  <div class="tfoot"><p class="note" id="tCount"></p><div class="tpain hidden" id="tPain"></div></div>
   <p class="motto" id="motto"></p>
 </section>
 <section class="result review hidden" id="wReview" aria-label="지난주 돌아보기"></section>
@@ -839,12 +842,13 @@ function show(v) {
   if (v === 'stopped') setCue('중단됨 · 개수를 확인하고 완료를 눌러 주세요', '');
   const train = cfg.mode === 'train';
   $('idleTest').classList.toggle('hidden', train); $('idleTrain').classList.toggle('hidden', !train);
-  document.querySelector('.modes').classList.toggle('hidden', going); $('today').classList.toggle('hidden', going); $('wReview').classList.toggle('hidden', going || !reviewOpen);
+  document.querySelector('.modes').classList.toggle('hidden', going); $('today').classList.toggle('hidden', going); $('wReview').classList.toggle('hidden', v !== 'idle' || !reviewOpen); // 결과 화면에서는 숨긴다(평가·질문이 첫 화면에 들어오게)
   const tr = v === 'idle' && train ? suggestNow() : null, sg = tr ? tr.sg : 0; // 권장 개수는 문구로만 — 오늘 훈련을 이미 했으면 입력칸은 지난 세트 개수(검토 workout-2)
   // 계획이 있으면 「권장」 대신 「처방」. 처방으로 채웠으면 왜인지(처방이 바뀜·지난 세트가 적음) 말한다
   const word = tr && tr.plan ? '처방' : '권장';
+  if (v === 'idle' && train) { seenKey = countKey(tr); if (count === tr.n) countTouched = false; } // 입력칸을 정한 처방(켜 둔 채 날·처방이 바뀌었는지 볼 때 쓴다)
   if (v === 'idle') setCue(train ? (tr.rest ? '쉬는 날이에요 · 했으면 개수를 넣어 주세요' : tr.last ? `지난 세트 ${tr.n}개로 채웠어요${sg > 0 ? ` · ${word} ${sg}개` : ''}`
-    : tr.why === 'short' ? `지난 세트가 처방보다 적어 처방 ${tr.n}개로 채웠어요` : tr.why ? `처방이 ${tr.n}개로 바뀌어 그 개수로 채웠어요`
+    : tr.why === 'changed' ? `처방이 ${tr.n}개로 바뀌었어요 · 지난 세트 ${tr.lastN}개` : tr.why ? `지난 세트 ${tr.lastN}개 · 처방 ${tr.n}개로 채웠어요`
     : sg > 0 ? (tr.plan ? `오늘 처방 ${sg}개 · −/+로 고쳐서 저장` : `오늘 권장 ${sg}개 · −/+로 고쳐서 저장`) : '세트가 끝나면 개수를 넣어 주세요') : '시작을 누르면 10초 준비 뒤에 시작해요', '');
   if (v === 'run' && matchMedia('(orientation: landscape) and (max-height: 500px)').matches) document.querySelector('.stage').scrollIntoView({ block: 'start' }); // 가로 낮은 화면: 큰 숫자가 위로 잘리지 않게(검토 a11y-5)
   render();
@@ -936,16 +940,34 @@ if (backfillRanks(hist, have).length) store.set('pu.badges', have);
 // 완료 전 확인: 이미 입대한 사람의 0개 측정은 저장하지 않는다(첫 기록의 0개는 입대라 그대로 — 훈련 저장과 같은 기준, 검토 2026-12-27 workout-6).
 // 전체 최고보다 5개 넘게 많으면 한 번 묻는다(자리를 비운 사이 개수가 불어났을 수 있다 — workout-1). 첫 측정(최고 0)에는 묻지 않는다
 $('done').onclick = () => {
-  if (count === 0 && have.first) { toast('센 개수가 없어 저장하지 않아요. 버리기나 이어서 하기를 눌러 주세요'); return; }
+  if (count === 0 && have.first) { if (!zeroTry()) toast('센 개수가 없어 저장하지 않아요. 버리기나 이어서 하기를 눌러 주세요'); return; }
   const top = Math.max(0, ...PU.scoreHistory(hist, ropts()).best);
   if (top >= 1 && count > top + 5 && !confirm(`${count}개가 맞나요?\n지금까지 최고는 ${top}개예요. 실제보다 많으면 취소를 누르고 −로 고쳐 주세요.`)) return;
   finish('test');
 };
+// 0개 회원이 「첫 1개에 도전하는 날」에 0개로 끝냈다: 측정 0개는 저장하지 않으므로 그날을 계획에 적어, 그 뒤 5초 내려오기를 다시 3일 채우면 권한다(검토 P2)
+function zeroTry() {
+  const P = window.PUPlan; if (!P) return false;
+  try {
+    const pl = planAt(Date.now()); if (!pl || pl.mode !== 'zeroReady') return false;
+    const stt = planState(); stt.zeroTry = dayKey(Date.now()); if (!planSave(stt)) return false;
+  } catch (e) { return false; }
+  dropDraft(); draftId = null; count = 0; show('idle'); drawGame(); toast('이번엔 0개예요 · 버티며 내려오기 5초를 3일 더 채우고 다시 도전해요'); return true;
+}
 $('tSave').onclick = () => { if (count > 0 || !have.first) finish('train'); else toast('개수를 먼저 넣어 주세요'); };
-$('tMinus').onclick = () => { if (count > 0) { count--; render(); } };
-$('tPlus1').onclick = () => { count++; render(); };
-$('tPlus5').onclick = () => { count += 5; render(); };
-$('tReset').onclick = () => { count = 0; render(); };
+$('tMinus').onclick = () => { if (count > 0) { count--; countTouched = true; render(); } };
+$('tPlus1').onclick = () => { count++; countTouched = true; render(); };
+$('tPlus5').onclick = () => { count += 5; countTouched = true; render(); };
+$('tReset').onclick = () => { count = 0; countTouched = true; render(); };
+// 켜 둔 채 날이나 처방이 바뀌었으면(자정·주가 바뀜·다른 창의 저장) 화면으로 돌아올 때 입력칸을 다시 정한다. 개수를 만졌으면 그대로 두고 안내로 알린다(검토 2026-12-27 P1-1)
+let seenKey = '', countTouched = false;
+function countKey(tr) { return `${dayKey(Date.now())}|${tr.n}|${tr.sg}|${tr.rest ? 1 : 0}`; }
+function resyncCount() {
+  if (view !== 'idle' || cfg.mode !== 'train') return;
+  const tr = suggestNow(); if (countKey(tr) === seenKey) return;
+  if (!countTouched) { count = tr.n; show('idle'); return; }
+  show('idle'); setCue(`처방이 ${tr.n}개로 바뀌었어요 · 넣은 ${count}개는 그대로예요`, '');
+}
 $('rLogin').onclick = () => $('login').onclick();
 // 저장하면 화면이 맨 위로 올라가 손가락 밑의 단추가 바뀐다. 잠깐 운동 화면의 누르기를 받지 않아 연달아 누른 탭이 다른 칸을 누르거나 한 번 더 저장하지 않게 한다(검토 2026-12-26)
 let holdUntil = 0;
@@ -1228,8 +1250,11 @@ function drawToday(now, sc) {
   // st.n = 훈련 입력의 처음 값(오늘 마지막 훈련 개수 또는 권장 개수) — 「지금 N개」 칸·재촉 문구가 입력칸과 같은 숫자를 말한다
   // pl = 나의 훈련 계획(plan.js가 없거나 깨지면 null — 그러면 아래는 예전 그대로). 개수는 todaySuggest 한 곳에서 나온다
   const rest = restOf(day, sick, leaves, HOL), pl = planAt(now), ts = todaySuggest(hist, sc, day, rest, pl), st = trainStart(hist, day, ts.sg, rest, ts.plan ? pl : null);
+  // 계획 칸: 처방이 4·5세트인 날은 칸도 4·5개(4·5번째는 「덤」 — 경험치는 하루 3세트까지라 작은 글에만 적는다). 그 밖에는 경험치 칸 3개 그대로
+  const slotsN = pl && ['plan', 'measure', 'tired'].includes(pl.mode) && pl.sets > R.dailySets ? pl.sets : R.dailySets, pbx = slotsN > R.dailySets ? planBoxes(sc, day, slotsN) : null;
+  const vboxes = pbx ? pbx.vals : boxes, vsets = vboxes.filter(v => v != null).length;
   // 재촉 한 줄: 쉬어야 할 때(부상·휴가·주 한도)와 첫 측정 전에는 계획 문구만 보인다
-  const push = !rest && !noBox && plan.kind !== 'first' && window.PUQuotes && PUQuotes.pushLine ? PUQuotes.pushLine({ sets, slots: R.dailySets, n: st.n, day, hour }) : null;
+  const push = !rest && !noBox && plan.kind !== 'first' && window.PUQuotes && PUQuotes.pushLine ? PUQuotes.pushLine({ sets: vsets, slots: slotsN, n: st.n, day, hour }) : null;
   // 복귀 첫 주(ts.back): 우선순위는 쉬는 날 > 밤 > 복귀 > 평소. 측정을 권하지 않고(「이번 주 측정해 보세요」 숨김) 낮춘 권장 개수로 훈련에 데려간다
   const back = !!ts.back && plan.kind !== 'first', bk = back && push && !late ? backCard({ sets, slots: R.dailySets, n: st.n, sg: ts.sg, test: cfg.mode === 'test' }) : null;
   const planText = back && plan.kind === 'test' ? '이번 주는 몸 풀기다. 측정은 다음 주에.' : plan.text;
@@ -1237,16 +1262,17 @@ function drawToday(now, sc) {
   const tc = !back && push && cfg.mode === 'test' && sets < R.dailySets && !late ? testCard({ best: sc.best[PU.beatStatus(cfg, sc.unlocked)] || 0, goal: cfg.chal ? PU.challengeGoal(sc) : 0, measured: measuredToday(now) }) : null;
   const resting = !!rest || (!!pl && pl.mode === 'pain'); // 통증으로 쉬는 날도 쉬는 날처럼 칸이 숨 쉬지 않는다
   let drawn = false; // 계획 문구가 깨지면(plan.js 오류) 예전 문구로 — drawToday는 저장 직후에도 불리므로 여기서 던지면 저장 뒤 절차가 끊긴다
-  if (pl) try { drawPlanCard(pl, { rest, late, push, tc, bk, sets, slots: R.dailySets, backSg: ts.sg, measured: measuredToday(now), first: plan.kind === 'first' }); drawn = true; } catch (e) {}
+  if (pl) try { drawPlanCard(pl, { rest, late, push, tc, bk, slots: slotsN, backSg: ts.sg, backDone: sets >= R.dailySets, measured: measuredToday(now), first: plan.kind === 'first' }); drawn = true; } catch (e) {}
   if (!drawn) {
     if (planShown) hidePlanCard();
     $('tPush').textContent = rest ? rest.text : bk ? bk.push : tc ? tc.push : push ? push.text : planText; $('tPush').classList.toggle('done', !!push && push.kind === 'done');
     const sub = !!rest || (push && !plan.done && !late); $('tPlan').textContent = rest ? rest.sub : sub ? (bk ? bk.sub : tc ? tc.sub : planText) : ''; $('tPlan').classList.toggle('hidden', !sub);
   }
-  if (boxSeen.day === day && sets > boxSeen.sets && sets <= R.dailySets) { boxFresh = sets - 1; setTimeout(() => { boxFresh = -1; }, 900); }
-  boxSeen = { day, sets };
-  const tg = pl ? boxIds(sc, day, R.dailySets).map(id => { const t = id && pl.tgOf(id); return t ? t.t : null; }) : [];
-  setHtml('tBoxes', noBox ? '' : boxesHtml(boxes, { n: plan.kind === 'first' ? 0 : st.n, fresh: boxFresh, calm: late || resting, label: cfg.mode === 'test' && !measuredToday(now) && !back ? '측정하기' : '', tg })); $('tBoxes').classList.toggle('hidden', noBox);
+  if (boxSeen.day === day && vsets > boxSeen.sets && vsets <= slotsN) { boxFresh = vsets - 1; setTimeout(() => { boxFresh = -1; }, 900); }
+  boxSeen = { day, sets: vsets };
+  const tg = pl ? (pbx ? pbx.ids : boxIds(sc, day, R.dailySets)).map(id => { const t = id && pl.tgOf(id); return t ? t.t : null; }) : [];
+  $('tBoxes').className = 'cks' + (pbx ? ' n' + slotsN : '');
+  setHtml('tBoxes', noBox ? '' : boxesHtml(vboxes, { n: plan.kind === 'first' ? 0 : st.n, fresh: boxFresh, calm: late || resting, label: cfg.mode === 'test' && !measuredToday(now) && !back ? '측정하기' : '', tg, extra: pbx ? R.dailySets : 0 })); $('tBoxes').classList.toggle('hidden', noBox);
   drawPro(day, sets >= R.dailySets && !late && plan.kind !== 'sick' && !resting);
   // 오늘 PB가 있으면 PB 마크와 함께 강조, 없으면 최근 성취
   const todayKey = dayKey(now), pbRow = sc.rows.filter(r => r.day === todayKey && r.targetHit && r.prevBest > 0).pop();
@@ -1255,32 +1281,38 @@ function drawToday(now, sc) {
   else if (ach) $('tAch').textContent = `${ach.when} · ${ach.name}`;
   const g = PU.nextGoal(sc); $('tGoal').textContent = g.text; $('tBar').style.width = g.pct + '%';
   drawSupplyRow($('tSupply'), sc, dayKey(now));
-  // 나눠서 하는 날(5세트)·세트 하나 더(4세트): 경험치 칸은 3개 그대로, 넘는 세트는 「덤」으로 센다
-  const extra = pl && pl.sets > R.dailySets && (pl.mode === 'plan' || pl.mode === 'tired') ? ` · 덤 ${Math.min(pl.sets - R.dailySets, Math.max(0, pl.done - R.dailySets))}/${pl.sets - R.dailySets}세트` : '';
-  $('tCount').textContent = `오늘 ${PU.todaySets(hist, now, o)}/${R.dailySets}세트 · 이번 주 ${PU.weekDaysUsed(hist, now, o)}/${R.weekDays}일` + extra;
+  // 4·5칸인 날: 경험치는 하루 3세트까지라는 것은 이 작은 글(과 도움말)에만
+  $('tCount').textContent = `오늘 ${PU.todaySets(hist, now, o)}/${R.dailySets}세트 · 이번 주 ${PU.weekDaysUsed(hist, now, o)}/${R.weekDays}일` + (pbx ? ` · 경험치는 하루 ${R.dailySets}세트까지` : '');
 }
 /* 나의 훈련 계획 — 오늘 카드(시험: tests/plan-screen.test.js). 계산·문구는 plan.js. plan.js가 없거나 계산이 깨지면 planAt이 null을 돌려 drawToday가 예전 그대로 그린다 */
 let planShown = false; // 계획 카드 요소(처방·작은 글·아파요·첫 1개 준비)를 한 번이라도 그렸나 — 그 뒤 plan.js가 깨지면 숨긴다
 // 이 휴대폰의 계획 상태(pu.plan, 서버로 보내지 않는다). 깨진 값은 plan.js load가 기본값으로
 function planState() { return window.PUPlan ? window.PUPlan.load(store.get('pu.plan', null)) : null; }
 // 오늘(now)의 처방. list = 계산에 쓸 기록(저장 직후 「이 세트를 넣기 전」을 볼 때). 실패하면 null
+// 이번 주에 바꿀 것을 먼저 정해 저장한다(그 주 처음 처방을 볼 때) — 정하기 전에 입력칸을 채우면 큰 숫자와 처방이 어긋났다(검토 2026-12-27 P1-1).
+// list를 넘긴 계산(저장 직후 「이 세트 전」)은 저장하지 않고 같은 결정으로 센다
+function restDaysBefore(day) { return Array.from({ length: 14 }, (_, i) => PU.addDays(day, -i - 1)).filter(d => restOf(d, sick, leaves, HOL)); }
 function planAt(now, list) {
   const P = window.PUPlan; if (!P) return null;
   try {
-    const h = list || hist, day = dayKey(now), stt = planState(), sc = PU.scoreHistory(h, ropts());
-    const p = P.today({ hist: h, now, state: stt, rest: !!restOf(day, sick, leaves, HOL), back: PU.trainSuggest(sc) > 0 && !!backStart(h, day) });
-    return Object.assign(p, { tgOf: id => (Object.hasOwn(stt.tg, id) ? stt.tg[id] : null) });
+    const h = list || hist, day = dayKey(now), o = ropts(), sc = PU.scoreHistory(h, o);
+    let stt = planState();
+    const wk = P.weekly({ hist: h, now, state: stt, restDays: restDaysBefore(day) });
+    if (wk.changed) { stt = wk.state; if (!list) store.set('pu.plan', P.prune(stt, day)); }
+    const weekFull = PU.weekDaysUsed(h, now, o) >= PU.RULE_V2.weekDays && PU.todaySets(h, now, o) === 0; // 이번 주 경험치 5일을 채웠고 오늘은 그 밖
+    const p = P.today({ hist: h, now, state: stt, rest: !!restOf(day, sick, leaves, HOL), back: PU.trainSuggest(sc) > 0 && !!backStart(h, day), weekFull });
+    return Object.assign(p, { tgOf: id => (Object.hasOwn(stt.tg, id) ? stt.tg[id] : null), review: wk.review });
   } catch (e) { return null; }
 }
 function hidePlanCard() { planShown = false; for (const id of ['tCue', 'tAux', 'tPain']) $(id).classList.add('hidden'); $('tPush').className = 'push'; $('tPlan').className = 'note'; }
 // 큰 글 = 오늘 할 일(「오늘은 힘의 날」), 굵은 처방 한 줄, 재촉은 작은 글. 측정 모드면 측정 문구를 쓰고 작은 글에 그날의 종류를 남긴다
-function drawPlanCard(pl, { rest, late, push, tc, bk, sets, slots, backSg, measured, first }) {
+function drawPlanCard(pl, { rest, late, push, tc, bk, slots, backSg, backDone, measured, first }) {
   const P = window.PUPlan; planShown = true;
   const test = cfg.mode === 'test' && !!tc && (pl.mode === 'plan' || pl.mode === 'measure' || pl.mode === 'tired' || first);
   const c = test ? { big: tc.push, rx: tc.sub, cue: P.kindLine(pl) }
-    : P.card(pl, { night: late, nightText: push && push.kind === 'night' ? push.text : '', push: push && push.kind !== 'done' ? push.text : '', xpSets: sets, slots, rest, backSg, backPush: bk ? bk.push : '', measured });
+    : P.card(pl, { night: late, nightText: push && push.kind === 'night' ? push.text : '', push: push && push.kind !== 'done' ? push.text : '', slots, rest, backSg, backDone, backPush: bk ? bk.push : '', measured });
   // 큰 글 앞 작은 표식: 훈련 종류가 있는 날만(빨간 네모 = 힘, 빈 네모 = 천천히, 두 줄 = 나눠서), 쉬는 날은 회색. 그 밖(질문·첫 측정·복귀)은 표식 없음
-  const k = pl.mode === 'pain' || pl.mode === 'rest' ? 'rest' : pl.mode === 'measure' ? 'power' : pl.mode === 'plan' || pl.mode === 'tired' ? pl.kind : '';
+  const k = P.REST_MODES.includes(pl.mode) && pl.mode !== 'ask' ? 'rest' : pl.mode === 'measure' ? 'power' : pl.mode === 'plan' || pl.mode === 'tired' ? pl.kind : '';
   $('tPush').textContent = c.big; $('tPush').className = 'push' + (/완수$/.test(c.big) ? ' done' : '') + (k && !test && !late && /^오늘은 /.test(c.big) ? ` kind k-${k}` : '');
   $('tPlan').textContent = c.rx; $('tPlan').className = test ? 'note' : 'note rx'; $('tPlan').classList.toggle('hidden', !c.rx);
   $('tCue').textContent = c.cue; $('tCue').classList.toggle('hidden', !c.cue);
@@ -1291,7 +1323,7 @@ function drawPlanCard(pl, { rest, late, push, tc, bk, sets, slots, backSg, measu
   if (ask) setHtml('tAux', '<span>몸 상태</span><button data-pain="fine">괜찮아요</button><button data-pain="more">아직 아파요(3일 더)</button>');
   else if (zero) setHtml('tAux', `<span>오늘</span><button data-aux="hang" aria-pressed="${a.hang}">매달리기 3번</button><button data-aux="neg" aria-pressed="${a.neg > 0}">${a.neg ? `내려오기 ${a.neg}초 × 3` : '내려오기 3번'}</button>`);
   // 아파요: 세트를 저장하지 않아도 누를 수 있다. 쉬는 중이면 「이제 괜찮아요」, 끝난 다음에는 한 번 묻는다
-  setHtml('tPain', pl.mode === 'pain' ? '<button class="link" data-pain="ok">이제 괜찮아요</button>' : rest || ask ? '' : '<button class="link" data-pain="open">아파요</button>');
+  setHtml('tPain', pl.mode === 'pain' ? '<button class="link" data-pain="ok">이제 괜찮아요</button>' : rest || ask ? '' : '<button class="link" data-pain="open">아파요</button>'); // 세트 수 줄 오른쪽(높이를 늘리지 않는다)
   $('tPain').classList.toggle('hidden', (!!rest && pl.mode !== 'pain') || ask);
 }
 /* 내 위치 — 화면(시험: tests/position.test.js가 이 블록을 꺼내 가짜 화면으로 실행한다). 계산·문구는 game.js */
@@ -1367,8 +1399,9 @@ function drawPlanResult(pl, sg) {
   $('rRir').classList.toggle('hidden', !on);
   if (!on) { $('rPlan').classList.add('hidden'); return; }
   const lp = last.plan, stt = planState(), v = Object.hasOwn(stt.rir, rec.id) ? stt.rir[rec.id] : null;
-  const more = !!pl && pl.done < pl.sets && (pl.mode === 'plan' || pl.mode === 'measure' || pl.mode === 'tired');
-  const fb = lp && Number(rec.n) > 0 ? P.feedback({ n: Number(rec.n), t: lp.t, next: sg, more }) : null;
+  const stop = !!pl && (pl.mode === 'pain' || !!pl.painToday); // 오늘 「아파요」를 눌렀으면 완수가 아니라 「오늘은 여기까지」
+  const more = !!pl && !stop && pl.done < pl.sets && P.PLAN_MODES.includes(pl.mode);
+  const fb = lp && Number(rec.n) > 0 ? P.feedback({ n: Number(rec.n), t: lp.t, next: sg, more, hits: pl ? pl.hits : 0, sets: pl ? pl.sets : 3, stop }) : null;
   $('rPlan').textContent = fb ? fb.text : ''; $('rPlan').classList.toggle('hidden', !fb);
   $('rRirQ').classList.toggle('hidden', !fb);
   $('rRir').querySelectorAll('[data-r]').forEach(b => { b.classList.toggle('hidden', !fb); b.setAttribute('aria-pressed', String(v === Number(b.dataset.r))); });
@@ -1436,23 +1469,25 @@ $('planBox').onclick = e => {
 function drawPlanMe(now) {
   const P = window.PUPlan;
   if (!P) { reviewOpen = false; $('wReview').classList.add('hidden'); $('planWrap').classList.add('hidden'); return; }
-  let stt = planState();
-  const wk = P.weekly({ hist, now, state: stt }), rv = wk.review;
-  if (wk.changed) { stt = wk.state; planSave(stt, now); }
-  const pl = planAt(now), dg = pl ? pl.dg : P.diagnose(hist, now, stt), R = dg.R, md = d => `${Number(d.slice(5, 7))}월 ${Number(d.slice(8))}일`;
+  const pl = planAt(now), stt = planState(), rv = pl ? pl.review : P.weekly({ hist, now, state: stt, restDays: restDaysBefore(dayKey(now)) }).review; // planAt이 이번 주 결정을 먼저 저장한다
+  const dg = pl ? pl.dg : P.diagnose(hist, now, stt), R = dg.R, md = d => `${Number(d.slice(5, 7))}월 ${Number(d.slice(8))}일`;
+  const resting = !!pl && P.REST_MODES.includes(pl.mode); // 통증·부상 휴가·휴가권·「괜찮은가요?」·쉬는 날: 바꿀 것·이번 주 할 일·「하루 더」를 보이지 않는다(검토 P1-3)
   const rvLine = rv ? `운동 ${rv.days}일 · ${rv.sets}세트${rv.planned ? ` · 계획 달성 ${rv.hit}/${rv.planned}세트` : ''} · 합계 ${rv.total}개${rv.prevTotal ? `(그 전 주 ${rv.prevTotal}개)` : ''}` : '';
   reviewOpen = !!rv && !rv.closed;
-  setHtml('wReview', reviewOpen ? `<div class="rtop"><b>지난주 돌아보기</b><button class="ghost" data-rv="close">닫기</button></div><p class="note">${esc(rvLine)}</p><p class="note">${esc(rv.line)}</p><p class="rvact">이번 주에 바꿀 것 · ${esc(rv.actionText)}</p>` : '');
-  $('wReview').classList.toggle('hidden', !reviewOpen || view === 'run' || view === 'stopped');
+  setHtml('wReview', reviewOpen ? `<div class="rtop"><b>지난주 돌아보기</b><button class="ghost" data-rv="close">닫기</button></div><p class="note">${esc(rvLine)}</p><p class="note">${esc(rv.line)}</p>${resting ? '' : `<p class="rvact">이번 주에 바꿀 것 · ${esc(rv.actionText)}</p>`}` : '');
+  $('wReview').classList.toggle('hidden', !reviewOpen || view !== 'idle');
   const row = (k, v) => `<div class="prow"><span>${k}</span><span>${v}</span></div>`;
   let h = dg.kind === 'first' ? '<p class="pdiag">측정 모드로 첫 세트를 재면 계획이 시작돼요</p>'
     : dg.kind === 'zero' ? '<p class="pdiag">첫 1개를 준비하는 중이에요</p><p class="note" style="margin:0 0 6px">매달리기와 버티며 내려오기부터 · 개수 예상은 첫 1개 뒤에 보여 드려요</p>'
     : `<p class="pdiag">지금 실력 <b>${R}</b>개 · ${dg.stale ? `${md(dg.staleDay)} 기록이에요 · 다시 재면 계획이 정확해져요` : '최근 4주 측정 최고'}</p>`;
   h += `<p class="note" style="margin:0 0 6px">최근 4주 운동 ${dg.days28}일 · ${dg.sets28}세트${dg.planned28 ? ` · 계획 달성 ${dg.hit28}/${dg.planned28}세트` : ''}</p>`;
   if (pl && (pl.mode === 'plan' || pl.mode === 'measure' || pl.mode === 'tired')) h += row('오늘', esc(`${pl.mode === 'measure' ? '측정하는 날' : pl.mode === 'tired' ? '쉬어 가는 날' : pl.name} · ${pl.count}개 × ${pl.sets}세트`));
-  const wp = P.weekPlan({ hist, now, state: stt }, rv ? rv.days : 0);
-  h += row('이번 주', `주 ${wp.days}일 × 3세트 · ${wp.goal}세트 중 ${Math.min(wp.done, wp.goal)}${wp.done >= wp.goal ? ' · 다 채웠어요' : ''}`);
-  if (rv) h += row('바꿀 것', esc(rv.actionText)) + row('지난주', esc(rvLine));
+  if (!resting && dg.kind === 'ok') { // 이번 주 할 일의 세트 수 = 실제 처방의 합(힘 3·천천히 3·나눠서 5 …)
+    const wp = P.weekPlan({ hist, now, state: stt }, rv ? rv.days : 0, pl);
+    h += row('이번 주', `주 ${wp.days}일 · ${wp.goal}세트 중 ${wp.done}${wp.done >= wp.goal ? ' · 다 채웠어요' : ''}`);
+  }
+  if (rv && !resting) h += row('바꿀 것', esc(rv.actionText));
+  if (rv) h += row('지난주', esc(rvLine));
   if (dg.kind === 'ok') {
     const g = P.goalOf(R, stt.goal), fc = P.forecast(R, P.slopeOf(hist, now)), show = dg.days28 >= 8; // 최근 4주 주 2일 미만이면 예상 대신 안내
     const m3 = fc && show ? fc.rows[1] : null, top = Math.max(g.goal, R, m3 ? m3.hi : 0), pct = v => Math.round(Math.min(100, v / top * 100));
@@ -1462,8 +1497,10 @@ function drawPlanMe(now) {
     h += `<p class="note" style="margin-top:2px">빨강 = 지금 ${R}개${m3 ? ` · 회색 = 3개월 예상 ${m3.lo}~${m3.hi}개` : ''} · 목표 ${g.goal}개</p>`;
     if (!show) h += '<p class="note">주 3일부터 채우면 예상을 보여 드려요</p>';
     else if (fc) {
-      h += `<ol class="fc">${fc.rows.map(x => `<li class="${x.m === 6 ? 'ref' : ''}"><small>${x.m}개월</small><b>${x.lo === x.hi ? x.lo : `${x.lo}~${x.hi}`}</b></li>`).join('')}</ol>`;
-      h += `<p class="note">${fc.flat ? `지금 속도로는 그대로예요 · 바꿀 것: ${esc(rv ? rv.actionText : P.ACTION_TEXT.moreset)} · ` : fc.personal ? '내 측정 속도를 섞었어요 · ' : ''}계획을 주 3일 이상 지켰을 때 · 약속이 아니에요</p>`;
+      // 내 속도가 0 이하면 두 줄로 나눈다: 지금처럼 하면 / 계획대로 하면(검토: 「그대로예요」와 늘어나는 예상이 함께 나와 헷갈렸다)
+      if (fc.flat) h += `<p class="rvact">지금처럼 하면 ${R}개쯤 그대로</p><p class="rvact">계획대로 하면 3개월 뒤 ${m3.lo}~${m3.hi}개</p><p class="note">${resting || !rv ? '' : `바꿀 것: ${esc(rv.actionText)} · `}주 3일 이상 지켰을 때 · 약속이 아니에요</p>`;
+      else h += `<ol class="fc">${fc.rows.map(x => `<li class="${x.m === 6 ? 'ref' : ''}"><small>${x.m}개월</small><b>${x.lo === x.hi ? x.lo : `${x.lo}~${x.hi}`}</b></li>`).join('')}</ol>`
+        + `<p class="note">${fc.personal ? '내 측정 속도를 섞었어요 · ' : ''}계획을 주 3일 이상 지켰을 때 · 약속이 아니에요</p>`;
     }
   }
   $('planWrap').classList.remove('hidden'); setHtml('planBox', h);
@@ -1514,7 +1551,7 @@ function setTab(t) {
   if (t === 'Me' || t === 'Work') drawGame(); // 켜 둔 채 자정·월요일·1일을 넘겨도 열 때 지금 날짜로 다시 계산(마일리지·오늘 카드)
   for (const n of ['Work', 'Board', 'Unit', 'Me']) { $('p' + n).classList.toggle('hidden', n !== t); if (n === t) $('t' + n).setAttribute('aria-current', 'page'); else $('t' + n).removeAttribute('aria-current'); }
 }
-document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => { setTab(b.dataset.t); window.scrollTo(0, 0); });
+document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => { setTab(b.dataset.t); if (b.dataset.t === 'Work') resyncCount(); window.scrollTo(0, 0); });
 function setMode(m) {
   cfg.mode = m; store.set('pu.cfg2', cfg);
   $('mTest').setAttribute('aria-pressed', m === 'test'); $('mTrain').setAttribute('aria-pressed', m === 'train');
@@ -1566,6 +1603,11 @@ function setBoxes(sc, day, slots) {
   const done = sc.rows.filter(r => r.day === day && r.h.n > 0 && !r.sick && !r.capped).sort((a, b) => a.h.at - b.h.at).map(r => r.h.n);
   return Array.from({ length: slots }, (_, i) => i < done.length ? done[i] : null);
 }
+// 계획 칸(처방이 4·5세트인 날): 그날 1개 이상 한 세트를 시간순으로(경험치 한도에 걸린 4·5번째도 「덤」으로 보인다). 부상 휴가 날은 빼고 { vals, ids }
+function planBoxes(sc, day, slots) {
+  const done = sc.rows.filter(r => r.day === day && r.h.n > 0 && !r.sick).sort((a, b) => a.h.at - b.h.at);
+  return { vals: Array.from({ length: slots }, (_, i) => i < done.length ? done[i].h.n : null), ids: Array.from({ length: slots }, (_, i) => i < done.length ? done[i].h.id : null) };
+}
 // 같은 칸의 기록 id(setBoxes와 같은 기준·순서) — 계획의 처방(pu.plan.tg)을 칸마다 찾는다
 function boxIds(sc, day, slots) {
   const done = sc.rows.filter(r => r.day === day && r.h.n > 0 && !r.sick && !r.capped).sort((a, b) => a.h.at - b.h.at).map(r => r.h.id);
@@ -1575,12 +1617,13 @@ const CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 
 // 다 채운 칸은 붉은 바탕에 개수, 다음 칸 하나만 점선·흐린 체크로 숨 쉰다(움직이는 것은 화면에 하나). 빈칸은 누르면 저장하는 곳으로 간다 — 눌러서 채워지지는 않는다
 // n = 권장 개수(0이면 「지금」), fresh = 방금 채운 칸 번호(없으면 -1), calm = 재촉하지 않는 때(밤)
 // tg = 칸마다 그 세트의 처방 개수(계획이 있던 세트만). 처방보다 적은 세트는 개수만큼만 아래부터 차오른 칸에 「5/10」(경험치는 그대로). 처방이 없으면 지금 모양
-function boxesHtml(boxes, { n = 0, fresh = -1, calm = false, label = '', tg = [] } = {}) {
+// extra = 이 번호부터는 경험치 한도 밖의 「덤」 칸(조금 옅게, 빈칸 글은 「덤」). 0이면 없다
+function boxesHtml(boxes, { n = 0, fresh = -1, calm = false, label = '', tg = [], extra = 0 } = {}) {
   const next = boxes.indexOf(null), done = boxes.filter(v => v != null), short = (v, i) => Number.isInteger(tg[i]) && v < tg[i];
   return `<span class="sr">오늘 ${done.length}/${boxes.length}세트${done.length ? ': ' + boxes.map((v, i) => v == null ? '' : short(v, i) ? `처방 ${tg[i]}개 중 ${v}개` : v + '개').filter(Boolean).join(', ') : ''}</span>` + boxes.map((v, i) => v != null
-    ? short(v, i) ? `<span class="ck part${i === fresh ? ' fresh' : ''}" style="--f:${Math.round(v / tg[i] * 100)}%" aria-hidden="true">${CHECK}${v}/${tg[i]}</span>`
-    : `<span class="ck on${i === fresh ? ' fresh' : ''}" aria-hidden="true">${CHECK}${v}개</span>`
-    : `<button class="ck${i === next && !calm ? ' next' : ''}" aria-label="${i + 1}번째 세트 하러 가기">${CHECK}${i === next && !calm ? label || (n > 0 ? `지금 ${n}개` : '지금') : `${i + 1}세트`}</button>`).join('');
+    ? short(v, i) ? `<span class="ck part${i === fresh ? ' fresh' : ''}${extra && i >= extra ? ' extra' : ''}" style="--f:${Math.round(v / tg[i] * 100)}%" aria-hidden="true">${CHECK}${v}/${tg[i]}</span>`
+    : `<span class="ck on${i === fresh ? ' fresh' : ''}${extra && i >= extra ? ' extra' : ''}" aria-hidden="true">${CHECK}${v}개</span>`
+    : `<button class="ck${i === next && !calm ? ' next' : ''}${extra && i >= extra ? ' extra' : ''}" aria-label="${i + 1}번째 세트 하러 가기">${CHECK}${i === next && !calm ? label || (n > 0 ? `지금 ${n}개` : '지금') : extra && i >= extra ? '덤' : `${i + 1}세트`}</button>`).join('');
 }
 // 측정 모드의 오늘 카드 문구. best = 고른 박자의 최고(0이면 그 박자 첫 측정), goal = 박자 도전 목표(도전이 꺼져 있으면 0), measured = 오늘 이미 쟀나
 // 잰 날에는 또 최고에 도전하라고 하지 않는다 — 남은 칸은 훈련으로 안내한다
@@ -1637,16 +1680,13 @@ function restOf(today, sick, leaves, hol) {
 }
 // 훈련 입력의 처음 값 {n, last, sg, rest} (검토 workout-2): 오늘 이미 훈련 세트가 있으면 그 마지막 개수(last), 없으면 권장 개수.
 // sg = 문구로 보일 권장 개수(쉬는 날은 0). 오늘 카드 「지금 N개」 칸·재촉 문구도 같은 n을 쓴다. 처음 세트에 잘못 넣은 값은 다음 세트에 이어지지만 고쳐서 저장할 수 있다
-// pl = 계획(처방 개수를 쓸 때만, planAt 결과 — tgOf(id)가 그 세트의 처방). 그날 훈련을 했어도 처방이 바뀌었거나(「0개 남음」으로 −1 등) 마지막 세트가
-// 처방보다 적었으면 처방 개수로 채우고 why('changed'·'short')로 알린다 — 처방보다 많이 했으면 지금처럼 그 개수
+// pl = 계획(처방 개수를 쓸 때만, planAt 결과 — tgOf(id)가 그 세트의 처방). 계획이 있으면 다음 숫자는 늘 처방이다(2026-12-27 검토: 처방보다 많이 한 개수가
+// 다음 칸에 이어져 「12개만 더」가 나왔다). 그날 훈련을 했으면 why로 알린다 — 'changed'(처방이 바뀜: 「0개 남음」 등) · 'plan'(지난 세트와 다름을 알림), lastN = 지난 세트
 function trainStart(hist, today, suggest, rest, pl) {
   let lastT = null;
   for (const h of Array.isArray(hist) ? hist : []) if (h && h.mode === 'train' && Number(h.n) > 0 && PU.dayKey(h.at) === today && (!lastT || h.at > lastT.at)) lastT = h;
   const sg = rest ? 0 : suggest;
-  if (lastT && pl && pl.tgOf && sg > 0) {
-    const tg = pl.tgOf(lastT.id), why = tg && tg.t !== sg ? 'changed' : Number(lastT.n) < sg ? 'short' : '';
-    if (why) return { n: sg, last: false, sg, rest: rest || null, why };
-  }
+  if (lastT && pl && pl.tgOf && sg > 0) { const tg = pl.tgOf(lastT.id); return { n: sg, last: false, sg, rest: rest || null, why: tg && tg.t !== sg ? 'changed' : 'plan', lastN: Number(lastT.n) }; }
   return { n: lastT ? Number(lastT.n) : sg, last: !!lastT, sg, rest: rest || null };
 }
 // 복귀 첫 주(2026-12-27, 화면만 — 경험치 규칙은 그대로): 마지막 운동(1개 이상 — 지운 기록·0개는 빠진다)에서 KST 날짜로 14일 이상 지났으면 복귀다.
@@ -1666,7 +1706,7 @@ function backStart(hist, today) {
 function todaySuggest(hist, sc, today, rest, pl) {
   const base = PU.trainSuggest(sc);
   if (rest) return { sg: 0, back: null };
-  if (pl && pl.mode === 'pain') return { sg: 0, back: null, pain: true };
+  if (pl && (pl.mode === 'pain' || pl.mode === 'weekfull' || pl.mode === 'restday')) return { sg: 0, back: null, pain: true }; // pain = 계획이 쉬라고 한 날(통증·주 5일을 채움·5일 연속) — 처음 값 0
   const back = base > 0 ? backStart(hist, today) : null;
   if (!back && pl && pl.count > 0) return { sg: pl.count, back: null, plan: true };
   if (!back) return { sg: base, back: null };
@@ -2286,7 +2326,7 @@ $('boardNick').onchange = async () => {
   catch (e) { $('boardNick').value = profile.nickname; toast('별명을 바꾸지 못했어요'); }
 };
 window.addEventListener('online', syncSoon);
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { if (view === 'idle' || view === 'done') drawGame(); syncSoon(); } }); // 켜 둔 채 날·밤낮이 바뀌었을 수 있다
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { if (view === 'idle' || view === 'done') drawGame(); resyncCount(); syncSoon(); } }); // 켜 둔 채 날·밤낮이 바뀌었을 수 있다
 // 기록 정리는 로그아웃이 확인됐을 때만 한다: 사용자의 로그아웃, SDK의 SIGNED_OUT(토큰이 정말 무효), 저장된 세션이 아예 없음.
 // 세션을 확인하지 못한 것(신호가 약하거나 서버가 멈춰 토큰 갱신 실패 — 저장된 세션은 남음)은 로그아웃이 아니다. 예전에는 이것을 로그아웃으로 읽어
 // 26초 만에 기록·연결 표시·휴가권을 지웠고, 연결 표시가 지워져 그 뒤 세트도 올라가지 않았다(검토 2026-12-27 data-1)

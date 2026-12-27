@@ -743,7 +743,7 @@ test('계획: 5개만 저장하면 「가벼운 세트」, 칸은 5/10으로 차
   assert.deepEqual(st.tg[id], { t: 10, k: 'power' }); assert.equal(st.days['2026-12-23'], 'power');
   assert.match(w.$('tBoxes').innerHTML, /class="ck part[^"]*" style="--f:50%"[^>]*>.*5\/10<\/span>/); assert.match(w.$('tBoxes').innerHTML, /지금 10개/);
   w.tap('again'); await w.advance(1000); w.$('again').onclick(); // 잠금 뒤 다시 시작
-  assert.equal(w.api.count, 10); assert.equal(w.$('cue').textContent, '지난 세트가 처방보다 적어 처방 10개로 채웠어요');
+  assert.equal(w.api.count, 10); assert.equal(w.$('cue').textContent, '지난 세트 5개 · 처방 10개로 채웠어요');
 });
 
 test('계획: 10개를 채우고 「0개」라고 답하면 다음 처방이 9개로 바뀌고, 결과·칸·입력 처음 값이 같은 9개를 말한다', async () => {
@@ -753,20 +753,21 @@ test('계획: 10개를 채우고 「0개」라고 답하면 다음 처방이 9�
   await w.advance(1000); w.$('rRir').on.click[0].f({ target: target({ r: 0 }) });
   assert.equal(planOf(ls).rir[w.api.last.id], 0);
   assert.equal(w.$('rPlan').textContent, '계획대로 해냈다 · 다음은 9개로'); assert.match(w.$('tBoxes').innerHTML, /지금 9개/); assert.equal(w.$('tPlan').textContent, '9개 × 3세트 · 2개 남기고 멈추기');
-  w.$('again').onclick(); assert.equal(w.api.count, 9); assert.equal(w.$('cue').textContent, '처방이 9개로 바뀌어 그 개수로 채웠어요');
+  w.$('again').onclick(); assert.equal(w.api.count, 9); assert.equal(w.$('cue').textContent, '처방이 9개로 바뀌었어요 · 지난 세트 10개');
   w.$('rRir').on.click[0].f({ target: target({ r: 0 }) }); // 같은 답을 다시 누르면 지운다
   assert.equal(planOf(ls).rir[w.api.last.id], undefined);
 });
 
-test('계획: 7개(처방의 70%)는 「조금 모자람 · 다음은 9개로」, 그날의 종류는 첫 세트 뒤 통증 신고·괜찮아요가 있어도 그대로', async () => {
+test('계획: 7개(처방의 70%)는 「조금 모자람 · 다음도 10개」 · 1세트 뒤 아파요 → 같은 날 괜찮아요면 오늘은 나눠서로 바꾸고 「오늘은 여기까지」(완수 아님)', async () => {
   const ls = makeLS(P12()), w = await boot({ ls, plan: PUPlan });
   await trainSave(w, 7);
-  assert.equal(w.$('rPlan').textContent, '조금 모자람 · 다음은 9개로');
-  w.$('again').onclick(); assert.equal(w.api.count, 9);
+  assert.equal(w.$('rPlan').textContent, '조금 모자람 · 다음도 10개');
+  w.$('again').onclick(); assert.equal(w.api.count, 10);
   w.docClick({ target: target({ pain: 'open' }) }); assert.ok(w.shown('sPain'));
   w.docClick({ target: target({ pain: 'd1' }) }); assert.equal(w.$('tPush').textContent, '오늘은 쉬는 날');
   w.docClick({ target: target({ pain: 'ok' }) });
-  assert.equal(w.$('tPush').textContent, '오늘은 힘의 날', '오늘은 첫 세트로 힘의 날에 고정됐다');
+  assert.equal(planOf(ls).days['2026-12-23'], 'split', '같은 날 괜찮아요: 오늘은 나눠서로');
+  assert.equal(w.$('tPush').textContent, '오늘은 여기까지'); assert.doesNotMatch(w.$('tPush').textContent + w.$('tCue').textContent, /완수/);
 });
 
 test('계획: 운동 전 「아파요」 → 쉬는 날(부위·기간), 처음 값 0, 그래도 직접 넣어 저장할 수 있고 기록·서버 쪽은 그대로', async () => {
@@ -834,4 +835,104 @@ test('계획: 측정을 저장한 결과에도 「아파요」가 있고(몇 개
   assert.equal(w.api.view, 'done'); assert.equal(ls.json('pu.hist').length, 6);
   assert.ok(w.shown('rRir')); assert.ok(!w.shown('rRirQ')); assert.ok(!w.shown('rPlan'));
   assert.equal(planOf(ls).days['2026-12-23'], 'power', '첫 세트가 측정이어도 그날의 종류를 고정한다'); assert.deepEqual(planOf(ls).tg, {});
+});
+
+/* 2026-12-27 독립 검토 P1·P2 — 화면에서 */
+// 지난주(12-14~20) 2일만 운동한 회원: 월요일(12-21) 첫 열기에 이번 주 바꿀 것(횟수부터: −1)이 입력칸보다 먼저 정해져야 한다
+const FEW = () => ({ 'pu.hist': [['2026-12-14', 12, 'test'], ['2026-12-17', 10, 'train']].map(([d, n, mode], i) => ({ id: `dddddddd-dddd-4ddd-8ddd-${String(i).padStart(12, '0')}`, at: PU.kts(d, 9, 0), n, up: 1.5, down: 1.5, mode })) });
+const MON = Date.parse('2026-12-21T10:00:00+09:00'), num = s => Number((String(s).match(/(\d+)개 ×/) || [])[1]);
+
+test('P1-1a 월요일 첫 열기: 주간 결정(횟수부터 −1)이 먼저 — 큰 숫자(입력)와 처방이 같은 5개(나눠서 6 − 1)로 저장된다', async () => {
+  const ls = makeLS(FEW()), w = await boot({ ls, plan: PUPlan, clock: MON });
+  assert.equal(planOf(ls).review.action, 'freq'); assert.equal(w.$('tPlan').textContent, '5개 × 5세트 · 하루에 나눠서');
+  assert.equal(w.api.count, 5); assert.match(w.$('tBoxes').innerHTML, /지금 5개/);
+  w.tap('tSave'); assert.equal(ls.json('pu.hist')[0].n, 5);
+});
+
+test('P1-1b 켜 둔 채 날이 바뀌면: 개수를 만지지 않았으면 새 처방으로, 만졌으면 그대로 두고 알린다', async () => {
+  const SUN = Date.parse('2026-12-20T21:00:00+09:00');
+  { const ls = makeLS(FEW()), w = await boot({ ls, plan: PUPlan, clock: SUN });
+    const before = w.api.count; w.suspend(12 * 3600e3); w.visible(); await w.advance(100);
+    assert.equal(w.api.count, num(w.$('tPlan').textContent), `일요일 ${before} → 월요일 처방`); assert.match(w.$('tBoxes').innerHTML, new RegExp(`지금 ${w.api.count}개`)); }
+  { const ls = makeLS(FEW()), w = await boot({ ls, plan: PUPlan, clock: SUN });
+    w.$('tPlus1').onclick(); const mine = w.api.count; w.suspend(12 * 3600e3); w.visible(); await w.advance(100);
+    assert.equal(w.api.count, mine, '만진 개수는 그대로'); assert.match(w.$('cue').textContent, /처방이 \d+개로 바뀌었어요 · 넣은 \d+개는 그대로예요/); }
+});
+
+test('P1-3 통증·부상 휴가 동안: 돌아보기에 바꿀 것이 없고 「나」 카드에 이번 주 할 일·바꿀 것이 없다 · 지난주 쉬었으면 횟수부터가 아니다', async () => {
+  const st = FEW(); st['pu.plan'] = { pain: { start: '2026-12-19', until: '2026-12-22', part: 'elbow' }, reports: ['2026-12-19'] };
+  const ls = makeLS(st), w = await boot({ ls, plan: PUPlan, clock: MON });
+  assert.equal(w.$('tPush').textContent, '오늘은 쉬는 날');
+  assert.doesNotMatch(w.$('wReview').innerHTML, /바꿀 것/); assert.doesNotMatch(w.$('planBox').innerHTML, /이번 주|바꿀 것|하루 더/);
+  assert.notEqual(planOf(ls).review.action, 'freq', '지난주에 통증으로 쉰 날이 있었다');
+  const sk = FEW(), ls2 = makeLS({ ...sk, 'pu.sick': [{ start: '2026-12-21', end: null }] }), w2 = await boot({ ls: ls2, plan: PUPlan, clock: MON });
+  assert.equal(w2.$('tPush').textContent, '오늘은 쉬는 날'); assert.doesNotMatch(w2.$('planBox').innerHTML, /이번 주|바꿀 것/);
+});
+
+test('P1-5 이번 주 5일을 채운 6일째: 「오늘은 쉬는 날 · 이번 주 5일을 채웠어요」, 입력 0, 저장은 된다', async () => {
+  const h = [['2026-12-21', 12, 'test']].concat(['2026-12-22', '2026-12-23', '2026-12-24', '2026-12-25'].map(d => [d, 9, 'train']))
+    .map(([d, n, mode], i) => ({ id: `eeeeeeee-eeee-4eee-8eee-${String(i).padStart(12, '0')}`, at: PU.kts(d, 9, 0), n, up: 1.5, down: 1.5, mode }));
+  const ls = makeLS({ 'pu.hist': h }), w = await boot({ ls, plan: PUPlan, clock: Date.parse('2026-12-26T10:00:00+09:00') });
+  assert.equal(w.$('tPush').textContent, '오늘은 쉬는 날'); assert.equal(w.$('tPlan').textContent, '이번 주 5일을 채웠어요'); assert.equal(w.api.count, 0);
+  await trainSave(w, 6); assert.equal(ls.json('pu.hist').length, 6);
+});
+
+test('P2 처방보다 많이 하면 다음 숫자는 처방(「12개만 더」가 아니다) · 결과 화면에서는 돌아보기를 숨긴다', async () => {
+  const ls = makeLS({ ...FEW(), 'pu.plan': { days: { '2026-12-20': 'split' } } }), w = await boot({ ls, plan: PUPlan, clock: Date.parse('2026-12-21T10:00:00+09:00') });
+  const t = w.api.count; assert.ok(w.shown('wReview'));
+  await trainSave(w, t + 3);
+  assert.ok(!w.shown('wReview'), '결과 화면에서는 숨긴다');
+  w.$('again').onclick(); assert.equal(w.api.count, t); assert.doesNotMatch(w.$('tCue').textContent, new RegExp(`${t + 3}개`));
+  assert.match(w.$('tBoxes').innerHTML, new RegExp(`지금 ${t}개`));
+});
+
+test('P2 나눠서 하는 날은 칸 5개(4·5번째는 덤), 아파요는 세트 수 줄 오른쪽', async () => {
+  const ls = makeLS({ ...P12(), 'pu.plan': { days: { '2026-12-22': 'slow' } } }), w = await boot({ ls, plan: PUPlan });
+  assert.equal(w.$('tPlan').textContent, '6개 × 5세트 · 하루에 나눠서');
+  assert.equal((w.$('tBoxes').innerHTML.match(/class="ck[ "]/g) || []).length, 5); assert.equal(w.$('tBoxes').className, 'cks n5');
+  assert.equal((w.$('tBoxes').innerHTML.match(/ extra/g) || []).length, 2); assert.match(w.$('tBoxes').innerHTML, />덤<\/button>/);
+  assert.match(w.$('tCount').textContent, /경험치는 하루 3세트까지/);
+  for (let i = 0; i < 4; i++) { await trainSave(w, 6); w.$('again').onclick(); }
+  assert.equal((w.$('tBoxes').innerHTML.match(/class="ck on/g) || []).length, 4, '4번째 세트(경험치 한도 밖)도 칸에 찬다');
+  assert.match(html, /<div class="tfoot"><p class="note" id="tCount"><\/p><div class="tpain hidden" id="tPain"><\/div><\/div>/);
+});
+
+test('P2 0개 회원이 첫 1개 도전에서 0개로 끝내면 그날을 적고, 다시 5초 3일을 채워야 권한다', async () => {
+  const z = { 'pu.hist': [{ id: 'ffffffff-ffff-4fff-8fff-000000000001', at: PU.kts('2026-12-15', 9, 0), n: 0, up: 1.5, down: 1.5, mode: 'test' }], 'pu.plan': { aux: { '2026-12-20': { neg: 5 }, '2026-12-21': { neg: 5 }, '2026-12-22': { neg: 5 } } } };
+  const ls = makeLS(z), w = await boot({ ls, plan: PUPlan });
+  assert.equal(w.$('tPush').textContent, '오늘은 첫 1개에 도전하는 날');
+  w.$('mTest').onclick(); w.tap('start'); await w.advance(11000); w.$('stop').onclick(); w.tap('done');
+  assert.equal(planOf(ls).zeroTry, '2026-12-23'); assert.equal(ls.json('pu.hist').length, 1, '0개 측정은 저장하지 않는다');
+  w.$('mTrain').onclick(); assert.equal(w.$('tPush').textContent, '오늘은 첫 1개 준비');
+});
+
+// 여러 날 화면 모의: 날마다 큰 글·처방 줄·입력칸·「지금 N개」·결과 문구의 숫자가 같은지 자동으로 견준다(시계를 하루씩 넘기며 화면 복귀)
+test('화면 모의 3주: 늘 5개만 · 지난주 2일 회원의 월요일 · 매일 · 측정이 내려간 회원 — 처방 숫자가 어디서나 같다', async () => {
+  const kinds = { 늘5개만: { does: () => 5, init: P12(), days: [1, 2, 4, 5] }, 지난주2일: { does: t => t, init: FEW(), days: [1, 3, 5] }, 매일: { does: t => t, init: P12(), days: [0, 1, 2, 3, 4, 5, 6] },
+    측정내려감: { does: t => t, init: P12(), days: [1, 3, 5], measure: 9 } };
+  for (const [name, m] of Object.entries(kinds)) {
+    const ls = makeLS(m.init), start = Date.parse('2026-12-21T09:00:00+09:00'), w = await boot({ ls, plan: PUPlan, clock: start });
+    let completeWithoutHits = 0, rests = 0;
+    for (let i = 0; i < 21; i++) {
+      if (i) { w.suspend(864e5 - (w.clk.now - (start + (i - 1) * 864e5))); w.visible(); await w.advance(50); }
+      const dow = new Date(w.clk.now + 9 * 36e5).getUTCDay(), rx = w.$('tPlan').textContent, n = num(rx);
+      if (/쉬는 날/.test(w.$('tPush').textContent)) rests++;
+      if (n) { assert.equal(w.api.count, n, `${name} ${i}일 입력칸 ${w.api.count} ≠ 처방 ${rx}`); assert.match(w.$('tBoxes').innerHTML, new RegExp(`지금 ${n}개`), `${name} ${i}일 칸`); }
+      if (!m.days.includes(dow) || !n) continue;
+      if (m.measure && i === 8) { await measure(w, m.measure); w.$('stop').onclick(); w.tap('done'); w.$('mTrain').onclick(); continue; }
+      const sets = Number((rx.match(/× (\d+)세트/) || [])[1]) || 3;
+      for (let k = 0; k < sets; k++) {
+        const t = w.api.count; if (!t) break;
+        await trainSave(w, m.does(t));
+        const fb = w.$('rPlan').textContent, next = (fb.match(/(\d+)개(?!.*\d+개)/) || [])[1];
+        w.$('again').onclick();
+        if (next) assert.equal(Number(next), w.api.count, `${name} ${i}일 결과 「${fb}」 ≠ 입력 ${w.api.count}`);
+        const n2 = num(w.$('tPlan').textContent); if (n2) assert.equal(w.api.count, n2, `${name} ${i}일 저장 뒤 입력 ≠ 처방`);
+      }
+      if (/완수/.test(w.$('tPush').textContent) && m.does(10) === 5) completeWithoutHits++;
+    }
+    if (name === '늘5개만') assert.equal(completeWithoutHits, 0, '5개만 한 날을 완수라고 하지 않는다');
+    if (name === '매일') assert.ok(rests >= 2, `매일 하는 회원에게 쉬는 날 ${rests}`);
+    if (name === '측정내려감') assert.ok(num(w.$('tPlan').textContent) <= 8 || !num(w.$('tPlan').textContent), '측정 9 뒤 처방은 8 이하');
+  }
 });
