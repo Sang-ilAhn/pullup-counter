@@ -991,3 +991,16 @@ test('2차 화면: 통증·부상으로 쉬는 날 보급·다음 목표 줄을 
   assert.match(html, /\.tpain button\{white-space:nowrap\}/);
   assert.match(html, /extra \? `<span>지금<\/span><span>\$\{n\}개<\/span>`/);
 });
+
+test('2차 P1-C 쉬는 날(5일 연속 다음 날)에 한 세트를 하면 나눠서 처방 대비로 평가하고 질문을 붙인다', async () => {
+  const st5 = { 'pu.hist': [{ id: 'acacacac-acac-4cac-8cac-000000000001', at: PU.kts('2026-12-14', 9, 0), n: 12, up: 1.5, down: 1.5, mode: 'test' }].concat(['2026-12-18', '2026-12-19', '2026-12-20', '2026-12-21', '2026-12-22'].map((d, i) => ({ id: `acacacac-acac-4cac-8cac-00000000001${i}`, at: PU.kts(d, 9, 0), n: 7, up: 1.5, down: 1.5, mode: 'train' }))) };
+  const ls = makeLS(st5), w = await boot({ ls, plan: PUPlan });
+  assert.equal(w.$('tPush').textContent, '오늘은 쉬는 날');
+  await trainSave(w, 6);
+  assert.equal(w.$('rPlan').textContent, '계획대로 해냈다 · 오늘은 쉬는 날이에요'); assert.ok(w.shown('rRirQ'));
+  assert.deepEqual(planOf(ls).tg[w.api.last.id], { t: 6, k: 'split' });
+});
+
+test('2차 P1-A 아파요 창 자체도 잠금 중에는 누르기를 받지 않는다(브라우저 두 번 누르기 확인 48회와 함께)', () => {
+  assert.match(html, /\$\('sPain'\)\.addEventListener\('click', e => \{ if \(Date\.now\(\) < holdUntil\) \{ e\.stopPropagation\(\); e\.preventDefault\(\); \} \}, true\);/);
+});
