@@ -1277,7 +1277,7 @@ function drawToday(now, sc) {
   const tc = !back && push && cfg.mode === 'test' && sets < R.dailySets && !late ? testCard({ best: sc.best[PU.beatStatus(cfg, sc.unlocked)] || 0, goal: cfg.chal ? PU.challengeGoal(sc) : 0, measured: measuredToday(now) }) : null;
   const resting = !!rest || (!!pl && ['pain', 'weekfull', 'restday'].includes(pl.mode)); // 계획이 쉬라고 한 날(통증·주 5일·5일 연속)도 쉬는 날처럼 칸이 숨 쉬지 않는다
   let drawn = false; // 계획 문구가 깨지면(plan.js 오류) 예전 문구로 — drawToday는 저장 직후에도 불리므로 여기서 던지면 저장 뒤 절차가 끊긴다
-  if (pl) try { drawPlanCard(pl, { rest, late, push, tc, bk, slots: slotsN, backSg: ts.sg, backDone: sets >= R.dailySets, measured: measuredToday(now), first: plan.kind === 'first' }); drawn = true; } catch (e) {}
+  if (pl) try { drawPlanCard(pl, { rest, late, push, tc, bk, slots: slotsN, backSg: ts.sg, backDone: sets >= R.dailySets, backHits: boxes.filter(v => v != null && v >= ts.sg).length, measured: measuredToday(now), first: plan.kind === 'first' }); drawn = true; } catch (e) {}
   if (!drawn) {
     if (planShown) hidePlanCard();
     $('tPush').textContent = rest ? rest.text : bk ? bk.push : tc ? tc.push : push ? push.text : planText; $('tPush').classList.toggle('done', !!push && push.kind === 'done');
@@ -1324,11 +1324,11 @@ function planAt(now, list) {
 }
 function hidePlanCard() { planShown = false; for (const id of ['tCue', 'tAux', 'tPain']) $(id).classList.add('hidden'); $('tPush').className = 'push'; $('tPlan').className = 'note'; }
 // 큰 글 = 오늘 할 일(「오늘은 힘의 날」), 굵은 처방 한 줄, 재촉은 작은 글. 측정 모드면 측정 문구를 쓰고 작은 글에 그날의 종류를 남긴다
-function drawPlanCard(pl, { rest, late, push, tc, bk, slots, backSg, backDone, measured, first }) {
+function drawPlanCard(pl, { rest, late, push, tc, bk, slots, backSg, backDone, backHits, measured, first }) {
   const P = window.PUPlan; planShown = true;
   const test = cfg.mode === 'test' && !!tc && (pl.mode === 'plan' || pl.mode === 'measure' || pl.mode === 'tired' || first);
   const c = test ? { big: tc.push, rx: tc.sub, cue: P.kindLine(pl) }
-    : P.card(pl, { night: late, nightText: push && push.kind === 'night' ? push.text : '', push: push && push.kind !== 'done' ? push.text : '', slots, rest, backSg, backDone, backPush: bk ? bk.push : '', measured });
+    : P.card(pl, { night: late, nightText: push && push.kind === 'night' ? push.text : '', push: push && push.kind !== 'done' ? push.text : '', slots, rest, backSg, backDone, backHits, backPush: bk ? bk.push : '', measured });
   // 큰 글 앞 작은 표식: 훈련 종류가 있는 날만(빨간 네모 = 힘, 빈 네모 = 천천히, 두 줄 = 나눠서), 쉬는 날은 회색. 그 밖(질문·첫 측정·복귀)은 표식 없음
   const k = P.REST_MODES.includes(pl.mode) && pl.mode !== 'ask' ? 'rest' : pl.mode === 'measure' ? 'power' : pl.mode === 'plan' || pl.mode === 'tired' ? pl.kind : '';
   $('tPush').textContent = c.big; $('tPush').className = 'push' + (/완수$/.test(c.big) ? ' done' : '') + (k && !test && !late && /^오늘은 /.test(c.big) ? ` kind k-${k}` : '');
@@ -1732,7 +1732,7 @@ function backStart(hist, today) {
 }
 // 오늘 권장 개수 {sg, back}: 훈련 입력의 처음 값(trainStart)·「오늘 권장 N개」·「지금 N개」 칸·결과 화면 「근력엔 권장 N개」가 모두 이 숫자를 쓴다.
 // 쉬는 날 > 통증 > 복귀 > 계획 > 평소. 쉬는 날·통증으로 쉬는 날은 0(말하지 않는다). 측정 기록이 없으면(평소 권장 0) 복귀를 보지 않는다.
-// 복귀 첫 주 = max(1, 최고의 절반 반올림)이되 평소 권장(trainSuggest = 최고 − 2)보다 크지 않게. 최고는 trainSuggest와 같은 신분의 최고
+// 복귀 첫 주 = max(1, 최고의 절반 반올림)이되 평소 권장(trainSuggest = 최고 − 2)보다 크지 않게. 최고는 trainSuggest와 같은 신분의 최고. 4차: 최근 측정 − 1(계획 pl.R)도 넘지 않는다(최소 1)
 // pl = 나의 훈련 계획(plan.js today — planAt). 처방 개수가 있으면 그것(plan: true), plan.js가 없거나 깨졌으면(null) 예전 권장
 function todaySuggest(hist, sc, today, rest, pl) {
   const base = PU.trainSuggest(sc);
@@ -1742,7 +1742,8 @@ function todaySuggest(hist, sc, today, rest, pl) {
   if (!back && pl && pl.count > 0) return { sg: pl.count, back: null, plan: true };
   if (!back) return { sg: base, back: null };
   const st = PU.statusOf(sc), best = sc.best[st.si >= 0 ? st.si : 0];
-  return { sg: Math.min(base, Math.max(1, Math.round(best / 2))), back };
+  const recent = pl && pl.R > 0 ? pl.R - 1 : Infinity; // 4차: 최근 측정 − 1을 넘지 않는다(계획이 없으면 예전 그대로)
+  return { sg: Math.max(1, Math.min(base, Math.max(1, Math.round(best / 2)), recent)), back };
 }
 // 복귀 첫 주 오늘 카드 {push, sub}: 채운 칸 수(sets/slots)에 따라. n = 입력 처음 값(「지금 N개」와 같은 숫자), sg = 권장 개수,
 // test = 측정 모드(최고 + 1 도전 대신 몸 풀기 — 시작 단추로 재는 것은 막지 않는다). 다 채웠으면 null(평소 「완수」 문구)

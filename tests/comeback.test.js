@@ -119,3 +119,11 @@ test('첫 측정 전 사람은 복귀 문구가 없다(첫 측정 안내 그대�
   const e = today({ hist: [S(BEST12, 8, 'train')], now: at('2026-12-20') });
   assert.match(e.tPush.textContent, /측정 모드로 첫 세트/);
 });
+test('4차 2 복귀 첫 주 개수는 기존 값과 (최근 측정 − 1) 중 작은 쪽(최소 1) — 최고 12였는데 돌아와 5개를 쟀으면 4', () => {
+  const h = [S(BEST12, 12), S('2026-12-15', 5, 'test', 9)];
+  assert.equal(T.backStart(h, '2026-12-15'), '2026-12-15');
+  assert.deepEqual(T.todaySuggest(h, sc(h), '2026-12-15', null), { sg: 6, back: '2026-12-15' }, '계획이 없으면 예전 그대로');
+  assert.equal(T.todaySuggest(h, sc(h), '2026-12-15', null, { mode: 'back', R: 5, count: 0 }).sg, 4, '최근 측정 5 − 1');
+  assert.equal(T.todaySuggest(h, sc(h), '2026-12-15', null, { mode: 'back', R: 1, count: 0 }).sg, 1, '최소 1');
+  assert.equal(T.todaySuggest(h, sc(h), '2026-12-15', null, { mode: 'back', R: 12, count: 0 }).sg, 6, '최근 측정이 높으면 기존 값');
+});

@@ -582,3 +582,51 @@ test('plan.js는 화면·저장소·서버를 모르고, game.js·sync.js는 pla
   for (const f of ['game.js', 'sync.js']) assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), /pu\.plan|PUPlan/);
   assert.doesNotMatch(src, /[\u2460-\u24ff]/);
 });
+/* 4차 검토(bb6e7a0 PASS 뒤 배포 전 다섯 가지) */
+test('4차 1 오늘 측정이 앞 실력보다 낮으면 오늘 남은 세트의 상한도 오늘 그날 최고 − 1(실력도 그 값), 더 높으면 오늘 처방은 그대로', () => {
+  const w = withKind(12, 'power'), lock = { days: Object.assign({}, w.state.days, { [w.d]: 'power' }) };
+  const before = today(w.hist, w.d, w.state); assert.equal(before.kind, 'power'); assert.equal(before.R, 12);
+  const lo = today([...w.hist, S(w.d, 7, 'test', { h: 9 })], w.d, lock);
+  assert.equal(lo.R, 7, '오늘 7개 → 실력 7'); assert.ok(lo.count >= 1 && lo.count <= 6, String(lo.count)); assert.equal(lo.dg.realDay, w.d); assert.equal(lo.dg.dropped, true);
+  assert.ok(P.card(lo, {}).rx.startsWith(`${lo.count}개 × `), P.card(lo, {}).rx);
+  const hi = today([...w.hist, S(w.d, 14, 'test', { h: 9 })], w.d, lock);
+  assert.equal(hi.R, 12, '더 높게 잰 것은 내일부터'); assert.equal(hi.count, before.count);
+  const nco = today([...w.hist, S(w.d, 5, 'test', { h: 9, down: 3 })], w.d, lock);
+  assert.equal(nco.R, 12, '부사관 박자로 낮게 잰 것은 병 박자 실력을 낮추지 않는다');
+});
+
+test('4차 3 복귀 첫 주 「몸 풀기 완수」도 처방 개수를 채운 세트로만 센다', () => {
+  const p = { mode: 'back', pain: {}, done: 3, sets: 3, hits: 0, dg: {} };
+  const part = P.card(p, { backSg: 6, backDone: true, backHits: 1 });
+  assert.notEqual(part.big, '몸 풀기 완수'); assert.equal(part.big, '몸 풀기 · 3세트 했다'); assert.match(part.cue, /처방대로는 1세트/);
+  assert.equal(P.card(p, { backSg: 6, backDone: true, backHits: 3 }).big, '몸 풀기 완수');
+  assert.notEqual(P.card(p, { backSg: 6, backDone: true }).big, '몸 풀기 완수', '채운 세트 수를 모르면 완수라고 하지 않는다');
+  assert.equal(P.card(p, { backSg: 6, backDone: false, backHits: 0 }).big, '오늘은 몸 푸는 날');
+});
+
+test('4차 4 매일 회원의 측정하는 날: 측정을 저장한 뒤에도 그날 구성(측정 1 + N개 × 2)이 그대로, 연속으로 나눠서가 된 날은 첫 세트 뒤에도 「하루 쉬면 힘의 날이 돌아와요」', () => {
+  const h = [S('2026-12-01', 12)]; for (let i = 0; i < 6; i++) h.push(T(P.kadd('2027-01-04', i), 6));
+  const st = { days: { '2027-01-09': 'split' } }, x = today(h, '2027-01-10', st);
+  assert.equal(x.mode, 'measure'); const rx0 = P.card(x, {}).rx; assert.match(rx0, /^측정 1세트 \+ \d+개 × 2세트$/);
+  const after = today([...h, S('2027-01-10', 12, 'test', { h: 9 })], '2027-01-10', { days: { '2027-01-09': 'split', '2027-01-10': 'split' } });
+  assert.equal(after.mode, 'measure', '측정을 저장해도 측정하는 날'); assert.equal(after.sets, 3); assert.equal(after.done, 1);
+  assert.equal(P.card(after, { measured: true }).rx, rx0, '그날 구성이 바뀌지 않는다'); assert.match(P.card(after, { measured: true }).cue, /하루 쉬면 힘의 날이 돌아와요/);
+  const y = [S('2026-12-28', 12)]; for (let i = 0; i < 6; i++) y.push(T(P.kadd('2027-01-04', i), 6));
+  const z0 = today(y, '2027-01-10', { days: { '2027-01-09': 'split' } }); assert.equal(z0.streakSplit, true);
+  const z = today([...y, T('2027-01-10', 6, { h: 9 })], '2027-01-10', { days: { '2027-01-09': 'split', '2027-01-10': 'split' } });
+  assert.equal(z.streakSplit, true, '첫 세트를 저장해 그날 종류가 고정돼도'); assert.equal(P.card(z, {}).cue, '하루 쉬면 힘의 날이 돌아와요');
+});
+
+test('4차 5 주중에 새 측정으로 줄어든 것이 확인되면 저장된 「그대로」만 줄고 있을 때의 바꿀 것으로 바꾼다(다른 결정은 그 주 유지)', () => {
+  const h = [S('2026-12-02', 12), S('2026-12-22', 12)];
+  for (const d of ['2026-12-28', '2026-12-30', '2027-01-01', '2027-01-04', '2027-01-06', '2027-01-08', '2027-01-11']) h.push(T(d, 8));
+  const days = { '2027-01-04': 'power', '2027-01-06': 'slow', '2027-01-08': 'split', '2027-01-11': 'power' };
+  const mon = P.weekly({ hist: h, now: at('2027-01-11', 9), state: { days } }); assert.equal(mon.review.action, 'keep', '월요일에는 줄지 않았다');
+  const low = [...h, S('2027-01-12', 9)];
+  const same = P.weekly({ hist: low, now: at('2027-01-12', 20), state: mon.state }); assert.equal(same.review.action, 'keep', '잰 날에는 그날 처방을 바꾸지 않는다(다음 날부터)');
+  const wed = P.weekly({ hist: low, now: at('2027-01-13', 9), state: mon.state });
+  assert.equal(wed.review.action, 'guard'); assert.equal(wed.changed, true); assert.equal(wed.review.actionText, P.ACTION_TEXT.guard); assert.match(wed.review.line, /줄었어요|줄고 있어요/);
+  assert.equal(P.today({ hist: low, now: at('2027-01-13', 10), state: wed.state }).action, 'guard');
+  const ms = Object.assign({}, mon.state, { review: Object.assign({}, mon.state.review, { action: 'moreset' }) });
+  assert.equal(P.weekly({ hist: low, now: at('2027-01-13', 9), state: ms }).review.action, 'moreset', '다른 결정은 그 주 유지');
+});

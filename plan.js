@@ -141,6 +141,9 @@ function diagnose(hist, now, state) {
   for (let i = 1; i < days.length; i++) if (days[i].n >= days[i - 1].n) resetDay = days[i].day;
   const lastM = days[days.length - 1], prevM = days.length > 1 ? days[days.length - 2] : null;
   out.R = lastM.n; out.lastN = lastM.n; out.realDay = lastM.day; out.dropped = !!prevM && lastM.n < C.dropRatio * prevM.n;
+  // 4차: 오늘 같은 박자로 잰 것이 앞 실력보다 낮으면 오늘 남은 세트부터 그 값으로(상한 = 오늘 그날 최고 − 1). 더 높으면 오늘 처방은 그대로(내일부터)
+  const todayM = prior.length ? measureDays((enl.length ? L.filter(x => x.enl) : L.filter(x => x.plain)).filter(x => x.day === today), 'plain')[0] : null;
+  if (todayM && todayM.n >= 1 && todayM.n < lastM.n) { out.dropped = todayM.n < C.dropRatio * lastM.n; out.R = todayM.n; out.lastN = todayM.n; out.realDay = today; }
   // 「4주가 지났어요」는 어느 박자로든 4주 안에 쟀으면 띄우지 않는다(부사관 박자만 재는 회원)
   const anyLast = L.filter(x => x.plain && (x.day < today || !prior.length)).map(x => x.day).sort().pop() || last.day;
   out.stale = ddiff(anyLast, today) >= C.window; out.staleDay = out.stale ? last.day : null; out.lastDay = anyLast > last.day ? anyLast : last.day; out.lastAt = last.at;
@@ -289,7 +292,9 @@ function today(input) {
   const wk = kweek(day), weekBefore = new Set(L.filter(x => x.n > 0 && x.day >= wk && x.day < day).map(x => x.day)).size;
   const weekRest = !!weekFull && weekBefore <= 5, xpZero = !!weekFull && !weekRest;
   let kind = kindOf(L, st, day);
-  const streakSplit = !locked && (streak > C.streakRest || (kind === 'power' && streak >= C.streakSplit)); // 이어서 운동해 나눠서가 된 날(「하루 쉬면 힘의 날이 돌아와요」)
+  // 첫 세트를 저장해 그날 종류(나눠서)가 고정된 뒤에도 같은 판단을 유지한다(4차: 측정을 저장하면 구성·작은 글이 바뀌던 것) — 고정 전 종류로 본다
+  const natural = locked ? kindOf(L, Object.assign({}, st, { days: Object.fromEntries(Object.entries(st.days).filter(([d]) => d !== day)) }), day) : kind;
+  const streakSplit = (!locked || st.days[day] === 'split') && (streak > C.streakRest || (natural === 'power' && streak >= C.streakSplit)); // 이어서 운동해 나눠서가 된 날(「하루 쉬면 힘의 날이 돌아와요」)
   if (!locked && (xpZero || streakSplit || (kind === 'power' && act === 'nopower'))) kind = 'split';
   if (pain.ask && !locked && !todaySets.length) kind = 'split'; // 「괜찮아요」라고 하면 나눠서로 시작하므로 미리 그 개수로
   const out = { day, mode: 'plan', kind, name: NAME[kind], count: 0, sets: C.slots, how: '', R: dg.R, dg, pain, action: act, adj: 0, weekAdj: 0, streak, tomorrow: '', xpZero, streakSplit };
@@ -367,7 +372,7 @@ function kindPush(kind, done, sets, day) {
 }
 
 /* 오늘 카드 문구 { big, rx, cue } — 큰 글 = 오늘 할 일, 처방 = 굵은 한 줄, 재촉은 작은 글.
-   p = today() 결과, o: { night, nightText, push(힘의 날 재촉 한 줄), slots, rest{text,sub}, backSg, backPush, backDone, measured } */
+   p = today() 결과, o: { night, nightText, push(힘의 날 재촉 한 줄), slots, rest{text,sub}, backSg, backPush, backDone(세트 수를 채움), backHits(처방 개수를 채운 세트 — 완수는 이것으로), measured } */
 function card(p, o = {}) {
   const slots = o.slots || C.slots, all = p.done || 0, planDay = PLAN_MODES.includes(p.mode);
   const full = planDay && all >= p.sets, won = full && p.hits >= p.sets && !p.painToday && p.mode !== 'tired'; // 쉬어 가는 날은 완수 없음
@@ -382,6 +387,7 @@ function card(p, o = {}) {
   const xp0 = p.xpZero ? ' · 오늘 경험치는 0이에요' : '';
   if (o.night && !full && !(p.mode === 'back' && o.backDone)) return { big: o.nightText || '오늘은 여기까지. 잘 자야 강해진다.', rx: '', cue: '' }; // 밤에는 종류 대신 쉬라는 문구
   if (p.mode === 'ask') return { big: '오늘은 몸 상태 확인', rx: '이제 괜찮은가요?', cue: p.pain.doctor ? DOCTOR : '괜찮으면 나눠서 하는 날로 다시 시작해요' };
+  if (p.mode === 'back' && o.backDone && !((o.backHits || 0) >= slots)) return { big: `몸 풀기 · ${slots}세트 했다`, rx: `${o.backSg}개 × ${slots}세트 · 복귀 첫 주`, cue: `처방대로는 ${o.backHits || 0}세트 · 내일도 가볍게 이어 가요` }; // 4차: 처방 개수를 채운 세트로만 완수
   if (p.mode === 'back') return o.backDone ? { big: '몸 풀기 완수', rx: `${o.backSg}개 × ${slots}세트 · 복귀 첫 주`, cue: '내일도 가볍게 이어 가요' } : { big: '오늘은 몸 푸는 날', rx: `${o.backSg}개 × ${slots}세트 · 복귀 첫 주`, cue: o.backPush || '' };
   if (p.mode === 'first') return { big: '오늘은 측정하는 날', rx: '측정 모드로 첫 세트 · 계급이 매겨져요', cue: '' };
   if (p.mode === 'zero') return { big: '오늘은 첫 1개 준비', rx: '매달리기 10~20초 × 3 · 버티며 내려오기 3번 × 3', cue: `내려오기 3초부터, 쉬우면 5초 · 5초 성공 ${Math.min(p.aux5 || 0, C.auxNeed)}/${C.auxNeed}일` };
@@ -394,7 +400,7 @@ function card(p, o = {}) {
   // 세트 수는 채웠지만 처방 개수를 못 채운 세트가 있다: 사실대로 말하고 다음에 할 일을 준다(개수만 채운 것을 완수라고 하지 않는다)
   if (full) return { big: `${name} · ${all}세트 했다`, rx: rxLine, cue: `처방대로는 ${p.hits}세트 · ` + (p.hits === 0 ? `다음 세트는 ${p.count}개를 채워 봐요(세트를 줄여도 돼요)` : `남았으면 ${p.count}개 한 세트 더`) };
   if (p.mode === 'tired') return { big: '오늘은 쉬어 가는 날', rx: rxLine, cue: p.dg.tired === 'rir' ? '최근 세트에 「0개 남음」이 잦았어요' : '최근 이틀 처방보다 적었어요' };
-  if (p.mode === 'measure') return { big: '오늘은 측정하는 날', rx: rxLine, cue: o.measured ? '오늘 측정은 끝났다. 남은 칸은 훈련이다.' : p.why === 'old' ? '지난 측정에서 4주가 지났어요 · 측정 모드로 한 세트' : p.why === 'over' ? '힘의 날에 지금 실력만큼 두 번 했어요 · 이제 잴 때다' : p.why === 'floor' ? '「0개 남음」이 이어졌어요 · 바꿀 것 · 다시 재기' : '이번 주에 바꿀 것 · 다시 재기' };
+  if (p.mode === 'measure') return { big: '오늘은 측정하는 날', rx: rxLine, cue: o.measured ? (p.streakSplit ? '오늘 측정은 끝났다 · 하루 쉬면 힘의 날이 돌아와요' : '오늘 측정은 끝났다. 남은 칸은 훈련이다.') : p.why === 'old' ? '지난 측정에서 4주가 지났어요 · 측정 모드로 한 세트' : p.why === 'over' ? '힘의 날에 지금 실력만큼 두 번 했어요 · 이제 잴 때다' : p.why === 'floor' ? '「0개 남음」이 이어졌어요 · 바꿀 것 · 다시 재기' : '이번 주에 바꿀 것 · 다시 재기' };
   // 작은 글 하나: 많이 낮아진 측정 > 이어서 운동해 나눠서가 된 날 > 재촉
   const note = p.dg && p.dg.dropped ? DROPPED : p.streakSplit ? '하루 쉬면 힘의 날이 돌아와요' : '';
   return { big: `오늘은 ${p.name}`, rx: rxLine, cue: (note || (p.kind === 'power' ? o.push || '' : kindPush(p.kind, all, p.sets, p.day))) + xp0 };
@@ -460,17 +466,21 @@ function weekly(input) {
   const lwSets = L.filter(x => inW(x, lw)), tgs = lwSets.filter(x => !x.test && own(st.tg, x.id));
   const sum = a => L.filter(x => inW(x, a)).reduce((s, x) => s + x.n, 0);
   const days = new Set(lwSets.map(x => x.day)).size;
-  const dg = diagnose(hist, Date.parse(wk + 'T12:00:00+09:00'), st); // 지난주가 끝난 때의 진단(이번 주 기록에 흔들리지 않게)
+  let dg = diagnose(hist, Date.parse(wk + 'T12:00:00+09:00'), st); // 지난주가 끝난 때의 진단(이번 주 기록에 흔들리지 않게)
   const p = st.pain, painLast = !!p && p.start < wk && p.until >= lw || st.reports.some(d => d >= lw && d < wk);
   const hadRest = painLast || (Array.isArray(input && input.restDays) && input.restDays.some(d => d >= lw && d < wk));
   const two = L.filter(x => !x.test && x.n > 0 && x.day >= pw && x.day < wk && own(st.tg, x.id)), ans = two.filter(x => own(st.rir, x.id));
   const lwDays = [...new Set(lwSets.map(x => x.day))], noPower = lwDays.length >= 3 && lwDays.every(d => own(st.days, d)) && !lwDays.some(d => st.days[d] === 'power' || L.some(x => x.plain && x.n > 0 && x.day === d)); // 종류 표시가 없는 날(다른 휴대폰·업데이트 전)이 있으면 모른다 — 「힘의 날이 없었다」고 하지 않는다
-  const slope = slopeOf(hist, Date.parse(wk + 'T12:00:00+09:00'));
+  let slope = slopeOf(hist, Date.parse(wk + 'T12:00:00+09:00'));
   const o = { hadRest, noPower, slope, planned: two.length, hits: two.filter(x => x.n >= st.tg[x.id].t).length, answered: ans.length, zeros: ans.filter(x => st.rir[x.id] === 0).length };
   let changed = false;
   if (!st.review || st.review.week !== wk) {
     const ch = chooseAction(dg, days, st.tried, dg.R, o);
     st.review = { week: wk, action: ch.action, closed: false }; st.tried = ch.tried; changed = true;
+  } else if (st.review.action === 'keep' && day > wk) {
+    // 4차: 주중에 새 측정으로 줄어든 것이 확인되면 「그대로」만 줄고 있을 때의 바꿀 것으로(다른 결정은 그 주 유지). 오늘 잰 것은 내일부터 본다(그날 처방이 바뀌지 않게)
+    const before = (hist || []).filter(x => x && Number(x.at) < Date.parse(day + 'T00:00:00+09:00')), dn = diagnose(before, now, st), sl = slopeOf(before, now);
+    if (dn.trend === 'down' || sl < 0) { st.review = Object.assign({}, st.review, { action: days < 3 ? 'freq' : 'guard' }); changed = true; dg = dn; slope = sl; }
   }
   const a = st.review.action;
   const line = dg.kind === 'first' ? '측정하면 계획이 시작돼요' : dg.kind === 'zero' ? '첫 1개를 준비하는 중이에요' : dg.tired ? '지친 날이 이어졌어요'

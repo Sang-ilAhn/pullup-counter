@@ -1039,3 +1039,34 @@ test('3차 P2-10 주 5일을 채운 뒤 나눠서 처방을 보이는 날에는 
   assert.equal(w.$('tPlan').textContent, '6개 × 5세트 · 하루에 나눠서'); assert.match(w.$('tCue').textContent, /오늘 경험치는 0이에요/);
   assert.ok(!w.$('tBoxes').classList.contains('hidden'), '칸이 보인다'); assert.equal((w.$('tBoxes').innerHTML.match(/class="ck[ "]/g) || []).length, 5);
 });
+/* 4차 검토 — 화면 */
+const R4 = (d, n, mode, h = 9, i = 0) => ({ id: `f4f4f4f4-f4f4-4f4f-8f4f-${String(d.replace(/-/g, '')) + String(h).padStart(2, '0') + String(i).padStart(2, '0')}`, at: PU.kts(d, h, 0), n, up: 1.5, down: 1.5, mode });
+test('4차 1 12개 회원이 오늘 7개를 재면 카드·칸·입력칸·나 탭이 모두 오늘 7개에 맞는다(상한 6)', async () => {
+  const init = P12(); init['pu.hist'].push(R4('2026-12-23', 7, 'test')); init['pu.plan'].days['2026-12-23'] = 'power'; init['pu.cfg2'] = { mode: 'train' };
+  const ls = makeLS(init), w = await boot({ ls, plan: PUPlan });
+  const c = num(w.$('tPlan').textContent); assert.ok(c >= 1 && c <= 6, w.$('tPlan').textContent);
+  assert.equal(String(w.$('num').textContent), String(c), '입력칸');
+  assert.match(w.$('tBoxes').innerHTML.replace(/<[^>]+>/g, ' '), new RegExp(`지금\\s+${c}개`), '칸');
+  assert.match(w.$('planBox').innerHTML, /지금 실력 <b>7<\/b>개 · 12월 23일 측정 그날 최고/); assert.match(w.$('planBox').innerHTML, new RegExp(`${c}개 × 3세트`), '나 탭 오늘 처방');
+});
+
+test('4차 3 복귀 첫 주 「몸 풀기 완수」는 처방 개수를 채운 세트로만 — 6개 처방에 5개 × 3은 완수가 아니다', async () => {
+  const back = () => ({ 'pu.hist': [R4('2026-12-01', 12, 'test')], 'pu.cfg2': { mode: 'train' } });
+  { const ls = makeLS(back()), w = await boot({ ls, plan: PUPlan });
+    assert.equal(w.$('tPush').textContent, '오늘은 몸 푸는 날'); assert.match(w.$('tPlan').textContent, /^6개 × 3세트/);
+    for (let i = 0; i < 3; i++) { await trainSave(w, 5); await w.advance(1500); }
+    assert.equal(ls.json('pu.hist').length, 4); assert.equal(w.$('tPush').textContent, '몸 풀기 · 3세트 했다'); assert.match(w.$('tCue').textContent, /처방대로는 0세트/); }
+  { const ls = makeLS(back()), w = await boot({ ls, plan: PUPlan });
+    for (let i = 0; i < 3; i++) { await trainSave(w, 6); await w.advance(1500); }
+    assert.equal(w.$('tPush').textContent, '몸 풀기 완수'); }
+});
+
+test('4차 4 매일 회원의 측정하는 날: 측정을 저장한 뒤에도 카드가 「측정 1세트 + N개 × 2세트」 그대로, 「하루 쉬면 힘의 날이 돌아와요」도 그날 유지', async () => {
+  const h = [R4('2026-12-01', 12, 'test')]; for (let i = 0; i < 13; i++) h.push(R4(PUPlan.kadd('2026-12-29', i), 6, 'train')); // 12월 29일부터 매일(복귀 첫 주는 1월 4일에 끝남), 측정은 41일 전
+  const init = { 'pu.hist': h, 'pu.plan': { days: { '2027-01-10': 'split' }, review: { week: '2027-01-11', action: 'keep', closed: true } }, 'pu.cfg2': { mode: 'train' } };
+  const w0 = await boot({ ls: makeLS(init), plan: PUPlan, clock: Date.parse('2027-01-11T12:00:00+09:00') });
+  assert.equal(w0.$('tPush').textContent, '오늘은 측정하는 날'); const rx = w0.$('tPlan').textContent; assert.match(rx, /^측정 1세트 \+ \d+개 × 2세트$/);
+  const after = JSON.parse(JSON.stringify(init)); after['pu.hist'].push(R4('2027-01-11', 12, 'test')); after['pu.plan'].days['2027-01-11'] = 'split';
+  const w = await boot({ ls: makeLS(after), plan: PUPlan, clock: Date.parse('2027-01-11T12:00:00+09:00') });
+  assert.equal(w.$('tPush').textContent, '오늘은 측정하는 날'); assert.equal(w.$('tPlan').textContent, rx, '측정 뒤에도 같은 구성'); assert.match(w.$('tCue').textContent, /하루 쉬면 힘의 날이 돌아와요/);
+});
