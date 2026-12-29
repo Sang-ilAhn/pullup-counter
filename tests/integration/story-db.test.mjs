@@ -63,8 +63,9 @@ describe('이야기·회차 댓글 — 권한·열린 화·제한(PGlite)', { sk
   });
 
   test('목록·본문은 열린 화만, 로그인해야', async () => {
-    const list = await as(ME, () => q('select id, ep, title, comments::int as c from public.story_list()'));
+    const list = await as(ME, () => q('select id, ep, title, comments::int as c, published_at is not null as dated from public.story_list()'));
     assert.deepEqual(list.map(r => r.id), ['s1-00', 's1-01']);
+    assert.ok(list.every(r => r.dated)); // 올린 날짜
     assert.equal(list[0].c, 0);
     assert.equal((await as(ME, () => q(`select body from public.story_read('s1-00')`)))[0].body, '본문 0');
     assert.equal((await as(ME, () => q(`select * from public.story_read('s1-02')`))).length, 0); // 안 열린 화
@@ -201,6 +202,45 @@ describe('행정반 소식 — 예약 공개·실제 공지는 로그인 전에�
   test('공개 시각 지난 것만, 새것부터 · 비로그인은 실제 공지만', async () => {
     assert.deepEqual((await as(ME, () => q('select title from public.unit_notices()'))).map(r => r.title), ['소식 나', '공지 가']);
     assert.deepEqual((await as(null, () => q('select title, kind from public.unit_notices()'), 'anon')), [{ title: '공지 가', kind: 'real' }]);
+  });
+});
+
+describe('이야기 조회수 — 30분 안 다시 열기는 안 셈(PGlite)', { skip }, () => {
+  let db;
+  const q = async (text, params) => (await db.query(text, params)).rows;
+  const as = async (uid, fn, role = 'authenticated') => {
+    await db.query(`select set_config('request.jwt.claim.sub', $1, false)`, [uid || '']);
+    await db.exec(`set role ${role}`);
+    try { return await fn(); } finally { await db.exec('reset role'); await db.query(`select set_config('request.jwt.claim.sub', '', false)`); }
+  };
+  const rejects = async (p, re) => { await assert.rejects(p, e => re.test(String(e.message || e))); };
+  const V = rows => rows.map(r => ({ views: Number(r.views), readers: Number(r.readers) }));
+  before(async () => {
+    db = await PGlite.create();
+    await db.exec(STUBS);
+    await db.exec(sqlFile('schema.sql'));
+    await db.exec(sqlFile('migrations/2026-12-29-story.sql'));
+    await db.exec(sqlFile('migrations/2026-12-29-story-views.sql'));
+    await db.exec(sqlFile('migrations/2026-12-29-story-views.sql'));
+    await db.query('insert into auth.users (id) values ($1), ($2)', [ME, YOU]);
+    await db.query(`insert into public.story_episodes (id, season, ep, title, body, published) values
+      ('s1-00', 1, 0, '가', '본문 0', true), ('s1-01', 1, 1, '나', '본문 1', true), ('s1-02', 1, 2, '다', '본문 2', false)`);
+  });
+  after(async () => { if (db) await db.close(); });
+
+  test('표 직접 조회 막힘, anon 거부, 안 열린 화 거부', async () => {
+    await as(ME, () => rejects(db.query('select * from public.story_views'), /permission denied/));
+    await as(null, () => rejects(db.query(`select * from public.story_view('s1-00')`), /permission denied/), 'anon');
+    await as(ME, () => rejects(db.query(`select * from public.story_view('s1-02')`), /열린 화가 아닙니다/));
+  });
+  test('처음 열면 1, 30분 안 다시 열면 그대로, 30분 지나면 +1, 다른 사람은 읽은 사람 +1', async () => {
+    assert.deepEqual(V(await as(ME, () => q(`select * from public.story_view('s1-00')`))), [{ views: 1, readers: 1 }]);
+    assert.deepEqual(V(await as(ME, () => q(`select * from public.story_view('s1-00')`))), [{ views: 1, readers: 1 }]);
+    await db.query(`update public.story_views set last_at = now() - interval '31 minutes'`);
+    assert.deepEqual(V(await as(ME, () => q(`select * from public.story_view('s1-00')`))), [{ views: 2, readers: 1 }]);
+    assert.deepEqual(V(await as(YOU, () => q(`select * from public.story_view('s1-00')`))), [{ views: 3, readers: 2 }]);
+    const list = await as(ME, () => q('select id, views::int, readers::int from public.story_view_list()'));
+    assert.deepEqual(list, [{ id: 's1-00', views: 3, readers: 2 }, { id: 's1-01', views: 0, readers: 0 }]);
   });
 });
 

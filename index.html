@@ -605,7 +605,7 @@ ol.ladder.lock li:not(.on):not(.cur){background:transparent;border:1px dashed va
 <script src="vendor/supabase-2.120.1.js"></script>
 <script>
 // 판 표시(빌드 날짜 + 식별자). game.js·sync.js를 고칠 때마다 이 한 곳만 올린다 — 옛 파일이 브라우저 캐시에 남아 판이 섞이는 것을 막는다
-const PU_BUILD = '20261229b';
+const PU_BUILD = '20261229c';
 // plan.js(나의 훈련 계획)는 quotes.js처럼 없어도 된다 — 못 받으면 앱은 예전 권장(최고 − 2)으로 돈다. 판 섞임 검사에는 넣지 않는다
 // story.js(이야기 본문 변환)도 없어도 된다 — 못 받으면 부대 탭만 「앱을 다시 열면 이야기가 보여요」
 document.write('<script src="game.js?v=' + PU_BUILD + '"><\/script><script src="sync.js?v=' + PU_BUILD + '"><\/script><script src="quotes.js?v=' + PU_BUILD + '"><\/script><script src="plan.js?v=' + PU_BUILD + '"><\/script><script src="story.js?v=' + PU_BUILD + '"><\/script>');
@@ -2349,7 +2349,7 @@ function boardLi(r) {
 /* 이야기(연재)·회차 댓글·반응 — 화면. 본문 변환은 story.js(PUStory), 서버는 sync.js story*. 로그인한 부대원만(시범 기간 올린 화 전부 공개).
    반응(좋아요·하이프·주 1회 슈퍼챗)은 별도 시스템이다 — 함수가 없거나 실패해도 본문·댓글은 그대로 보이고, 경험치·마일리지와 잇지 않는다.
    읽은 화(pu.storyRead)·본 댓글 시각(pu.storySeen)은 이 휴대폰에만 둔다. 늦게 온 응답·다른 계정의 응답은 버린다 */
-let stRows = [], stSeries = null, stRxList = {}, stCur = null, stSeq = 0, stCmSeq = 0, stRx = null, stRxBusy = false;
+let stRows = [], stSeries = null, stRxList = {}, stViews = {}, stCur = null, stSeq = 0, stCmSeq = 0, stRx = null, stRxBusy = false;
 const stGet = k => { try { const v = JSON.parse(localStorage.getItem(k) || '{}'); return v && typeof v === 'object' ? v : {}; } catch (e) { return {}; } };
 const stPut = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
 const stErr = e => String((e && e.message) || '').replace(/^story_[a-z_]+:\s*/, '');
@@ -2358,7 +2358,7 @@ const stReady = () => !!(window.PUStory && PUSync.storyList);
 function stShowHome(on) { $('stHome').classList.toggle('hidden', !on); $('stView').classList.toggle('hidden', on); }
 async function drawUnit() {
   const u = PUSync.user, my = ++stSeq;
-  if (!u) { stRows = []; stRxList = {}; stCur = null; stShowHome(true); $('stHeadT').textContent = '이야기'; $('stHeadNote').textContent = '로그인하면 연재 소설을 볼 수 있어요.'; $('stList').innerHTML = ''; return; }
+  if (!u) { stRows = []; stRxList = {}; stViews = {}; stCur = null; stShowHome(true); $('stHeadT').textContent = '이야기'; $('stHeadNote').textContent = '로그인하면 연재 소설을 볼 수 있어요.'; $('stList').innerHTML = ''; return; }
   if (tab !== 'Unit' || stCur) return; // 부대 탭이 보일 때만 받는다. 화를 읽는 중이면 그대로 둔다
   drawNotices(); ntMarkSeen(); // 행정반 소식: 「새」 표시를 그린 뒤 본 것으로 적는다(다음에 열면 지워짐)
   if (!stReady()) { $('stHeadNote').textContent = '앱을 다시 열면 이야기가 보여요.'; return; }
@@ -2369,6 +2369,7 @@ async function drawUnit() {
     if (stale()) return;
     stRows = rows; stSeries = series[0] || null; drawUnitHead(); drawUnitList(); newsEps = rows; drawNews();
     try { const rx = await PUSync.storyReactionList(); if (stale()) return; stRxList = Object.fromEntries(rx.map(r => [r.id, r])); drawUnitList(); } catch (e) { stRxList = {}; }
+    try { const vw = PUSync.storyViewList ? await PUSync.storyViewList() : []; if (stale()) return; stViews = Object.fromEntries(vw.map(r => [r.id, r])); drawUnitList(); } catch (e) { stViews = {}; } // 조회수 함수가 없으면 조회수만 뺀다
   } catch (e) {
     if (stale()) return;
     $('stHeadNote').textContent = stMissing(e) ? '이야기 준비 중이에요. 곧 열려요.' : '연결되면 보여 드려요.'; $('stList').innerHTML = '';
@@ -2382,8 +2383,7 @@ function drawUnitList() {
   if (!stRows.length) { $('stList').innerHTML = '<li class="empty">아직 열린 화가 없어요.</li>'; return; }
   const seen = stGet('pu.storySeen'), read = stGet('pu.storyRead');
   $('stList').innerHTML = stRows.map(r => {
-    const x = stRxList[r.id] || {}, n = k => Number(x[k]) || 0;
-    const meta = [n('likes') ? '❤️ ' + n('likes') : '', n('hypes') ? '🔥 ' + n('hypes') : '', n('superchats') ? '⭐ ' + n('superchats') : '', '댓글 ' + (Number(r.comments) || 0)].filter(Boolean).join(' · ');
+    const meta = PUStory.listMeta(stViews[r.id], stRxList[r.id], r.comments, r.published_at ? PUStory.commentTime(r.published_at, Date.now(), 'Asia/Seoul') : ''); // 조회수가 맨 앞, 끝에 올린 날짜
     const mark = !read[r.id] ? ' <span class="stnew">새 화</span>' : PUStory.hasNew(r, seen) ? ' <span class="stdot" role="img" aria-label="새 댓글"></span>' : '';
     return `<li><button class="stitem" data-id="${esc(r.id)}"><span class="t"><b>${Number(r.ep)}화</b> ${esc(r.title)}${mark}</span><span class="m">${meta}</span></button></li>`;
   }).join('');
@@ -2399,7 +2399,8 @@ async function drawEpisode(id) {
     const ep = await PUSync.storyRead(id);
     if (my !== stSeq || stCur !== id) return;
     if (!ep) { $('stBody').innerHTML = '<p class="empty">아직 열리지 않은 화예요.</p>'; return; }
-    $('stKicker').textContent = `${stSeries ? stSeries.title + ' · ' : ''}${Number(ep.ep)}화`;
+    const kick = `${stSeries ? stSeries.title + ' · ' : ''}${Number(ep.ep)}화`; $('stKicker').dataset.base = kick;
+    $('stKicker').textContent = kick + (stViews[id] ? ` · 조회 ${Number(stViews[id].views) || 0}` : '');
     $('stTitle').textContent = ep.title;
     $('stBody').innerHTML = PUStory.renderBody(ep.body);
     const by = stSeries ? esc(stSeries.author) : '';
@@ -2408,8 +2409,17 @@ async function drawEpisode(id) {
     const i = stRows.findIndex(r => r.id === id), nx = i >= 0 ? stRows[i + 1] : null;
     if (nx) { $('stNext').textContent = `다음 화 · ${nx.title}`; $('stNext').dataset.id = nx.id; $('stNext').classList.remove('hidden'); }
     const read = stGet('pu.storyRead'); read[id] = 1; stPut('pu.storyRead', read); drawNews();
-    drawReact(id); drawSuperchats(id); drawComments(id);
+    recordView(id); drawReact(id); drawSuperchats(id); drawComments(id);
   } catch (e) { if (my !== stSeq) return; $('stBody').innerHTML = `<p class="empty">${stMissing(e) ? '이야기 준비 중이에요.' : '연결되면 보여 드려요.'}</p>`; }
+}
+// 조회수: 본문을 받은 뒤 한 번 센다(같은 사람 30분 안 다시 열기는 서버가 세지 않는다). 실패해도 읽기는 그대로
+async function recordView(id) {
+  if (!PUSync.storyView) return;
+  try {
+    const v = await PUSync.storyView(id); if (!v) return;
+    stViews[id] = { id, views: v.views, readers: v.readers };
+    if (stCur === id) $('stKicker').textContent = `${$('stKicker').dataset.base || ''} · 조회 ${Number(v.views) || 0}`;
+  } catch (e) {}
 }
 async function drawReact(id) {
   if (!PUSync.storyReactions) return;

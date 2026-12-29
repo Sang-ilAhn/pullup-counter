@@ -79,7 +79,14 @@ function newsSummary(eps, read, notices, seen) {
   return { unread: unread.length, notices: fresh.length, lines };
 }
 
-const api = { renderBody, splitEpisodes, cleanComment, hasNew, commentTime, newsSummary, COMMENT_MAX };
+// 목록 한 줄 지표(끝에 올린 날짜): 조회수가 맨 앞(늘 보임 — 서버에서 못 받았으면 뺀다), 반응은 0이면 빼고, 댓글은 늘. v = {views}, x = {likes, hypes, superchats}
+function listMeta(v, x, comments, date) {
+  const n = (o, k) => (o && Number(o[k])) || 0;
+  return [v ? '조회 ' + n(v, 'views') : '', n(x, 'likes') ? '❤️ ' + n(x, 'likes') : '', n(x, 'hypes') ? '🔥 ' + n(x, 'hypes') : '',
+    n(x, 'superchats') ? '⭐ ' + n(x, 'superchats') : '', '댓글 ' + (Number(comments) || 0), date || ''].filter(Boolean).join(' · ');
+}
+
+const api = { renderBody, splitEpisodes, cleanComment, hasNew, commentTime, newsSummary, listMeta, COMMENT_MAX };
 root.PUStory = api;
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -19,3 +19,5 @@ done
 echo "8) story_read 비로그인 호출(거부되어야 함):"; curl -s -o /dev/null -w "%{http_code}\n" "${H[@]}" -X POST "$B/rest/v1/rpc/story_read" -d '{"eid":"s1-00"}'
 echo "9) unit_notices 표 읽기(permission denied여야 함):"; curl -s "${H[@]}" "$B/rest/v1/unit_notices?select=*&limit=1"; echo
 echo "10) unit_notices() 비로그인 호출(실제 공지만 와야 함, 200):"; curl -s "${H[@]}" -X POST "$B/rest/v1/rpc/unit_notices" -d '{}' | head -c 300; echo
+echo "11) story_views 표 읽기(permission denied여야 함):"; curl -s "${H[@]}" "$B/rest/v1/story_views?select=*&limit=1"; echo
+echo "12) story_view_list 비로그인 호출(거부되어야 함):"; curl -s -o /dev/null -w "%{http_code}\n" "${H[@]}" -X POST "$B/rest/v1/rpc/story_view_list" -d '{}'

@@ -66,3 +66,10 @@ test('첫 화면 새 소식: 소식 먼저·연재 다음, 읽은 화·본 소�
   assert.deepEqual(S.newsSummary(null, null, null, null).lines, []);
   assert.equal(S.newsSummary([], {}, [{ id: 1, kind: 'unit', title: '철봉일보', publish_at: '2026-12-29T00:00:00Z' }], '').lines[0].text, '행정반 소식 · 철봉일보');
 });
+
+test('목록 지표: 조회수가 맨 앞, 0인 반응은 빼고 댓글은 늘', () => {
+  assert.equal(S.listMeta({ views: 12 }, { likes: 3, hypes: 0, superchats: 1 }, 2), '조회 12 · ❤️ 3 · ⭐ 1 · 댓글 2');
+  assert.equal(S.listMeta({ views: 0 }, null, 0), '조회 0 · 댓글 0');
+  assert.equal(S.listMeta(null, { likes: 1 }, '4'), '❤️ 1 · 댓글 4'); // 조회수를 못 받았으면 뺀다
+  assert.equal(S.listMeta({ views: 5 }, null, 1, '12. 29.'), '조회 5 · 댓글 1 · 12. 29.');
+});

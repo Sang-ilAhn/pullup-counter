@@ -8,7 +8,7 @@
 --   표 story_episodes(원고), story_comments(댓글). 둘 다 RLS를 켜고 정책을 두지 않는다 + 표 권한을 모두 거둔다 → 직접 조회·쓰기 불가.
 --   함수(security definer, search_path = '', 로그인 필수 — auth.uid()가 null이면 빈 결과·예외):
 --     story_series()               시즌 제목·작가 이름·작가 소개(작가 팬덤 — 화 끝에 작가 이름과 「작가의 말」을 붙인다)
---     story_list()                 열린 화 목록 {id, season, ep, title, comments, last_comment_at}
+--     story_list()                 열린 화 목록 {id, season, ep, title, comments, last_comment_at, published_at}
 --     story_read(eid)              열린 화 본문 {id, season, ep, title, body, author_note}
 --     story_comments(eid)          그 화 댓글 {id, nickname, body, created_at, is_mine} 오래된 순
 --     story_comment_add(eid, body) 댓글 쓰기 → 새 id. 앞뒤 공백 뺀 1~200자, 같은 사람 10초에 1개·하루 30개까지
@@ -31,11 +31,14 @@ create table if not exists public.story_episodes (
   body text not null check (char_length(body) between 1 and 20000),
   author_note text check (author_note is null or char_length(author_note) <= 1000),
   published boolean not null default false,
+  published_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   unique (season, ep)
 );
 alter table public.story_episodes add column if not exists author_note text
   check (author_note is null or char_length(author_note) <= 1000);
+-- 올린 날짜(목록에 보인다). 처음 열 때(published를 true로 바꿀 때) now()로 적는다 — 원고를 고쳐도 바뀌지 않는다
+alter table public.story_episodes add column if not exists published_at timestamptz not null default now();
 create table if not exists public.story_series (
   season int primary key check (season between 1 and 99),
   title text not null check (char_length(title) between 1 and 60),
@@ -67,14 +70,14 @@ $$;
 
 drop function if exists public.story_list();
 create function public.story_list()
-returns table (id text, season int, ep int, title text, comments bigint, last_comment_at timestamptz)
+returns table (id text, season int, ep int, title text, comments bigint, last_comment_at timestamptz, published_at timestamptz)
 language sql stable security definer set search_path = '' as $$
   select e.id, e.season, e.ep, e.title,
-         count(c.id) as comments, max(c.created_at) as last_comment_at
+         count(c.id) as comments, max(c.created_at) as last_comment_at, e.published_at
   from public.story_episodes e
   left join public.story_comments c on c.episode_id = e.id
   where e.published and auth.uid() is not null
-  group by e.id, e.season, e.ep, e.title
+  group by e.id, e.season, e.ep, e.title, e.published_at
   order by e.season, e.ep;
 $$;
 
