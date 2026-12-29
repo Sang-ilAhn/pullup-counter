@@ -2,13 +2,18 @@
 --
 -- 설계: docs/superpowers/specs/2026-12-23-ui-redesign-design.md 10절(이야기) + 10-1절(회차 댓글, 2026-12-29 사용자 결정).
 -- 사용자 결정(2026-12-29): 시범 기간에는 올린 화(published)를 로그인한 부대원 모두에게 연다(호봉 잠금은 시즌을 다 쓴 뒤).
+-- 사용자 결정(2026-12-29 오후): 호봉 잠금은 하지 않는다(14화에 약 7개월 — 「진급을 해야 볼 수 있는 것은 너무하다」).
+--   대신 날짜 연재: published_at(공개 시각)이 지난 화는 모두에게 열린다. 아직 안 열린 화 가운데 가장 이른 한 화는
+--   오늘(한국 시간) 1개 이상 한 세트가 있는 사람에게 먼저 열린다(「한 번 땡기고 봅시다!」). 그다음 화부터는 목록에도 안 보인다.
 --   회차마다 댓글을 단다. 그 화를 볼 수 있는 사람만 그 화 댓글을 보고 쓴다(시범 기간에는 로그인한 부대원 전원).
 -- 원고는 공개 저장소에 넣지 않는다(미리 읽기 방지). 이 파일은 표·함수만 만들고, 원고는 비공개 저장소에서 따로 insert한다.
 -- 하는 일
 --   표 story_episodes(원고), story_comments(댓글). 둘 다 RLS를 켜고 정책을 두지 않는다 + 표 권한을 모두 거둔다 → 직접 조회·쓰기 불가.
 --   함수(security definer, search_path = '', 로그인 필수 — auth.uid()가 null이면 빈 결과·예외):
 --     story_series()               시즌 제목·작가 이름·작가 소개(작가 팬덤 — 화 끝에 작가 이름과 「작가의 말」을 붙인다)
---     story_list()                 열린 화 목록 {id, season, ep, title, comments, last_comment_at, published_at}
+--     story_list()                 열린 화 + 다음 한 화 {id, season, ep, title, comments, last_comment_at, published_at, status}
+--                                  status: open(공개됨) · early(오늘 땡겨서 먼저 열림) · locked(다음 화, 아직 잠김 — 제목·공개 시각만)
+--     story_can_read(eid)          이 사람이 지금 이 화를 읽을 수 있나(아래 모든 함수가 이것으로 거른다. 직접 부를 수 없다)
 --     story_read(eid)              열린 화 본문 {id, season, ep, title, body, author_note}
 --     story_comments(eid)          그 화 댓글 {id, nickname, body, created_at, is_mine} 오래된 순
 --     story_comment_add(eid, body) 댓글 쓰기 → 새 id. 앞뒤 공백 뺀 1~200자, 같은 사람 10초에 1개·하루 30개까지
@@ -60,6 +65,34 @@ alter table public.story_comments enable row level security;
 alter table public.story_series enable row level security;
 revoke all on public.story_episodes, public.story_comments, public.story_series from public, anon, authenticated;
 
+-- 오늘(한국 시간) 1개 이상 한 세트가 있나. 지운 세트는 「훈련 0개」로 남으므로 n >= 1이 거른다
+create or replace function public.story_pulled_today()
+returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (
+    select 1 from public.sets s
+    where s.user_id = auth.uid() and s.n >= 1
+      and s.at >= ((now() at time zone 'Asia/Seoul')::date)::timestamp at time zone 'Asia/Seoul'
+      and s.at < ((now() at time zone 'Asia/Seoul')::date + 1)::timestamp at time zone 'Asia/Seoul');
+$$;
+-- 아직 공개 시각이 안 된 화 가운데 가장 이른 한 화(다음 화)
+create or replace function public.story_next_id()
+returns text
+language sql stable security definer set search_path = '' as $$
+  select e.id from public.story_episodes e
+  where e.published and e.published_at > now()
+  order by e.published_at, e.season, e.ep limit 1;
+$$;
+create or replace function public.story_can_read(eid text)
+returns boolean
+language sql stable security definer set search_path = '' as $$
+  select auth.uid() is not null and exists (
+    select 1 from public.story_episodes e
+    where e.id = eid and e.published
+      and (e.published_at <= now() or (e.id = public.story_next_id() and public.story_pulled_today())));
+$$;
+revoke all on function public.story_pulled_today(), public.story_next_id(), public.story_can_read(text) from public, anon, authenticated;
+
 drop function if exists public.story_series();
 create function public.story_series()
 returns table (season int, title text, author text, author_bio text)
@@ -70,13 +103,15 @@ $$;
 
 drop function if exists public.story_list();
 create function public.story_list()
-returns table (id text, season int, ep int, title text, comments bigint, last_comment_at timestamptz, published_at timestamptz)
+returns table (id text, season int, ep int, title text, comments bigint, last_comment_at timestamptz, published_at timestamptz, status text)
 language sql stable security definer set search_path = '' as $$
+  with nx as (select public.story_next_id() as id), pulled as (select public.story_pulled_today() as ok)
   select e.id, e.season, e.ep, e.title,
-         count(c.id) as comments, max(c.created_at) as last_comment_at, e.published_at
+         count(c.id) as comments, max(c.created_at) as last_comment_at, e.published_at,
+         case when e.published_at <= now() then 'open' when (select ok from pulled) then 'early' else 'locked' end as status
   from public.story_episodes e
   left join public.story_comments c on c.episode_id = e.id
-  where e.published and auth.uid() is not null
+  where e.published and auth.uid() is not null and (e.published_at <= now() or e.id = (select id from nx))
   group by e.id, e.season, e.ep, e.title, e.published_at
   order by e.season, e.ep;
 $$;
@@ -87,7 +122,7 @@ returns table (id text, season int, ep int, title text, body text, author_note t
 language sql stable security definer set search_path = '' as $$
   select e.id, e.season, e.ep, e.title, e.body, e.author_note
   from public.story_episodes e
-  where e.id = eid and e.published and auth.uid() is not null;
+  where e.id = eid and public.story_can_read(e.id);
 $$;
 
 drop function if exists public.story_comments(text);
@@ -96,9 +131,8 @@ returns table (id bigint, nickname text, body text, created_at timestamptz, is_m
 language sql stable security definer set search_path = '' as $$
   select c.id, coalesce(p.nickname, '부대원') as nickname, c.body, c.created_at, c.user_id = auth.uid() as is_mine
   from public.story_comments c
-  join public.story_episodes e on e.id = c.episode_id and e.published
   left join public.profiles p on p.id = c.user_id
-  where c.episode_id = eid and auth.uid() is not null
+  where c.episode_id = eid and public.story_can_read(eid)
   order by c.created_at, c.id;
 $$;
 
@@ -115,7 +149,7 @@ begin
   if char_length(b) < 1 or char_length(b) > 200 then
     raise exception 'story_comment_add: 댓글은 1~200자입니다' using errcode = '22023';
   end if;
-  if not exists (select 1 from public.story_episodes e where e.id = eid and e.published) then
+  if not public.story_can_read(eid) then
     raise exception 'story_comment_add: 열린 화가 아닙니다' using errcode = '22023';
   end if;
   if exists (select 1 from public.story_comments c where c.user_id = me and c.created_at > now() - interval '10 seconds') then

@@ -22,6 +22,7 @@
 -- 되돌리기: drop function if exists public.story_reaction_list(), public.story_reactions(text), public.story_react(text, text, boolean),
 --   public.story_superchats(text), public.story_superchat_add(text, text); drop table if exists public.story_reactions, public.story_superchats;
 
+-- 2026-12-29 오후: 「열린 화」는 story.sql의 story_can_read(eid)로 거른다(날짜 연재 + 오늘 한 세트면 다음 한 화 먼저). story.sql을 먼저 적용한다.
 begin;
 
 create table if not exists public.story_reactions (
@@ -64,7 +65,7 @@ language sql stable security definer set search_path = '' as $$
          (select count(*) from public.story_reactions r where r.episode_id = e.id and r.kind = 'hype') as hypes,
          (select count(*) from public.story_superchats s where s.episode_id = e.id) as superchats
   from public.story_episodes e
-  where e.published and auth.uid() is not null
+  where public.story_can_read(e.id)
   order by e.season, e.ep;
 $$;
 
@@ -78,7 +79,7 @@ language sql stable security definer set search_path = '' as $$
          exists (select 1 from public.story_reactions r where r.episode_id = e.id and r.kind = 'hype' and r.user_id = auth.uid()),
          exists (select 1 from public.story_superchats s where s.user_id = auth.uid() and s.week_start = public.story_week_kst())
   from public.story_episodes e
-  where e.id = eid and e.published and auth.uid() is not null;
+  where e.id = eid and public.story_can_read(e.id);
 $$;
 
 drop function if exists public.story_react(text, text, boolean);
@@ -91,7 +92,7 @@ begin
   if kind is null or kind not in ('like', 'hype') then
     raise exception 'story_react: 반응 종류가 틀렸습니다' using errcode = '22023';
   end if;
-  if not exists (select 1 from public.story_episodes e where e.id = eid and e.published) then
+  if not exists (select 1 from public.story_episodes e where e.id = eid and public.story_can_read(e.id)) then
     raise exception 'story_react: 열린 화가 아닙니다' using errcode = '22023';
   end if;
   if on_ then
@@ -110,7 +111,7 @@ returns table (id bigint, nickname text, body text, created_at timestamptz, is_m
 language sql stable security definer set search_path = '' as $$
   select s.id, coalesce(p.nickname, '부대원') as nickname, s.body, s.created_at, s.user_id = auth.uid() as is_mine
   from public.story_superchats s
-  join public.story_episodes e on e.id = s.episode_id and e.published
+  join public.story_episodes e on e.id = s.episode_id and public.story_can_read(e.id)
   left join public.profiles p on p.id = s.user_id
   where s.episode_id = eid and auth.uid() is not null
   order by s.created_at, s.id;
@@ -130,7 +131,7 @@ begin
   if char_length(b) < 1 or char_length(b) > 40 then
     raise exception 'story_superchat_add: 슈퍼챗은 1~40자입니다' using errcode = '22023';
   end if;
-  if not exists (select 1 from public.story_episodes e where e.id = eid and e.published) then
+  if not exists (select 1 from public.story_episodes e where e.id = eid and public.story_can_read(e.id)) then
     raise exception 'story_superchat_add: 열린 화가 아닙니다' using errcode = '22023';
   end if;
   if exists (select 1 from public.story_superchats s where s.user_id = me and s.week_start = wk) then

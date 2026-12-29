@@ -12,6 +12,7 @@
 -- 다시 실행해도 안전하다. 한 트랜잭션.
 -- 되돌리기: drop function if exists public.story_view(text), public.story_view_list(); drop table if exists public.story_views;
 
+-- 2026-12-29 오후: 「열린 화」는 story.sql의 story_can_read(eid)로 거른다(날짜 연재 + 오늘 한 세트면 다음 한 화 먼저). story.sql을 먼저 적용한다.
 begin;
 
 create table if not exists public.story_views (
@@ -33,7 +34,7 @@ language plpgsql volatile security definer set search_path = '' as $$
 declare me uuid := auth.uid();
 begin
   if me is null then raise exception 'story_view: 로그인이 필요합니다' using errcode = '42501'; end if;
-  if not exists (select 1 from public.story_episodes e where e.id = eid and e.published) then
+  if not exists (select 1 from public.story_episodes e where e.id = eid and public.story_can_read(e.id)) then
     raise exception 'story_view: 열린 화가 아닙니다' using errcode = '22023';
   end if;
   insert into public.story_views as v (episode_id, user_id) values (eid, me)
@@ -52,7 +53,7 @@ language sql stable security definer set search_path = '' as $$
   select e.id, coalesce(sum(s.views), 0)::bigint, count(s.user_id)::bigint
   from public.story_episodes e
   left join public.story_views s on s.episode_id = e.id
-  where e.published and auth.uid() is not null
+  where public.story_can_read(e.id)
   group by e.id, e.season, e.ep
   order by e.season, e.ep;
 $$;

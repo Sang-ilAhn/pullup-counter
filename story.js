@@ -62,7 +62,7 @@ function commentTime(iso, now, tz) {
 // 첫 화면 새 소식(운동 탭 맨 위 줄·부대 탭 점): 안 본 행정반 소식(seen 시각 뒤에 공개된 것, 새것부터 온다)과
 // 안 읽은 연재(read에 없는 열린 화). 줄은 소식 먼저, 연재 다음 — 최대 두 줄. go = 누르면 갈 곳 {notice: id} / {ep: id}
 function newsSummary(eps, read, notices, seen) {
-  const unread = (Array.isArray(eps) ? eps : []).filter(r => r && !(read && read[r.id]));
+  const unread = (Array.isArray(eps) ? eps : []).filter(r => r && r.status !== 'locked' && !(read && read[r.id])); // 잠긴 다음 화는 「새 연재」가 아니다
   const s = Date.parse(seen || '') || 0;
   const fresh = (Array.isArray(notices) ? notices : []).filter(n => n && (Date.parse(n.publish_at) || 0) > s);
   const lines = [];
@@ -86,7 +86,37 @@ function listMeta(v, x, comments, date) {
     n(x, 'superchats') ? '⭐ ' + n(x, 'superchats') : '', '댓글 ' + (Number(comments) || 0), date || ''].filter(Boolean).join(' · ');
 }
 
-const api = { renderBody, splitEpisodes, cleanComment, hasNew, commentTime, newsSummary, listMeta, COMMENT_MAX };
+// 공개 시각 문구(한국 시간): 「오늘 오전 7:00」「내일 오전 7:00」「1월 4일(월) 오전 7:00」
+function openAtText(iso, now, tz) {
+  const d = new Date(iso), n = new Date(now == null ? Date.now() : now), o = { timeZone: tz || undefined };
+  if (isNaN(d)) return '';
+  const ymd = x => x.toLocaleDateString('en-CA', o);
+  const t = d.toLocaleTimeString('ko-KR', Object.assign({ hour: 'numeric', minute: '2-digit' }, o));
+  if (ymd(d) === ymd(n)) return '오늘 ' + t;
+  if (ymd(d) === ymd(new Date(n.getTime() + 864e5))) return '내일 ' + t;
+  const p = {}; new Intl.DateTimeFormat('ko-KR', Object.assign({ month: 'numeric', day: 'numeric', weekday: 'short' }, o)).formatToParts(d).forEach(x => { p[x.type] = x.value; });
+  return `${p.month}월 ${p.day}일(${p.weekday}) ${t}`;
+}
+// 잠긴 다음 화를 눌렀을 때의 권고(2026-12-29 사용자: 「다음 화를 누르려고 하면 "한 번 땡기고 봅시다!"라고 권고」).
+// 오늘(한국 시간) 1개 이상 한 세트가 있으면 다음 한 화가 먼저 열린다. pulledHere = 이 휴대폰에는 오늘 세트가 있는데 서버에 아직 안 올라감
+function pullPrompt(row, now, tz, pulledHere) {
+  const when = row && row.published_at ? openAtText(row.published_at, now, tz) : '';
+  const ep = row && row.ep != null ? `${Number(row.ep)}화를` : '다음 화를';
+  return {
+    title: '한 번 땡기고 봅시다!',
+    note: pulledHere ? '오늘 땡긴 기록을 올리는 중이에요. 올라가면 바로 열려요.'
+      : `오늘 턱걸이 1세트(1개 이상)를 하면 ${ep} 지금 볼 수 있어요.${when ? ` 안 해도 ${when}에 열려요.` : ''}`,
+  };
+}
+// 목록 줄의 잠김·먼저 열림 안내
+function lockLine(row, now, tz) {
+  const when = row && row.published_at ? openAtText(row.published_at, now, tz) : '';
+  if (!row || row.status === 'open' || !row.status) return '';
+  if (row.status === 'early') return `땡겨서 먼저 열림${when ? ` · ${when} 공개` : ''}`;
+  return `${when ? when + ' 공개 · ' : ''}한 번 땡기면 지금 열려요`;
+}
+
+const api = { renderBody, splitEpisodes, cleanComment, hasNew, commentTime, newsSummary, listMeta, openAtText, pullPrompt, lockLine, COMMENT_MAX };
 root.PUStory = api;
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

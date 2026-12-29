@@ -73,3 +73,27 @@ test('목록 지표: 조회수가 맨 앞, 0인 반응은 빼고 댓글은 늘',
   assert.equal(S.listMeta(null, { likes: 1 }, '4'), '❤️ 1 · 댓글 4'); // 조회수를 못 받았으면 뺀다
   assert.equal(S.listMeta({ views: 5 }, null, 1, '12. 29.'), '조회 5 · 댓글 1 · 12. 29.');
 });
+
+// 날짜 연재 + 「한 번 땡기고 봅시다!」(2026-12-29)
+test('공개 시각 문구: 오늘·내일·그 뒤(한국 시간)', () => {
+  const now = Date.parse('2026-12-29T05:00:00Z'); // 12-29(화) 14:00 KST
+  assert.equal(S.openAtText('2026-12-29T22:00:00Z', now, 'Asia/Seoul'), '내일 오전 7:00'); // 12-30 07:00 KST
+  assert.equal(S.openAtText('2026-12-29T08:00:00Z', now, 'Asia/Seoul'), '오늘 오후 5:00');
+  assert.equal(S.openAtText('2027-01-03T22:00:00Z', now, 'Asia/Seoul'), '1월 4일(월) 오전 7:00');
+  assert.equal(S.openAtText('엉터리', now, 'Asia/Seoul'), '');
+});
+test('잠긴 다음 화 권고·목록 안내', () => {
+  const now = Date.parse('2026-12-29T05:00:00Z'), row = { id: 's1-05', ep: 5, status: 'locked', published_at: '2026-12-29T22:00:00Z' };
+  assert.deepEqual(S.pullPrompt(row, now, 'Asia/Seoul', false),
+    { title: '한 번 땡기고 봅시다!', note: '오늘 턱걸이 1세트(1개 이상)를 하면 5화를 지금 볼 수 있어요. 안 해도 내일 오전 7:00에 열려요.' });
+  assert.equal(S.pullPrompt(row, now, 'Asia/Seoul', true).note, '오늘 땡긴 기록을 올리는 중이에요. 올라가면 바로 열려요.');
+  assert.equal(S.lockLine(row, now, 'Asia/Seoul'), '내일 오전 7:00 공개 · 한 번 땡기면 지금 열려요');
+  assert.equal(S.lockLine(Object.assign({}, row, { status: 'early' }), now, 'Asia/Seoul'), '땡겨서 먼저 열림 · 내일 오전 7:00 공개');
+  assert.equal(S.lockLine({ status: 'open' }, now, 'Asia/Seoul'), '');
+});
+test('새 소식: 잠긴 다음 화는 안 읽은 연재로 치지 않는다(먼저 열린 화는 친다)', () => {
+  const eps = [{ id: 's1-04', ep: 4, title: '라', status: 'open' }, { id: 's1-05', ep: 5, title: '마', status: 'locked' }];
+  assert.equal(S.newsSummary(eps, { 's1-04': 1 }, [], '').unread, 0);
+  eps[1].status = 'early';
+  assert.deepEqual(S.newsSummary(eps, { 's1-04': 1 }, [], '').lines, [{ text: '새 연재 · 5화 「마」', go: { ep: 's1-05' } }]);
+});

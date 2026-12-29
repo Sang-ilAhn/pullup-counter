@@ -244,3 +244,71 @@ describe('이야기 조회수 — 30분 안 다시 열기는 안 셈(PGlite)', {
   });
 });
 
+
+// 날짜 연재 + 「한 번 땡기고 봅시다!」(2026-12-29 사용자 결정): 공개 시각이 지난 화는 모두, 다음 한 화는 오늘(한국 시간) 1개 이상 한 사람만 먼저
+describe('이야기 날짜 연재 — 오늘 한 세트면 다음 한 화 먼저(PGlite)', { skip }, () => {
+  let db;
+  const q = async (text, params) => (await db.query(text, params)).rows;
+  const as = async (uid, fn, role = 'authenticated') => {
+    await db.query(`select set_config('request.jwt.claim.sub', $1, false)`, [uid || '']);
+    await db.exec(`set role ${role}`);
+    try { return await fn(); } finally { await db.exec('reset role'); await db.query(`select set_config('request.jwt.claim.sub', '', false)`); }
+  };
+  const rejects = async (p, re) => { await assert.rejects(p, e => re.test(String(e.message || e))); };
+  const list = uid => as(uid, () => q('select id, status from public.story_list()'));
+  const canRead = async (uid, id) => (await as(uid, () => q(`select id from public.story_read($1)`, [id]))).length === 1;
+  let n = 0;
+  const addSet = (uid, at, reps) => db.query(`insert into public.sets (id, user_id, at, mode, n, xp) values ($1, $2, ${at}, 'train', $3, 0)`,
+    [`00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`, uid, reps]);
+  before(async () => {
+    db = await PGlite.create();
+    await db.exec(STUBS);
+    await db.exec(sqlFile('schema.sql'));
+    await db.exec(sqlFile('migrations/2026-12-29-story.sql'));
+    await db.exec(sqlFile('migrations/2026-12-29-story.sql')); // 다시 실행해도 안전
+    await db.exec(sqlFile('migrations/2026-12-29-story-reactions.sql'));
+    await db.exec(sqlFile('migrations/2026-12-29-story-views.sql'));
+    await db.query('insert into auth.users (id) values ($1), ($2)', [ME, YOU]);
+    await db.query(`insert into public.story_episodes (id, season, ep, title, body, published, published_at) values
+      ('s1-00', 1, 0, '가', '본문 0', true, now() - interval '1 day'),
+      ('s1-01', 1, 1, '나', '본문 1', true, now() + interval '1 hour'),
+      ('s1-02', 1, 2, '다', '본문 2', true, now() + interval '1 day'),
+      ('s1-03', 1, 3, '라', '본문 3', false, now() - interval '1 day')`);
+  });
+  after(async () => { if (db) await db.close(); });
+
+  test('도우미 함수는 직접 부를 수 없다', async () => {
+    await as(ME, () => rejects(db.query(`select public.story_can_read('s1-00')`), /permission denied/));
+    await as(ME, () => rejects(db.query('select public.story_pulled_today()'), /permission denied/));
+  });
+  test('세트가 없으면: 공개된 화 + 다음 한 화(잠김, 제목만). 다음 화 본문·댓글·반응·조회는 막힌다', async () => {
+    assert.deepEqual(await list(ME), [{ id: 's1-00', status: 'open' }, { id: 's1-01', status: 'locked' }]);
+    assert.equal(await canRead(ME, 's1-00'), true);
+    assert.equal(await canRead(ME, 's1-01'), false);
+    await as(ME, () => rejects(db.query(`select public.story_comment_add('s1-01', '먼저')`), /열린 화가 아닙니다/));
+    await as(ME, () => rejects(db.query(`select * from public.story_react('s1-01', 'like', true)`), /열린 화가 아닙니다/));
+    await as(ME, () => rejects(db.query(`select * from public.story_view('s1-01')`), /열린 화가 아닙니다/));
+    assert.equal((await as(ME, () => q(`select * from public.story_comments('s1-01')`))).length, 0);
+  });
+  test('지운 세트(0개)·어제 세트는 치지 않는다', async () => {
+    await addSet(YOU, 'now()', 0);
+    await addSet(YOU, `now() - interval '1 day'`, 5);
+    assert.deepEqual(await list(YOU), [{ id: 's1-00', status: 'open' }, { id: 's1-01', status: 'locked' }]);
+    assert.equal(await canRead(YOU, 's1-01'), false);
+  });
+  test('오늘 1개 이상 하면 다음 한 화만 먼저 열린다(그다음 화는 여전히 안 보임)', async () => {
+    await addSet(ME, 'now()', 1);
+    assert.deepEqual(await list(ME), [{ id: 's1-00', status: 'open' }, { id: 's1-01', status: 'early' }]);
+    assert.equal(await canRead(ME, 's1-01'), true);
+    assert.equal(await canRead(ME, 's1-02'), false);
+    assert.equal(await canRead(ME, 's1-03'), false); // 안 올린 화
+    assert.ok(Number((await as(ME, () => q(`select public.story_comment_add('s1-01', '먼저 봤다') as id`)))[0].id) > 0);
+    assert.equal((await as(ME, () => q(`select * from public.story_view('s1-01')`))).length, 1);
+    assert.deepEqual((await as(YOU, () => q(`select id from public.story_view_list()`))).map(r => r.id), ['s1-00']); // 못 여는 사람 목록에는 안 나온다
+  });
+  test('공개 시각이 지나면 모두에게 열리고, 그다음 화가 다음 화가 된다', async () => {
+    await db.query(`update public.story_episodes set published_at = now() - interval '1 minute' where id = 's1-01'`);
+    assert.deepEqual(await list(YOU), [{ id: 's1-00', status: 'open' }, { id: 's1-01', status: 'open' }, { id: 's1-02', status: 'locked' }]);
+    assert.deepEqual(await list(ME), [{ id: 's1-00', status: 'open' }, { id: 's1-01', status: 'open' }, { id: 's1-02', status: 'early' }]);
+  });
+});

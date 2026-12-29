@@ -165,6 +165,8 @@ ol.ladder li b{display:block;font:800 16px/1 "Barlow Condensed",system-ui,sans-s
 .sclist{list-style:none;margin:8px 0;padding:0;display:grid;gap:6px}
 .sclist li{display:block;background:light-dark(#fff4d6,#3a3015);border:1px solid light-dark(#f0d48a,#6b5a22);border-radius:12px;padding:8px 12px;font-size:15px}
 .stnext{margin:18px 0 4px;min-height:72px;font-size:22px}
+.stitem.lock .t{color:var(--soft)}.stlk{font-size:14px}
+.stpull{text-align:center;padding:26px 6px 8px}.stpull .pt{font-size:26px;font-weight:800;margin:0 0 10px}.stpull .note{font-size:16px;line-height:1.5;word-break:keep-all}.stpull .big{margin-top:18px;min-height:80px;font-size:24px}
 .sth{font-size:17px;margin:22px 0 6px}
 .cmlist{list-style:none;margin:0;padding:0}.cmlist li{display:block;padding:10px 0;border-bottom:1px solid var(--line)}.cmlist p{margin:2px 0 0;white-space:pre-wrap}
 .cmlist .ch{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}.cmlist .note{margin:0}
@@ -481,7 +483,7 @@ ol.ladder.lock li:not(.on):not(.cur){background:transparent;border:1px dashed va
 <form id="stScForm" class="stsc hidden"><input id="stScIn" maxlength="40" placeholder="작가에게 한 줄(40자)" aria-label="슈퍼챗 한 줄" autocomplete="off"><button class="hbtn">보내기</button><p class="note">한 주(월~일)에 한 번 · 돈은 오가지 않아요 · 보내면 지울 수 없어요</p></form>
 <ul id="stScList" class="sclist" aria-label="슈퍼챗"></ul>
 <button id="stNext" class="big stnext hidden">다음 화</button>
-<h3 class="sth">댓글 <span id="stCmN"></span></h3>
+<h3 class="sth" id="stCmH">댓글 <span id="stCmN"></span></h3>
 <ul id="stCm" class="cmlist"></ul>
 <form id="stCmForm" class="cmform"><textarea id="stCmIn" maxlength="200" rows="2" placeholder="댓글(200자)" aria-label="댓글"></textarea><button class="hbtn">등록</button></form>
 </div>
@@ -605,7 +607,7 @@ ol.ladder.lock li:not(.on):not(.cur){background:transparent;border:1px dashed va
 <script src="vendor/supabase-2.120.1.js"></script>
 <script>
 // 판 표시(빌드 날짜 + 식별자). game.js·sync.js를 고칠 때마다 이 한 곳만 올린다 — 옛 파일이 브라우저 캐시에 남아 판이 섞이는 것을 막는다
-const PU_BUILD = '20261229c';
+const PU_BUILD = '20261229d';
 // plan.js(나의 훈련 계획)는 quotes.js처럼 없어도 된다 — 못 받으면 앱은 예전 권장(최고 − 2)으로 돈다. 판 섞임 검사에는 넣지 않는다
 // story.js(이야기 본문 변환)도 없어도 된다 — 못 받으면 부대 탭만 「앱을 다시 열면 이야기가 보여요」
 document.write('<script src="game.js?v=' + PU_BUILD + '"><\/script><script src="sync.js?v=' + PU_BUILD + '"><\/script><script src="quotes.js?v=' + PU_BUILD + '"><\/script><script src="plan.js?v=' + PU_BUILD + '"><\/script><script src="story.js?v=' + PU_BUILD + '"><\/script>');
@@ -2316,6 +2318,7 @@ async function syncAll() {
     const seen = store.get('pu.closedN.' + uid, 0); // 마감돼 못 올린 지난주 기록은 개수가 바뀔 때 한 번만 알린다(로컬 기록은 지우지 않는다)
     if (closed !== seen) { store.set('pu.closedN.' + uid, closed); if (closed) toast(`지난주 기록 ${closed}세트는 마감되어 올리지 못했어요`); }
     if (pushed.ok.length || reErased) { clearTimeout(refreshTimer); refreshTimer = setTimeout(() => refreshServer(uid), 3500); } // 올린 직후엔 rescore가 아직일 수 있어 늦게 한 번 더
+    if (pushed.ok.length) stAfterPush(); // 오늘 첫 세트가 올라가면 다음 화가 먼저 열린다(「한 번 땡기고 봅시다!」)
     drawHist(); drawGame(); drawCfg(); drawBoard(); resyncCount(); // 들어온 측정·기록으로 처방이 바뀌면 입력칸도(만진 개수는 지킨다)
   } catch (e) {
     const kind = PU.syncErrorKind(e), n = liveSets(plan ? plan.push : PU.mine(hist, uid).filter(h => !h.owner)).length;
@@ -2346,7 +2349,9 @@ function boardLi(r) {
     `<span class="nm"><span class="nl"><span class="n"><bdi>${esc(r.nickname)}</bdi>${r.is_me ? ' (나)' : ''}</span>${r.pb_week ? '<span class="pbtag" role="img" aria-label="이번 주 최고 기록 경신">PB</span>' : ''}</span><span class="rl"><bdi>${esc(r.rank_label || '')}</bdi></span></span>` +
     `${plateSvg(r.hobong != null ? Number(r.hobong) : 1, 26)}${emblemSvg(r.badge || '-', 26)}<b class="xp2">${r.xp}</b></li>`;
 }
-/* 이야기(연재)·회차 댓글·반응 — 화면. 본문 변환은 story.js(PUStory), 서버는 sync.js story*. 로그인한 부대원만(시범 기간 올린 화 전부 공개).
+/* 이야기(연재)·회차 댓글·반응 — 화면. 본문 변환은 story.js(PUStory), 서버는 sync.js story*. 로그인한 부대원만.
+   날짜 연재(2026-12-29): 공개 시각이 지난 화(status open)는 모두, 다음 한 화는 오늘 1개 이상 한 사람만 먼저(early), 아니면 잠김(locked, 제목만).
+   잠긴 화를 누르면 「한 번 땡기고 봅시다!」 권고와 운동 탭으로 가는 단추. 세트가 서버에 올라가면(syncAll) stAfterPush가 다시 그린다.
    반응(좋아요·하이프·주 1회 슈퍼챗)은 별도 시스템이다 — 함수가 없거나 실패해도 본문·댓글은 그대로 보이고, 경험치·마일리지와 잇지 않는다.
    읽은 화(pu.storyRead)·본 댓글 시각(pu.storySeen)은 이 휴대폰에만 둔다. 늦게 온 응답·다른 계정의 응답은 버린다 */
 let stRows = [], stSeries = null, stRxList = {}, stViews = {}, stCur = null, stSeq = 0, stCmSeq = 0, stRx = null, stRxBusy = false;
@@ -2382,8 +2387,11 @@ function drawUnitHead() {
 function drawUnitList() {
   if (!stRows.length) { $('stList').innerHTML = '<li class="empty">아직 열린 화가 없어요.</li>'; return; }
   const seen = stGet('pu.storySeen'), read = stGet('pu.storyRead');
+  const lk = r => (PUStory.lockLine ? PUStory.lockLine(r, Date.now(), 'Asia/Seoul') : '');
   $('stList').innerHTML = stRows.map(r => {
-    const meta = PUStory.listMeta(stViews[r.id], stRxList[r.id], r.comments, r.published_at ? PUStory.commentTime(r.published_at, Date.now(), 'Asia/Seoul') : ''); // 조회수가 맨 앞, 끝에 올린 날짜
+    if (r.status === 'locked') return `<li><button class="stitem lock" data-id="${esc(r.id)}"><span class="t"><b>${Number(r.ep)}화</b> ${esc(r.title)} <span class="stlk" role="img" aria-label="잠김">🔒</span></span><span class="m">${esc(lk(r))}</span></button></li>`;
+    const date = r.status === 'early' ? lk(r) : r.published_at ? PUStory.commentTime(r.published_at, Date.now(), 'Asia/Seoul') : '';
+    const meta = PUStory.listMeta(stViews[r.id], stRxList[r.id], r.comments, esc(date)); // 조회수가 맨 앞, 끝에 올린 날짜(먼저 열린 화는 공개 시각 안내)
     const mark = !read[r.id] ? ' <span class="stnew">새 화</span>' : PUStory.hasNew(r, seen) ? ' <span class="stdot" role="img" aria-label="새 댓글"></span>' : '';
     return `<li><button class="stitem" data-id="${esc(r.id)}"><span class="t"><b>${Number(r.ep)}화</b> ${esc(r.title)}${mark}</span><span class="m">${meta}</span></button></li>`;
   }).join('');
@@ -2394,11 +2402,14 @@ async function drawEpisode(id) {
   if (!u) { drawUnit(); return; }
   stRx = null; $('stKicker').textContent = ''; $('stTitle').textContent = ''; $('stBody').innerHTML = '<p class="empty">불러오는 중…</p>';
   for (const k of ['stAuthor', 'stReact', 'stScForm', 'stNext']) $(k).classList.add('hidden');
+  for (const k of ['stCmH', 'stCm', 'stCmForm']) $(k).classList.remove('hidden');
   $('stScList').innerHTML = ''; $('stCm').innerHTML = ''; $('stCmN').textContent = '';
   try {
     const ep = await PUSync.storyRead(id);
     if (my !== stSeq || stCur !== id) return;
-    if (!ep) { $('stBody').innerHTML = '<p class="empty">아직 열리지 않은 화예요.</p>'; return; }
+    const row = stRows.find(r => r.id === id);
+    if (!ep) { if (row && row.status !== 'open') drawLocked(row); else $('stBody').innerHTML = '<p class="empty">아직 열리지 않은 화예요.</p>'; return; }
+    if (row && row.status === 'locked') row.status = 'early'; // 목록을 받은 뒤 땡겨서 열림
     const kick = `${stSeries ? stSeries.title + ' · ' : ''}${Number(ep.ep)}화`; $('stKicker').dataset.base = kick;
     $('stKicker').textContent = kick + (stViews[id] ? ` · 조회 ${Number(stViews[id].views) || 0}` : '');
     $('stTitle').textContent = ep.title;
@@ -2407,10 +2418,28 @@ async function drawEpisode(id) {
     if (ep.author_note) { $('stAuthor').innerHTML = `<b>작가의 말</b>${by ? ` <span class="note">${by}</span>` : ''}<p>${esc(ep.author_note).replace(/\n/g, '<br>')}</p>`; $('stAuthor').classList.remove('hidden'); }
     else if (by) { $('stAuthor').innerHTML = `<span class="note">글 ${by}</span>`; $('stAuthor').classList.remove('hidden'); }
     const i = stRows.findIndex(r => r.id === id), nx = i >= 0 ? stRows[i + 1] : null;
-    if (nx) { $('stNext').textContent = `다음 화 · ${nx.title}`; $('stNext').dataset.id = nx.id; $('stNext').classList.remove('hidden'); }
+    if (nx) { $('stNext').textContent = `다음 화 · ${nx.title}${nx.status === 'locked' ? ' 🔒' : ''}`; $('stNext').dataset.id = nx.id; $('stNext').classList.remove('hidden'); }
     const read = stGet('pu.storyRead'); read[id] = 1; stPut('pu.storyRead', read); drawNews();
     recordView(id); drawReact(id); drawSuperchats(id); drawComments(id);
   } catch (e) { if (my !== stSeq) return; $('stBody').innerHTML = `<p class="empty">${stMissing(e) ? '이야기 준비 중이에요.' : '연결되면 보여 드려요.'}</p>`; }
+}
+// 잠긴 다음 화: 「한 번 땡기고 봅시다!」 — 이 휴대폰에 오늘 세트가 있는데 서버가 아직 모르면 올리기를 재촉하고 기다린다
+function stPulledHere() { const u = PUSync.user, t = dayKey(Date.now()); return !!u && liveSets(PU.mine(hist, u.id)).some(h => Number(h.n) >= 1 && dayKey(h.at) === t); }
+function drawLocked(row) {
+  const kick = `${stSeries ? stSeries.title + ' · ' : ''}${Number(row.ep)}화`; $('stKicker').dataset.base = kick; $('stKicker').textContent = kick;
+  $('stTitle').textContent = row.title;
+  for (const k of ['stCmH', 'stCm', 'stCmForm']) $(k).classList.add('hidden'); // 잠긴 화에는 댓글 칸도 없다
+  const here = stPulledHere(), p = PUStory.pullPrompt ? PUStory.pullPrompt(row, Date.now(), 'Asia/Seoul', here) : { title: '한 번 땡기고 봅시다!', note: '' };
+  $('stBody').innerHTML = `<div class="stpull"><p class="pt">${esc(p.title)}</p><p class="note">${esc(p.note)}</p>${here ? '' : '<button id="stGo" class="big">턱걸이 하러 가기</button>'}</div>`;
+  if (here) syncSoon();
+}
+// 세트가 서버에 올라간 뒤: 잠겨 있던 다음 화가 열렸을 수 있다 — 소식·목록·보고 있던 잠긴 화를 다시 받는다
+function stAfterPush() {
+  newsAt = 0; if (PUSync.user) refreshNews().catch(() => {});
+  if (tab !== 'Unit') return;
+  if (!stCur) { drawUnit(); return; }
+  const r = stRows.find(x => x.id === stCur);
+  if (r && r.status === 'locked') drawEpisode(stCur);
 }
 // 조회수: 본문을 받은 뒤 한 번 센다(같은 사람 30분 안 다시 열기는 서버가 세지 않는다). 실패해도 읽기는 그대로
 async function recordView(id) {
@@ -2463,6 +2492,7 @@ async function drawComments(id) {
 $('stList').onclick = e => { const b = e.target.closest('.stitem'); if (b) openEpisode(b.dataset.id); };
 $('stBack').onclick = () => { stCur = null; stShowHome(true); window.scrollTo(0, 0); drawUnit(); };
 $('stNext').onclick = () => { if ($('stNext').dataset.id) openEpisode($('stNext').dataset.id); };
+$('stBody').onclick = e => { if (!e.target.closest('#stGo')) return; stCur = null; stShowHome(true); setTab('Work'); resyncCount(); window.scrollTo(0, 0); };
 $('stLike').onclick = () => react('like');
 $('stHype').onclick = () => react('hype');
 $('stScBtn').onclick = () => { if (!stRx || stRx.superchat_used) return; const f = $('stScForm'); f.classList.toggle('hidden'); if (!f.classList.contains('hidden')) $('stScIn').focus(); };
