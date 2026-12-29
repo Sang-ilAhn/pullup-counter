@@ -59,7 +59,27 @@ function commentTime(iso, now, tz) {
   return d.toLocaleDateString('ko-KR', Object.assign({ month: 'numeric', day: 'numeric' }, o));
 }
 
-const api = { renderBody, splitEpisodes, cleanComment, hasNew, commentTime, COMMENT_MAX };
+// 첫 화면 새 소식(운동 탭 맨 위 줄·부대 탭 점): 안 본 행정반 소식(seen 시각 뒤에 공개된 것, 새것부터 온다)과
+// 안 읽은 연재(read에 없는 열린 화). 줄은 소식 먼저, 연재 다음 — 최대 두 줄. go = 누르면 갈 곳 {notice: id} / {ep: id}
+function newsSummary(eps, read, notices, seen) {
+  const unread = (Array.isArray(eps) ? eps : []).filter(r => r && !(read && read[r.id]));
+  const s = Date.parse(seen || '') || 0;
+  const fresh = (Array.isArray(notices) ? notices : []).filter(n => n && (Date.parse(n.publish_at) || 0) > s);
+  const lines = [];
+  if (fresh.length) {
+    const n = fresh[0];
+    lines.push({ text: `${n.kind === 'real' ? '공지' : '행정반 소식'} · ${n.title}${fresh.length > 1 ? ` 외 ${fresh.length - 1}건` : ''}`, go: { notice: n.id } });
+  }
+  if (unread.length) {
+    const first = unread[0], last = unread[unread.length - 1];
+    lines.push(unread.length === 1
+      ? { text: `새 연재 · ${last.ep}화 「${last.title}」`, go: { ep: last.id } }
+      : { text: `안 읽은 연재 ${unread.length}화 · ${first.ep}화 「${first.title}」부터`, go: { ep: first.id } });
+  }
+  return { unread: unread.length, notices: fresh.length, lines };
+}
+
+const api = { renderBody, splitEpisodes, cleanComment, hasNew, commentTime, newsSummary, COMMENT_MAX };
 root.PUStory = api;
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -217,6 +217,8 @@ async function storyReactionList() { return check(await client().rpc('story_reac
 async function storyReactions(id) { const r = check(await client().rpc('story_reactions', { eid: id })) || []; return r[0] || null; }
 async function storyReact(id, kind, on) { const r = check(await client().rpc('story_react', { eid: id, kind, on_: !!on })) || []; return r[0] || null; }
 async function storySuperchats(id) { return check(await client().rpc('story_superchats', { eid: id })) || []; }
+// 행정반 소식(migrations/2026-12-29-notices.sql): 실제 공지는 로그인 전에도, 부대 소식은 로그인한 부대원만 온다
+async function unitNotices() { return check(await client().rpc('unit_notices')) || []; }
 async function storySuperchatAdd(id, body) { return Number(check(await client().rpc('story_superchat_add', { eid: id, body }))); }
 
 // node 시험에서만 쓴다: 가짜 클라이언트와 사용자를 넣는다
@@ -225,7 +227,7 @@ function _testSetClient(c, u) { sb = c; user = u; }
 root.PUSync = { init, recheck, signIn, signOut, ensureProfile, pullProfile, createProfile, saveProfile, toRow, fromRow, pullSets, pushSets, eraseSet,
   pullLeaves, pushLeave, leaderboard, mileageBoard, supplyDays, drawSupply, pullHolidays, pullSick, startSick, endSick, appConfig,
   storyList, storyRead, storyComments, storyCommentAdd, storyCommentDelete, storySeries,
-  storyReactionList, storyReactions, storyReact, storySuperchats, storySuperchatAdd, _testSetClient,
+  storyReactionList, storyReactions, storyReact, storySuperchats, storySuperchatAdd, unitNotices, _testSetClient,
   get user() { return user; }, get unsure() { return unsure; }, get checking() { return checking; }, get ready() { return !!client(); }, get fresh() { return fresh && !!user; } };
 if (typeof module !== 'undefined' && module.exports) module.exports = root.PUSync;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

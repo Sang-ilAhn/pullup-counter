@@ -173,3 +173,34 @@ describe('이야기 반응 — 좋아요·하이프·주 1회 슈퍼챗(PGlite, 
     assert.deepEqual(r, { d: 1, past: true });
   });
 });
+
+describe('행정반 소식 — 예약 공개·실제 공지는 로그인 전에도(PGlite)', { skip }, () => {
+  let db;
+  const q = async (text, params) => (await db.query(text, params)).rows;
+  const as = async (uid, fn, role = 'authenticated') => {
+    await db.query(`select set_config('request.jwt.claim.sub', $1, false)`, [uid || '']);
+    await db.exec(`set role ${role}`);
+    try { return await fn(); } finally { await db.exec('reset role'); await db.query(`select set_config('request.jwt.claim.sub', '', false)`); }
+  };
+  const rejects = async (p, re) => { await assert.rejects(p, e => re.test(String(e.message || e))); };
+  before(async () => {
+    db = await PGlite.create();
+    await db.exec(STUBS);
+    await db.exec(sqlFile('schema.sql'));
+    await db.exec(sqlFile('migrations/2026-12-29-notices.sql'));
+    await db.exec(sqlFile('migrations/2026-12-29-notices.sql'));
+    await db.query(`insert into public.unit_notices (kind, title, body, publish_at) values
+      ('real', '공지 가', '본문', now() - interval '2 hours'), ('unit', '소식 나', '본문', now() - interval '1 hour'), ('unit', '예약 다', '본문', now() + interval '1 day')`);
+  });
+  after(async () => { if (db) await db.close(); });
+
+  test('표 직접 조회 막힘', async () => {
+    await as(ME, () => rejects(db.query('select * from public.unit_notices'), /permission denied/));
+    await as(null, () => rejects(db.query('select * from public.unit_notices'), /permission denied/), 'anon');
+  });
+  test('공개 시각 지난 것만, 새것부터 · 비로그인은 실제 공지만', async () => {
+    assert.deepEqual((await as(ME, () => q('select title from public.unit_notices()'))).map(r => r.title), ['소식 나', '공지 가']);
+    assert.deepEqual((await as(null, () => q('select title, kind from public.unit_notices()'), 'anon')), [{ title: '공지 가', kind: 'real' }]);
+  });
+});
+

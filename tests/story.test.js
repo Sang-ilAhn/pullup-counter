@@ -52,3 +52,17 @@ test('댓글 시각: 오늘이면 시각, 아니면 날짜(KST)', () => {
   assert.match(S.commentTime('2026-12-29T05:30:00Z', now, 'Asia/Seoul'), /2:30/);
   assert.match(S.commentTime('2026-12-28T05:30:00Z', now, 'Asia/Seoul'), /12\. 28\./);
 });
+
+test('첫 화면 새 소식: 소식 먼저·연재 다음, 읽은 화·본 소식은 빠짐', () => {
+  const eps = [{ id: 's1-00', ep: 0, title: '가' }, { id: 's1-01', ep: 1, title: '나' }, { id: 's1-02', ep: 2, title: '다' }];
+  const nts = [{ id: 3, kind: 'real', title: '새 기능', publish_at: '2026-12-29T03:00:00Z' }, { id: 2, kind: 'unit', title: '부대 소식', publish_at: '2026-12-28T03:00:00Z' }];
+  const a = S.newsSummary(eps, {}, nts, '');
+  assert.deepEqual(a.lines, [{ text: '공지 · 새 기능 외 1건', go: { notice: 3 } }, { text: '안 읽은 연재 3화 · 0화 「가」부터', go: { ep: 's1-00' } }]);
+  assert.equal(a.unread, 3); assert.equal(a.notices, 2);
+  const b = S.newsSummary(eps, { 's1-00': 1, 's1-01': 1 }, nts, '2026-12-28T12:00:00Z');
+  assert.deepEqual(b.lines, [{ text: '공지 · 새 기능', go: { notice: 3 } }, { text: '새 연재 · 2화 「다」', go: { ep: 's1-02' } }]);
+  const c = S.newsSummary(eps, { 's1-00': 1, 's1-01': 1, 's1-02': 1 }, nts, '2026-12-29T03:00:00Z');
+  assert.deepEqual(c, { unread: 0, notices: 0, lines: [] });
+  assert.deepEqual(S.newsSummary(null, null, null, null).lines, []);
+  assert.equal(S.newsSummary([], {}, [{ id: 1, kind: 'unit', title: '철봉일보', publish_at: '2026-12-29T00:00:00Z' }], '').lines[0].text, '행정반 소식 · 철봉일보');
+});

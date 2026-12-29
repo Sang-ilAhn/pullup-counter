@@ -134,6 +134,15 @@ ol.ladder li b{display:block;font:800 16px/1 "Barlow Condensed",system-ui,sans-s
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 /* 오늘 세트 체크칸: 빈 네모 / 체크된 네모 + 그 세트 개수 */
 .push{margin:6px 0 0;font-size:22px;line-height:1.3;font-weight:800;word-break:keep-all}.push.done{color:var(--red)}
+/* 첫 화면 새 소식(운동 탭 맨 위 줄)·부대 탭 점·행정반 소식 */
+.news{display:grid;gap:6px;margin:8px 0 0}
+.news button{display:flex;align-items:center;gap:8px;width:100%;min-height:44px;text-align:left;padding:8px 12px;border-radius:12px;background:var(--panel);border:1px solid var(--line);font-size:14px;font-weight:700}
+.news button .tx{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.news button::after{content:"›";color:var(--soft);font-size:20px;line-height:1}
+#tabs button.dot::after{content:"";position:absolute;top:8px;left:calc(50% + 8px);width:9px;height:9px;border-radius:50%;background:var(--red);box-shadow:0 0 0 2px var(--panel)}
+.ntlist{list-style:none;margin:0 0 14px;padding:0}.ntlist li{display:block;padding:0;border-bottom:1px solid var(--line)}
+.ntlist summary{display:block;cursor:pointer;padding:10px 2px;font-size:15px;list-style:none;min-height:0}.ntlist summary::-webkit-details-marker{display:none}
+.ntlist p{margin:0 2px 12px;font-size:15px;line-height:1.7}.ntlist .note{margin:0;white-space:nowrap}
+.nttag{display:inline-block;white-space:nowrap;font-size:11px;font-weight:800;border-radius:6px;padding:1px 6px;background:var(--line);color:var(--ink);vertical-align:1px}.nttag.real{background:var(--ink);color:var(--bg)}
 /* 이야기(부대 탭, story.js): 목록·본문·작가의 말·반응(별도 시스템)·슈퍼챗·댓글 */
 .stlist{list-style:none;margin:0;padding:0}.stlist li{display:block;padding:0;border-bottom:1px solid var(--line)}
 .stitem{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;background:transparent;text-align:left;padding:10px 2px;border-radius:10px}
@@ -339,6 +348,7 @@ ol.ladder.lock li:not(.on):not(.cur){background:transparent;border:1px dashed va
 
 <!-- 운동 -->
 <section id="pWork">
+<div class="news hidden" id="wNews" aria-label="새 소식"></div>
 <button class="trial hidden" id="wAcct" style="width:100%;min-height:44px;text-align:left"></button>
 <div class="modes" role="group" aria-label="모드"><button id="mTrain">훈련 모드</button><button id="mTest">측정 모드</button></div>
 <blockquote class="quote hidden" id="rQuote" role="status"><p id="rQuoteT"></p><footer id="rQuoteBy"></footer></blockquote>
@@ -452,6 +462,7 @@ ol.ladder.lock li:not(.on):not(.cur){background:transparent;border:1px dashed va
 <section id="pUnit" class="hidden">
 <h2>부대</h2>
 <div id="stHome">
+<div id="ntBox" class="hidden"><h3 class="sth">행정반 소식</h3><ul id="ntList" class="ntlist"></ul></div>
 <div class="result"><b id="stHeadT">이야기</b><p class="note" id="stHeadNote">로그인하면 연재 소설을 볼 수 있어요.</p></div>
 <ol id="stList" class="stlist" aria-label="이야기 회차"></ol>
 </div>
@@ -594,7 +605,7 @@ ol.ladder.lock li:not(.on):not(.cur){background:transparent;border:1px dashed va
 <script src="vendor/supabase-2.120.1.js"></script>
 <script>
 // 판 표시(빌드 날짜 + 식별자). game.js·sync.js를 고칠 때마다 이 한 곳만 올린다 — 옛 파일이 브라우저 캐시에 남아 판이 섞이는 것을 막는다
-const PU_BUILD = '20261229a';
+const PU_BUILD = '20261229b';
 // plan.js(나의 훈련 계획)는 quotes.js처럼 없어도 된다 — 못 받으면 앱은 예전 권장(최고 − 2)으로 돈다. 판 섞임 검사에는 넣지 않는다
 // story.js(이야기 본문 변환)도 없어도 된다 — 못 받으면 부대 탭만 「앱을 다시 열면 이야기가 보여요」
 document.write('<script src="game.js?v=' + PU_BUILD + '"><\/script><script src="sync.js?v=' + PU_BUILD + '"><\/script><script src="quotes.js?v=' + PU_BUILD + '"><\/script><script src="plan.js?v=' + PU_BUILD + '"><\/script><script src="story.js?v=' + PU_BUILD + '"><\/script>');
@@ -2196,7 +2207,7 @@ function drawAuth() {
     else if (wait) { $('meName').textContent = '로그인을 확인하지 못했어요'; setSyncNote('연결되면 다시 확인하고 기록을 올려요 · 이 휴대폰 기록은 그대로예요'); }
   }
   $('nickLabel').classList.toggle('hidden', !profile);
-  drawAcct(); drawHist(); drawBoard(); drawUnit();
+  drawAcct(); drawHist(); drawBoard(); drawUnit(); refreshNews();
 }
 // 계정에 올라가지 않는 상태 안내: 운동 탭 위(대기 화면)·저장 결과. 누르면 순위 탭으로 간다 — 묻지 않고 올리거나 내려받지는 않는다(검토 2026-12-27 data-2)
 function drawAcct() {
@@ -2349,13 +2360,14 @@ async function drawUnit() {
   const u = PUSync.user, my = ++stSeq;
   if (!u) { stRows = []; stRxList = {}; stCur = null; stShowHome(true); $('stHeadT').textContent = '이야기'; $('stHeadNote').textContent = '로그인하면 연재 소설을 볼 수 있어요.'; $('stList').innerHTML = ''; return; }
   if (tab !== 'Unit' || stCur) return; // 부대 탭이 보일 때만 받는다. 화를 읽는 중이면 그대로 둔다
+  drawNotices(); ntMarkSeen(); // 행정반 소식: 「새」 표시를 그린 뒤 본 것으로 적는다(다음에 열면 지워짐)
   if (!stReady()) { $('stHeadNote').textContent = '앱을 다시 열면 이야기가 보여요.'; return; }
   if (!stRows.length) $('stList').innerHTML = '<li class="empty">불러오는 중…</li>';
   const stale = () => my !== stSeq || !PUSync.user || PUSync.user.id !== u.id;
   try {
     const [rows, series] = await Promise.all([PUSync.storyList(), PUSync.storySeries().catch(() => [])]);
     if (stale()) return;
-    stRows = rows; stSeries = series[0] || null; drawUnitHead(); drawUnitList();
+    stRows = rows; stSeries = series[0] || null; drawUnitHead(); drawUnitList(); newsEps = rows; drawNews();
     try { const rx = await PUSync.storyReactionList(); if (stale()) return; stRxList = Object.fromEntries(rx.map(r => [r.id, r])); drawUnitList(); } catch (e) { stRxList = {}; }
   } catch (e) {
     if (stale()) return;
@@ -2395,7 +2407,7 @@ async function drawEpisode(id) {
     else if (by) { $('stAuthor').innerHTML = `<span class="note">글 ${by}</span>`; $('stAuthor').classList.remove('hidden'); }
     const i = stRows.findIndex(r => r.id === id), nx = i >= 0 ? stRows[i + 1] : null;
     if (nx) { $('stNext').textContent = `다음 화 · ${nx.title}`; $('stNext').dataset.id = nx.id; $('stNext').classList.remove('hidden'); }
-    const read = stGet('pu.storyRead'); read[id] = 1; stPut('pu.storyRead', read);
+    const read = stGet('pu.storyRead'); read[id] = 1; stPut('pu.storyRead', read); drawNews();
     drawReact(id); drawSuperchats(id); drawComments(id);
   } catch (e) { if (my !== stSeq) return; $('stBody').innerHTML = `<p class="empty">${stMissing(e) ? '이야기 준비 중이에요.' : '연결되면 보여 드려요.'}</p>`; }
 }
@@ -2469,6 +2481,50 @@ $('stCm').onclick = async e => {
   b.disabled = true;
   try { await PUSync.storyCommentDelete(Number(b.dataset.id)); drawComments(stCur); }
   catch (er) { toast(stErr(er) || '연결되면 다시 지워 주세요'); b.disabled = false; }
+};
+
+/* 첫 화면 새 소식 — 운동 탭 맨 위 줄(#wNews)·부대 탭 점·부대 탭 「행정반 소식」(#ntList). 계산은 story.js newsSummary.
+   안 읽은 연재 = pu.storyRead에 없는 열린 화, 안 본 소식 = pu.seenNotice(마지막으로 부대 탭에서 본 공개 시각) 뒤의 글.
+   기록 입력 단계는 늘리지 않는다(줄은 누르면 가는 안내일 뿐). 앱을 열 때·로그인이 바뀔 때·화면이 다시 보일 때 받는다(3분에 한 번까지) */
+let newsEps = null, newsNotices = [], newsAt = 0, newsUid = null, newsSeq = 0, newsGo = [];
+const ntSeen = () => { try { return localStorage.getItem('pu.seenNotice') || ''; } catch (e) { return ''; } };
+function ntMarkSeen() {
+  const top = newsNotices[0]; if (!top) return;
+  if ((Date.parse(top.publish_at) || 0) > (Date.parse(ntSeen()) || 0)) { try { localStorage.setItem('pu.seenNotice', top.publish_at); } catch (e) {} }
+  drawNews();
+}
+async function refreshNews() {
+  const u = PUSync.user, uid = u ? u.id : null;
+  if (uid === newsUid && Date.now() - newsAt < 180000) { drawNews(); return; }
+  newsAt = Date.now(); newsUid = uid; const my = ++newsSeq;
+  const [eps, nts] = await Promise.all([
+    uid && PUSync.storyList ? PUSync.storyList().catch(() => null) : Promise.resolve(null),
+    PUSync.unitNotices ? PUSync.unitNotices().catch(() => []) : Promise.resolve([])]);
+  if (my !== newsSeq) return;
+  newsEps = uid ? eps : null; newsNotices = Array.isArray(nts) ? nts : [];
+  drawNews();
+  if (tab === 'Unit' && !stCur) { drawNotices(); ntMarkSeen(); }
+}
+function drawNews() {
+  if (!window.PUStory || !PUStory.newsSummary) return;
+  const sum = PUStory.newsSummary(PUSync.user ? newsEps || [] : [], stGet('pu.storyRead'), newsNotices, ntSeen());
+  $('tUnit').classList.toggle('dot', !!(sum.unread || sum.notices));
+  newsGo = sum.lines.map(l => l.go);
+  $('wNews').innerHTML = sum.lines.map((l, i) => `<button data-i="${i}"><span class="stnew">새</span><span class="tx">${esc(l.text)}</span></button>`).join('');
+  $('wNews').classList.toggle('hidden', !sum.lines.length);
+}
+function drawNotices() {
+  const list = newsNotices.slice(0, 5), seenAt = Date.parse(ntSeen()) || 0;
+  $('ntBox').classList.toggle('hidden', !list.length);
+  $('ntList').innerHTML = list.map(n => `<li><details data-id="${Number(n.id)}"><summary><span class="nttag${n.kind === 'real' ? ' real' : ''}">${n.kind === 'real' ? '공지' : '부대 소식'}</span> <b>${esc(n.title)}</b>${(Date.parse(n.publish_at) || 0) > seenAt ? ' <span class="stnew">새</span>' : ''} <span class="note">${esc(window.PUStory ? PUStory.commentTime(n.publish_at, Date.now(), 'Asia/Seoul') : '')}</span></summary><p>${esc(n.body).replace(/\n/g, '<br>')}</p></details></li>`).join('');
+}
+$('wNews').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const g = newsGo[Number(b.dataset.i)] || {};
+  if (g.ep) { setTab('Unit'); openEpisode(g.ep); return; }
+  stCur = null; stShowHome(true); setTab('Unit'); window.scrollTo(0, 0);
+  const d = g.notice != null && document.querySelector(`#ntList details[data-id="${Number(g.notice)}"]`);
+  if (d) { d.open = true; d.scrollIntoView({ block: 'start' }); }
 };
 
 async function drawBoard() {
@@ -2551,7 +2607,7 @@ $('boardNick').onchange = async () => {
   catch (e) { $('boardNick').value = profile.nickname; toast('별명을 바꾸지 못했어요'); }
 };
 window.addEventListener('online', syncSoon);
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { if (view === 'idle' || view === 'done') drawGame(); resyncCount(); syncSoon(); } }); // 켜 둔 채 날·밤낮이 바뀌었을 수 있다
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { if (view === 'idle' || view === 'done') drawGame(); resyncCount(); syncSoon(); refreshNews(); } }); // 켜 둔 채 날·밤낮이 바뀌었을 수 있다
 // 기록 정리는 로그아웃이 확인됐을 때만 한다: 사용자의 로그아웃, SDK의 SIGNED_OUT(토큰이 정말 무효), 저장된 세션이 아예 없음.
 // 세션을 확인하지 못한 것(신호가 약하거나 서버가 멈춰 토큰 갱신 실패 — 저장된 세션은 남음)은 로그아웃이 아니다. 예전에는 이것을 로그아웃으로 읽어
 // 26초 만에 기록·연결 표시·휴가권을 지웠고, 연결 표시가 지워져 그 뒤 세트도 올라가지 않았다(검토 2026-12-27 data-1)
