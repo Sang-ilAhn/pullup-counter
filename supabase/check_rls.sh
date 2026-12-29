@@ -9,3 +9,11 @@ echo "2) sets 쓰기(거부되어야 함):"; curl -s -o /dev/null -w "%{http_cod
 echo "3) profiles 읽기(permission denied여야 함):"; curl -s "${H[@]}" "$B/rest/v1/profiles?select=nickname"; echo
 echo "4) leaderboard 비로그인 호출(거부되어야 함):"; curl -s -o /dev/null -w "%{http_code}\n" "${H[@]}" -X POST "$B/rest/v1/rpc/leaderboard" -d '{"week_start":"2026-12-21"}'
 echo "5) mileage_board 비로그인 호출(거부되어야 함):"; curl -s -o /dev/null -w "%{http_code}\n" "${H[@]}" -X POST "$B/rest/v1/rpc/mileage_board" -d '{"unit":"week"}'
+# 이야기·댓글·반응(2026-12-29): 원고·댓글·반응 표는 직접 못 읽고, 함수도 비로그인은 거부되어야 한다(원고 미리 읽기 방지)
+for t in story_episodes story_comments story_series story_reactions story_superchats; do
+  echo "6) $t 읽기(permission denied여야 함):"; curl -s "${H[@]}" "$B/rest/v1/$t?select=*&limit=1"; echo
+done
+for f in story_list story_series story_reaction_list; do
+  echo "7) $f 비로그인 호출(거부되어야 함):"; curl -s -o /dev/null -w "%{http_code}\n" "${H[@]}" -X POST "$B/rest/v1/rpc/$f" -d '{}'
+done
+echo "8) story_read 비로그인 호출(거부되어야 함):"; curl -s -o /dev/null -w "%{http_code}\n" "${H[@]}" -X POST "$B/rest/v1/rpc/story_read" -d '{"eid":"s1-00"}'

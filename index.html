@@ -134,6 +134,32 @@ ol.ladder li b{display:block;font:800 16px/1 "Barlow Condensed",system-ui,sans-s
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 /* 오늘 세트 체크칸: 빈 네모 / 체크된 네모 + 그 세트 개수 */
 .push{margin:6px 0 0;font-size:22px;line-height:1.3;font-weight:800;word-break:keep-all}.push.done{color:var(--red)}
+/* 이야기(부대 탭, story.js): 목록·본문·작가의 말·반응(별도 시스템)·슈퍼챗·댓글 */
+.stlist{list-style:none;margin:0;padding:0}.stlist li{display:block;padding:0;border-bottom:1px solid var(--line)}
+.stitem{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;background:transparent;text-align:left;padding:10px 2px;border-radius:10px}
+.stitem .t{font-size:16px}.stitem .m{font-size:13px;color:var(--soft)}
+.stnew{font-size:11px;font-weight:800;color:#fff;background:var(--red);border-radius:999px;padding:1px 7px;vertical-align:2px}
+.stdot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--red);vertical-align:2px}
+.stback{min-height:44px;padding:0 14px;font-size:14px;border-radius:999px}
+.sttitle{font-size:24px;line-height:1.3;margin:2px 0 14px}
+.sbody{font-size:17px;line-height:1.85}.sbody p{margin:0 0 1.05em}
+.sbody code{font:inherit;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:0 4px}
+.sbody .snote{color:var(--soft);font-size:14px;line-height:1.6;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.sbody .sgrade{font-size:14px;font-weight:700;font-variant-numeric:tabular-nums}
+.sbody .sbrk{border:0;height:auto;text-align:center;margin:1.4em 0}.sbody .sbrk::after{content:"* * *";color:var(--soft);letter-spacing:.4em}
+.sauthor{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:12px 14px;margin:18px 0 12px;font-size:15px}.sauthor p{margin:6px 0 0}.sauthor .note{margin:0}
+.sreact{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 4px}.sreact button{min-height:44px;padding:0 14px;font-size:15px;border-radius:999px}
+.sreact button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}.sreact button:disabled{opacity:.55;cursor:default}.sreact .note{flex-basis:100%;margin:0}
+.stsc,.cmform{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.stsc input,.cmform textarea{flex:1 1 200px;min-height:44px;font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 12px;resize:vertical}
+.stsc .note{flex-basis:100%;margin:0}
+.sclist{list-style:none;margin:8px 0;padding:0;display:grid;gap:6px}
+.sclist li{display:block;background:light-dark(#fff4d6,#3a3015);border:1px solid light-dark(#f0d48a,#6b5a22);border-radius:12px;padding:8px 12px;font-size:15px}
+.stnext{margin:18px 0 4px;min-height:72px;font-size:22px}
+.sth{font-size:17px;margin:22px 0 6px}
+.cmlist{list-style:none;margin:0;padding:0}.cmlist li{display:block;padding:10px 0;border-bottom:1px solid var(--line)}.cmlist p{margin:2px 0 0;white-space:pre-wrap}
+.cmlist .ch{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}.cmlist .note{margin:0}
+.cmdel{min-height:32px;padding:0 10px;font-size:13px;background:transparent;color:var(--soft);border:1px solid var(--line);border-radius:999px;margin-left:auto}
 /* 나의 훈련 계획(plan.js): 큰 글 = 오늘 할 일, 그 아래 굵은 처방 한 줄, 재촉은 작은 글. 색은 빨강·회색만(단백질의 파랑과 섞지 않는다) */
 .today .push.kind::before{content:"";display:inline-block;width:10px;height:10px;margin:0 8px 3px 0;border-radius:2px;background:var(--red);vertical-align:middle}
 .today .push.kind.k-slow::before{background:transparent;border:2px solid var(--red);height:10px}
@@ -425,7 +451,29 @@ ol.ladder.lock li:not(.on):not(.cur){background:transparent;border:1px dashed va
 <!-- 부대 -->
 <section id="pUnit" class="hidden">
 <h2>부대</h2>
-<div class="result"><b>행정반 준비 중</b><p class="note">부대 소식과 이야기가 곧 이곳에 열려요.</p></div>
+<div id="stHome">
+<div class="result"><b id="stHeadT">이야기</b><p class="note" id="stHeadNote">로그인하면 연재 소설을 볼 수 있어요.</p></div>
+<ol id="stList" class="stlist" aria-label="이야기 회차"></ol>
+</div>
+<div id="stView" class="hidden">
+<button id="stBack" class="ghost stback">← 목록</button>
+<p class="note" id="stKicker"></p>
+<h3 id="stTitle" class="sttitle"></h3>
+<article id="stBody" class="sbody"></article>
+<div id="stAuthor" class="sauthor hidden"></div>
+<div id="stReact" class="sreact hidden">
+<button id="stLike" class="ghost" aria-pressed="false">❤️ 좋아요</button>
+<button id="stHype" class="ghost" aria-pressed="false">🔥 하이프</button>
+<button id="stScBtn" class="ghost">⭐ 슈퍼챗</button>
+<p class="note">좋아요 = 재밌었다 · 하이프 = 다음 화 빨리 · 슈퍼챗 = 한 주에 한 번 작가에게 한 줄</p>
+</div>
+<form id="stScForm" class="stsc hidden"><input id="stScIn" maxlength="40" placeholder="작가에게 한 줄(40자)" aria-label="슈퍼챗 한 줄" autocomplete="off"><button class="hbtn">보내기</button><p class="note">한 주(월~일)에 한 번 · 돈은 오가지 않아요 · 보내면 지울 수 없어요</p></form>
+<ul id="stScList" class="sclist" aria-label="슈퍼챗"></ul>
+<button id="stNext" class="big stnext hidden">다음 화</button>
+<h3 class="sth">댓글 <span id="stCmN"></span></h3>
+<ul id="stCm" class="cmlist"></ul>
+<form id="stCmForm" class="cmform"><textarea id="stCmIn" maxlength="200" rows="2" placeholder="댓글(200자)" aria-label="댓글"></textarea><button class="hbtn">등록</button></form>
+</div>
 </section>
 
 <!-- 나 -->
@@ -546,9 +594,10 @@ ol.ladder.lock li:not(.on):not(.cur){background:transparent;border:1px dashed va
 <script src="vendor/supabase-2.120.1.js"></script>
 <script>
 // 판 표시(빌드 날짜 + 식별자). game.js·sync.js를 고칠 때마다 이 한 곳만 올린다 — 옛 파일이 브라우저 캐시에 남아 판이 섞이는 것을 막는다
-const PU_BUILD = '20261227c';
+const PU_BUILD = '20261229a';
 // plan.js(나의 훈련 계획)는 quotes.js처럼 없어도 된다 — 못 받으면 앱은 예전 권장(최고 − 2)으로 돈다. 판 섞임 검사에는 넣지 않는다
-document.write('<script src="game.js?v=' + PU_BUILD + '"><\/script><script src="sync.js?v=' + PU_BUILD + '"><\/script><script src="quotes.js?v=' + PU_BUILD + '"><\/script><script src="plan.js?v=' + PU_BUILD + '"><\/script>');
+// story.js(이야기 본문 변환)도 없어도 된다 — 못 받으면 부대 탭만 「앱을 다시 열면 이야기가 보여요」
+document.write('<script src="game.js?v=' + PU_BUILD + '"><\/script><script src="sync.js?v=' + PU_BUILD + '"><\/script><script src="quotes.js?v=' + PU_BUILD + '"><\/script><script src="plan.js?v=' + PU_BUILD + '"><\/script><script src="story.js?v=' + PU_BUILD + '"><\/script>');
 </script>
 <script>
 // 그래도 판이 섞였으면(RULE_V2·pullProfile·마일리지 순위·「내 위치」 함수가 없음) 한 번만 다시 불러온다
@@ -1580,6 +1629,7 @@ function setTab(t) {
   tab = t; if (t === 'Board') drawBoard(); // 순위 탭이 보일 때만 새로 받는다(열 때마다)
   if (t === 'Me' || t === 'Work') drawGame(); // 켜 둔 채 자정·월요일·1일을 넘겨도 열 때 지금 날짜로 다시 계산(마일리지·오늘 카드)
   for (const n of ['Work', 'Board', 'Unit', 'Me']) { $('p' + n).classList.toggle('hidden', n !== t); if (n === t) $('t' + n).setAttribute('aria-current', 'page'); else $('t' + n).removeAttribute('aria-current'); }
+  if (t === 'Unit') drawUnit(); // 부대 탭(이야기)을 열 때마다 목록을 새로 받는다(화를 읽는 중이면 그대로)
 }
 document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => { setTab(b.dataset.t); if (b.dataset.t === 'Work') resyncCount(); window.scrollTo(0, 0); });
 function setMode(m) {
@@ -2146,7 +2196,7 @@ function drawAuth() {
     else if (wait) { $('meName').textContent = '로그인을 확인하지 못했어요'; setSyncNote('연결되면 다시 확인하고 기록을 올려요 · 이 휴대폰 기록은 그대로예요'); }
   }
   $('nickLabel').classList.toggle('hidden', !profile);
-  drawAcct(); drawHist(); drawBoard();
+  drawAcct(); drawHist(); drawBoard(); drawUnit();
 }
 // 계정에 올라가지 않는 상태 안내: 운동 탭 위(대기 화면)·저장 결과. 누르면 순위 탭으로 간다 — 묻지 않고 올리거나 내려받지는 않는다(검토 2026-12-27 data-2)
 function drawAcct() {
@@ -2285,6 +2335,142 @@ function boardLi(r) {
     `<span class="nm"><span class="nl"><span class="n"><bdi>${esc(r.nickname)}</bdi>${r.is_me ? ' (나)' : ''}</span>${r.pb_week ? '<span class="pbtag" role="img" aria-label="이번 주 최고 기록 경신">PB</span>' : ''}</span><span class="rl"><bdi>${esc(r.rank_label || '')}</bdi></span></span>` +
     `${plateSvg(r.hobong != null ? Number(r.hobong) : 1, 26)}${emblemSvg(r.badge || '-', 26)}<b class="xp2">${r.xp}</b></li>`;
 }
+/* 이야기(연재)·회차 댓글·반응 — 화면. 본문 변환은 story.js(PUStory), 서버는 sync.js story*. 로그인한 부대원만(시범 기간 올린 화 전부 공개).
+   반응(좋아요·하이프·주 1회 슈퍼챗)은 별도 시스템이다 — 함수가 없거나 실패해도 본문·댓글은 그대로 보이고, 경험치·마일리지와 잇지 않는다.
+   읽은 화(pu.storyRead)·본 댓글 시각(pu.storySeen)은 이 휴대폰에만 둔다. 늦게 온 응답·다른 계정의 응답은 버린다 */
+let stRows = [], stSeries = null, stRxList = {}, stCur = null, stSeq = 0, stCmSeq = 0, stRx = null, stRxBusy = false;
+const stGet = k => { try { const v = JSON.parse(localStorage.getItem(k) || '{}'); return v && typeof v === 'object' ? v : {}; } catch (e) { return {}; } };
+const stPut = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+const stErr = e => String((e && e.message) || '').replace(/^story_[a-z_]+:\s*/, '');
+const stMissing = e => !!e && (e.code === 'PGRST202' || /Could not find the function/.test(String(e.message || '')));
+const stReady = () => !!(window.PUStory && PUSync.storyList);
+function stShowHome(on) { $('stHome').classList.toggle('hidden', !on); $('stView').classList.toggle('hidden', on); }
+async function drawUnit() {
+  const u = PUSync.user, my = ++stSeq;
+  if (!u) { stRows = []; stRxList = {}; stCur = null; stShowHome(true); $('stHeadT').textContent = '이야기'; $('stHeadNote').textContent = '로그인하면 연재 소설을 볼 수 있어요.'; $('stList').innerHTML = ''; return; }
+  if (tab !== 'Unit' || stCur) return; // 부대 탭이 보일 때만 받는다. 화를 읽는 중이면 그대로 둔다
+  if (!stReady()) { $('stHeadNote').textContent = '앱을 다시 열면 이야기가 보여요.'; return; }
+  if (!stRows.length) $('stList').innerHTML = '<li class="empty">불러오는 중…</li>';
+  const stale = () => my !== stSeq || !PUSync.user || PUSync.user.id !== u.id;
+  try {
+    const [rows, series] = await Promise.all([PUSync.storyList(), PUSync.storySeries().catch(() => [])]);
+    if (stale()) return;
+    stRows = rows; stSeries = series[0] || null; drawUnitHead(); drawUnitList();
+    try { const rx = await PUSync.storyReactionList(); if (stale()) return; stRxList = Object.fromEntries(rx.map(r => [r.id, r])); drawUnitList(); } catch (e) { stRxList = {}; }
+  } catch (e) {
+    if (stale()) return;
+    $('stHeadNote').textContent = stMissing(e) ? '이야기 준비 중이에요. 곧 열려요.' : '연결되면 보여 드려요.'; $('stList').innerHTML = '';
+  }
+}
+function drawUnitHead() {
+  $('stHeadT').textContent = stSeries ? stSeries.title : '이야기';
+  $('stHeadNote').textContent = stSeries ? `글 ${stSeries.author}${stSeries.author_bio ? ' · ' + stSeries.author_bio : ''}` : '철봉부대 연재 소설';
+}
+function drawUnitList() {
+  if (!stRows.length) { $('stList').innerHTML = '<li class="empty">아직 열린 화가 없어요.</li>'; return; }
+  const seen = stGet('pu.storySeen'), read = stGet('pu.storyRead');
+  $('stList').innerHTML = stRows.map(r => {
+    const x = stRxList[r.id] || {}, n = k => Number(x[k]) || 0;
+    const meta = [n('likes') ? '❤️ ' + n('likes') : '', n('hypes') ? '🔥 ' + n('hypes') : '', n('superchats') ? '⭐ ' + n('superchats') : '', '댓글 ' + (Number(r.comments) || 0)].filter(Boolean).join(' · ');
+    const mark = !read[r.id] ? ' <span class="stnew">새 화</span>' : PUStory.hasNew(r, seen) ? ' <span class="stdot" role="img" aria-label="새 댓글"></span>' : '';
+    return `<li><button class="stitem" data-id="${esc(r.id)}"><span class="t"><b>${Number(r.ep)}화</b> ${esc(r.title)}${mark}</span><span class="m">${meta}</span></button></li>`;
+  }).join('');
+}
+function openEpisode(id) { stCur = id; stShowHome(false); window.scrollTo(0, 0); drawEpisode(id); }
+async function drawEpisode(id) {
+  const u = PUSync.user, my = ++stSeq;
+  if (!u) { drawUnit(); return; }
+  stRx = null; $('stKicker').textContent = ''; $('stTitle').textContent = ''; $('stBody').innerHTML = '<p class="empty">불러오는 중…</p>';
+  for (const k of ['stAuthor', 'stReact', 'stScForm', 'stNext']) $(k).classList.add('hidden');
+  $('stScList').innerHTML = ''; $('stCm').innerHTML = ''; $('stCmN').textContent = '';
+  try {
+    const ep = await PUSync.storyRead(id);
+    if (my !== stSeq || stCur !== id) return;
+    if (!ep) { $('stBody').innerHTML = '<p class="empty">아직 열리지 않은 화예요.</p>'; return; }
+    $('stKicker').textContent = `${stSeries ? stSeries.title + ' · ' : ''}${Number(ep.ep)}화`;
+    $('stTitle').textContent = ep.title;
+    $('stBody').innerHTML = PUStory.renderBody(ep.body);
+    const by = stSeries ? esc(stSeries.author) : '';
+    if (ep.author_note) { $('stAuthor').innerHTML = `<b>작가의 말</b>${by ? ` <span class="note">${by}</span>` : ''}<p>${esc(ep.author_note).replace(/\n/g, '<br>')}</p>`; $('stAuthor').classList.remove('hidden'); }
+    else if (by) { $('stAuthor').innerHTML = `<span class="note">글 ${by}</span>`; $('stAuthor').classList.remove('hidden'); }
+    const i = stRows.findIndex(r => r.id === id), nx = i >= 0 ? stRows[i + 1] : null;
+    if (nx) { $('stNext').textContent = `다음 화 · ${nx.title}`; $('stNext').dataset.id = nx.id; $('stNext').classList.remove('hidden'); }
+    const read = stGet('pu.storyRead'); read[id] = 1; stPut('pu.storyRead', read);
+    drawReact(id); drawSuperchats(id); drawComments(id);
+  } catch (e) { if (my !== stSeq) return; $('stBody').innerHTML = `<p class="empty">${stMissing(e) ? '이야기 준비 중이에요.' : '연결되면 보여 드려요.'}</p>`; }
+}
+async function drawReact(id) {
+  if (!PUSync.storyReactions) return;
+  try { const r = await PUSync.storyReactions(id); if (stCur !== id) return; stRx = r; paintReact(); }
+  catch (e) { if (stCur === id) { stRx = null; paintReact(); } }
+}
+function paintReact() {
+  const r = stRx;
+  $('stReact').classList.toggle('hidden', !r);
+  if (!r) { $('stScForm').classList.add('hidden'); return; }
+  $('stLike').textContent = `❤️ 좋아요 ${Number(r.likes) || 0}`; $('stLike').setAttribute('aria-pressed', !!r.my_like);
+  $('stHype').textContent = `🔥 하이프 ${Number(r.hypes) || 0}`; $('stHype').setAttribute('aria-pressed', !!r.my_hype);
+  $('stScBtn').textContent = r.superchat_used ? '⭐ 이번 주 슈퍼챗 보냄' : '⭐ 슈퍼챗'; $('stScBtn').disabled = !!r.superchat_used;
+  if (r.superchat_used) $('stScForm').classList.add('hidden');
+}
+async function react(kind) {
+  if (!stRx || stRxBusy) return;
+  const id = stCur, on = !(kind === 'like' ? stRx.my_like : stRx.my_hype);
+  stRxBusy = true;
+  try { const r = await PUSync.storyReact(id, kind, on); if (stCur === id && r) { stRx = r; paintReact(); if (stRxList[id]) Object.assign(stRxList[id], { likes: r.likes, hypes: r.hypes }); } }
+  catch (e) { toast(stErr(e) || '연결되면 다시 눌러 주세요'); }
+  finally { stRxBusy = false; }
+}
+async function drawSuperchats(id) {
+  if (!PUSync.storySuperchats) return;
+  try {
+    const rows = await PUSync.storySuperchats(id); if (stCur !== id) return;
+    $('stScList').innerHTML = rows.map(s => `<li>⭐ <b><bdi>${esc(s.nickname)}</bdi></b> ${esc(s.body)}</li>`).join('');
+  } catch (e) { if (stCur === id) $('stScList').innerHTML = ''; }
+}
+async function drawComments(id) {
+  const my = ++stCmSeq;
+  try {
+    const rows = await PUSync.storyComments(id);
+    if (my !== stCmSeq || stCur !== id) return;
+    $('stCmN').textContent = rows.length ? String(rows.length) : '';
+    $('stCm').innerHTML = rows.length ? rows.map(c => `<li><div class="ch"><b><bdi>${esc(c.nickname)}</bdi></b> <span class="note">${esc(PUStory.commentTime(c.created_at, Date.now(), 'Asia/Seoul'))}</span>${c.is_mine ? ` <button class="cmdel" data-id="${Number(c.id)}">지우기</button>` : ''}</div><p>${esc(c.body)}</p></li>`).join('') : '<li class="empty">첫 댓글을 남겨 주세요.</li>';
+    if (rows.length) { const seen = stGet('pu.storySeen'); seen[id] = rows[rows.length - 1].created_at; stPut('pu.storySeen', seen); }
+  } catch (e) { if (my === stCmSeq && stCur === id) $('stCm').innerHTML = '<li class="empty">연결되면 보여 드려요.</li>'; }
+}
+$('stList').onclick = e => { const b = e.target.closest('.stitem'); if (b) openEpisode(b.dataset.id); };
+$('stBack').onclick = () => { stCur = null; stShowHome(true); window.scrollTo(0, 0); drawUnit(); };
+$('stNext').onclick = () => { if ($('stNext').dataset.id) openEpisode($('stNext').dataset.id); };
+$('stLike').onclick = () => react('like');
+$('stHype').onclick = () => react('hype');
+$('stScBtn').onclick = () => { if (!stRx || stRx.superchat_used) return; const f = $('stScForm'); f.classList.toggle('hidden'); if (!f.classList.contains('hidden')) $('stScIn').focus(); };
+$('stScForm').onsubmit = async e => {
+  e.preventDefault();
+  const id = stCur, b = $('stScIn').value.trim(), btn = $('stScForm').querySelector('button');
+  if (!b || b.length > 40) { toast('슈퍼챗은 1~40자예요'); return; }
+  btn.disabled = true;
+  try { await PUSync.storySuperchatAdd(id, b); $('stScIn').value = ''; $('stScForm').classList.add('hidden'); toast('⭐ 슈퍼챗을 보냈어요'); drawReact(id); drawSuperchats(id); }
+  catch (er) { toast(stErr(er) || '연결되면 다시 보내 주세요'); }
+  finally { btn.disabled = false; }
+};
+$('stCmForm').onsubmit = async e => {
+  e.preventDefault();
+  const id = stCur, b = PUStory.cleanComment($('stCmIn').value), btn = $('stCmForm').querySelector('button');
+  if (!b) { toast('댓글은 1~200자예요'); return; }
+  btn.disabled = true;
+  try { await PUSync.storyCommentAdd(id, b); $('stCmIn').value = ''; drawComments(id); }
+  catch (er) { toast(stErr(er) || '연결되면 다시 올려 주세요'); }
+  finally { btn.disabled = false; }
+};
+// 내 댓글 지우기: 확인 창 대신 두 번 누르기(4초 안에 한 번 더)
+$('stCm').onclick = async e => {
+  const b = e.target.closest('.cmdel'); if (!b) return;
+  if (!b.dataset.armed) { b.dataset.armed = '1'; b.textContent = '한 번 더 누르면 지워요'; setTimeout(() => { if (b.isConnected) { delete b.dataset.armed; b.textContent = '지우기'; } }, 4000); return; }
+  b.disabled = true;
+  try { await PUSync.storyCommentDelete(Number(b.dataset.id)); drawComments(stCur); }
+  catch (er) { toast(stErr(er) || '연결되면 다시 지워 주세요'); b.disabled = false; }
+};
+
 async function drawBoard() {
   drawMileBoard(); // 마일리지 순위는 따로 받고 따로 실패한다(기다리지 않음) — 로그아웃 정리는 탭과 무관하게 여기서
   if (tab !== 'Board') return; // 순위 탭이 보일 때만 서버를 부른다(탭을 열 때 setTab이 부른다)

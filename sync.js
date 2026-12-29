@@ -204,11 +204,28 @@ async function appConfig() {
   return { rule_version: m.rule_version || null, trial: m.trial !== 'false', supply_from: m.supply_from || null };
 }
 
+// 이야기·회차 댓글(migrations/2026-12-29-story.sql). 표는 직접 못 읽고 함수만 부른다. 로그인해야 열린 화가 온다.
+// 서버에 함수가 아직 없으면 PGRST202로 던진다 — 화면이 「이야기 준비 중」을 보인다
+async function storyList() { return check(await client().rpc('story_list')) || []; }
+async function storyRead(id) { const r = check(await client().rpc('story_read', { eid: id })) || []; return r[0] || null; }
+async function storyComments(id) { return check(await client().rpc('story_comments', { eid: id })) || []; }
+async function storyCommentAdd(id, body) { return Number(check(await client().rpc('story_comment_add', { eid: id, body }))); }
+async function storyCommentDelete(cid) { return !!check(await client().rpc('story_comment_delete', { cid })); }
+async function storySeries() { return check(await client().rpc('story_series')) || []; }
+// 반응(좋아요·하이프·주 1회 슈퍼챗) — 별도 시스템(migrations/2026-12-29-story-reactions.sql). 경험치·마일리지와 잇지 않는다
+async function storyReactionList() { return check(await client().rpc('story_reaction_list')) || []; }
+async function storyReactions(id) { const r = check(await client().rpc('story_reactions', { eid: id })) || []; return r[0] || null; }
+async function storyReact(id, kind, on) { const r = check(await client().rpc('story_react', { eid: id, kind, on_: !!on })) || []; return r[0] || null; }
+async function storySuperchats(id) { return check(await client().rpc('story_superchats', { eid: id })) || []; }
+async function storySuperchatAdd(id, body) { return Number(check(await client().rpc('story_superchat_add', { eid: id, body }))); }
+
 // node 시험에서만 쓴다: 가짜 클라이언트와 사용자를 넣는다
 function _testSetClient(c, u) { sb = c; user = u; }
 
 root.PUSync = { init, recheck, signIn, signOut, ensureProfile, pullProfile, createProfile, saveProfile, toRow, fromRow, pullSets, pushSets, eraseSet,
-  pullLeaves, pushLeave, leaderboard, mileageBoard, supplyDays, drawSupply, pullHolidays, pullSick, startSick, endSick, appConfig, _testSetClient,
+  pullLeaves, pushLeave, leaderboard, mileageBoard, supplyDays, drawSupply, pullHolidays, pullSick, startSick, endSick, appConfig,
+  storyList, storyRead, storyComments, storyCommentAdd, storyCommentDelete, storySeries,
+  storyReactionList, storyReactions, storyReact, storySuperchats, storySuperchatAdd, _testSetClient,
   get user() { return user; }, get unsure() { return unsure; }, get checking() { return checking; }, get ready() { return !!client(); }, get fresh() { return fresh && !!user; } };
 if (typeof module !== 'undefined' && module.exports) module.exports = root.PUSync;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

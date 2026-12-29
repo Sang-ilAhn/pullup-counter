@@ -601,14 +601,14 @@ test('도움말 pos: 노르웨이 기준(집단·출처·판독 오차·그립·
     ['https://strengthlevel.com/strength-standards/pull-ups/kg', '일반 헬스 이용자와 비교해 보기']]);
 });
 
-test('판 표시: 2026-12-26 첫 판(명언·훈련 먼저)', () => { assert.match(html, /const PU_BUILD = '20261227c';/); });
+test('판 표시: 2026-12-26 첫 판(명언·훈련 먼저)', () => { assert.match(html, /const PU_BUILD = '20261229a';/); });
 
 // 검토 2026-12-25: 켜 둔 채 자정·월요일·1일을 넘기면 「나」 탭 마일리지와 오늘 카드가 어제 기준으로 남아 있었다
-test('탭 전환: 나·운동 탭을 열면 drawGame으로 지금 날짜 기준 다시 그리기, 순위 탭은 drawBoard(그대로)', () => {
+test('탭 전환: 나·운동 탭을 열면 drawGame으로 지금 날짜 기준 다시 그리기, 순위 탭은 drawBoard, 부대 탭은 drawUnit(이야기)', () => {
   const calls = [], els = {};
   const $ = id => els[id] || (els[id] = { classList: { toggle() {} }, setAttribute() {}, removeAttribute() {} });
-  const setTab = new Function('$', 'drawBoard', 'drawGame', `let tab = 'Work';\n${cut('function setTab(t)', "document.querySelectorAll('#tabs button')")}\nreturn setTab;`)(
-    $, () => calls.push('board'), () => calls.push('game'));
-  for (const t of ['Me', 'Work', 'Board', 'Unit']) { calls.length = 0; setTab(t); assert.deepEqual(calls, { Me: ['game'], Work: ['game'], Board: ['board'], Unit: [] }[t], t); }
+  const setTab = new Function('$', 'drawBoard', 'drawGame', 'drawUnit', `let tab = 'Work';\n${cut('function setTab(t)', "document.querySelectorAll('#tabs button')")}\nreturn setTab;`)(
+    $, () => calls.push('board'), () => calls.push('game'), () => calls.push('unit'));
+  for (const t of ['Me', 'Work', 'Board', 'Unit']) { calls.length = 0; setTab(t); assert.deepEqual(calls, { Me: ['game'], Work: ['game'], Board: ['board'], Unit: ['unit'] }[t], t); }
   assert.match(cut('function drawGame()', 'function drawToday'), /const now = Date\.now\(\)[^]*drawMile\(now\)[^]*drawToday\(now, sc\)/); // drawGame은 부를 때마다 지금 시각을 읽는다
 });
